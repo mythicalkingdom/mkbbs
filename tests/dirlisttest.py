@@ -46,6 +46,10 @@ def configure(chat):
     subprocess.run([build + '/mkcfgcvt', '-y', '1', '5'], env=envj, check=True, capture_output=True)
     dj = json.load(open(os.path.join(cj, 'bbsconfig.json'), encoding='utf-8'))
     dj['config']['TempPath'] = ra + '/temp/'
+    k1 = sorted(dj['files'], key=int)[0]                   # the first file area is the folder of the test: the list command and the search use the index for it
+    dj['files'][k1]['FilePath'] = area + '/'
+    dj['files'][k1]['ViewSec'] = {'Level': 0, 'Flags': 0}
+    dj['files'][k1]['DLSec'] = {'Level': 0, 'Flags': 0}
     if chat is not None:
         dj['chat'].update(chat)
     json.dump(dj, open(os.path.join(cj, 'bbsconfig.json'), 'w', encoding='utf-8'), ensure_ascii=False)
@@ -159,14 +163,14 @@ used = {chr(d[i * REC + 7 + 1 + 75]).upper() for i in range(1, len(d) // REC) if
 free = [k for k in 'WXYZ1234567ABCDEFGHJKLNOPQRSTUV890' if k not in used]
 keys = {}
 slot = 1
-for name, data in [('bbs', area), ('dir', area + ' dir1')]:
+for name, data in [('bbs', area), ('dir', area + ' dir1'), ('find', '')]:
     while slot * REC < len(d) and d[slot * REC] != 0:
         slot += 1
     if (slot + 1) * REC > len(d):
         d += bytes((slot + 1) * REC - len(d))
     k = free.pop(0)
     r = bytearray(REC)
-    r[0] = 31
+    r[0] = 35 if name == 'find' else 31
     prompt = ('LIST ' + name).encode()
     r[7] = len(prompt); r[8:8 + len(prompt)] = prompt
     r[7 + 76] = ord(k)
@@ -202,6 +206,16 @@ try:
     check('... the DD-MMM-YY line', b'PCBFILER.DOC' in x, show(x))
     c.s.sendall(b'\r'); y = c.until(b'Command >', 8)
     check('... at the menu again', b'Command >' in y, show(y))
+    c.s.sendall(keys['find'].encode()); c.until(b'earch', 8)
+    c.line('readme')
+    x = c.until(b'Press (Enter)', 10)
+    check('keyword search: the listed file whose name or description has the word is shown with size, date and description (from the index)', b'README.TXT' in x and b'The readme of the area' in x and b'old.zip' not in x, show(x))
+    c.s.sendall(b'\r'); c.until(b'Command >', 8)
+    c.s.sendall(keys['find'].encode()); c.until(b'earch', 8)
+    c.line('from files.bbs')
+    x = c.until(b'Press (Enter)', 10)
+    check('... a word of the description finds the file (and only that one)', b'old.zip' in x and b'README.TXT' not in x, show(x))
+    c.s.sendall(b'\r'); c.until(b'Command >', 8)
     c.close()
 finally:
     stop()

@@ -52,7 +52,8 @@ What it does not see is a file in the folder that was changed **in place** (the 
 Where the index cannot be written (no rights, a full disk) the areas are read the slow way each time; a missing or damaged index is made again.
 
 Used by: `mkfilelist`, the file lists of the JSON API (`/v1/areas/files/<area>`), the new files commands of the BBS and of the offline mail door (QWK `NEWFILES.DAT`), the file lookup of the archive
-viewing command, and the list that `mkfreq` makes for the magic name `@LIST`.  The text list commands of the BBS (menu command 31, the keyword search of the file lists) still read the lists, as they
-show them line by line.
+viewing command, and the list that `mkfreq` makes for the magic name `@LIST`.  Menu command 31 (list files) still reads the list line by line, as it shows headers, footers, include files and text as they are, but it takes the size and date of every file from the index (when the
+folder is a file area) and no longer looks at the folder file by file.  The keyword search (menu command 35) searches the index: the files that a list names, by name and the first line of
+the description; it no longer stops at 800 files in an area.
 
 The new files commands now show the files by name (they used to show them in the order of the list), and only files that a list names.

@@ -114,7 +114,7 @@ r = subprocess.run([build + '/mkfilelist', '-c', ra, '-l', '100', '-N'], env={'P
 check('-c <dir> instead of MK', r.returncode == 0 and b'alpha.zip' in r.stdout, (r.returncode, r.stderr))
 
 # --- the index
-check('the runs above made the index (a flat binary file: MKFX, version 1)', os.path.exists(idx) and open(idx, 'rb').read(4) == b'MKFX' and open(idx, 'rb').read(6)[4:6] == b'\x01\x00', os.path.exists(idx))
+check('the runs above made the index (a flat binary file: MKFX, version 2)', os.path.exists(idx) and open(idx, 'rb').read(4) == b'MKFX' and open(idx, 'rb').read(6)[4:6] == b'\x02\x00', os.path.exists(idx))
 rc, o, e = txt('-S')
 check('-S says what it holds', rc == 0 and re.search(r'3 areas, 5 files, \d+ bytes, made', o), o)
 rc, with_idx, e = txt('-l', '200')
@@ -148,7 +148,7 @@ check('after -I the file that was changed in place is seen', 'The FIRST file' in
 bad = dict(env, MKFILEIDX='/nonexistent/dir/x.idx')
 rc, o, e = txt('-l', '100', e=bad)
 check('an index that cannot be written: the list is made all the same (the slow way)', rc == 0 and 'alpha.zip' in o, (rc, e))
-open(idx, 'wb').write(b'MKFX\x01\x00garbage')
+open(idx, 'wb').write(b'MKFX\x02\x00garbage')
 rc, o, e = txt('-l', '100')
 check('a damaged index is ignored and written again', rc == 0 and 'alpha.zip' in o and open(idx, 'rb').read(4) == b'MKFX' and len(open(idx, 'rb').read()) > 40, (rc, e, len(open(idx, 'rb').read())))
 print('failures: %d' % fails)

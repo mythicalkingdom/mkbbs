@@ -46,7 +46,7 @@ Var
 Implementation
 
 Uses
-  MKDoor, MKCfgAbs, MKString, MKBFile, MKPack, MKFile, MKComAbs, MKDos, MKFileList,
+  MKDoor, MKCfgAbs, MKString, MKBFile, MKPack, MKFile, MKComAbs, MKDos, MKFileList, MKFileIdx,
   Dos;
 
 
@@ -471,7 +471,7 @@ Procedure DoFileList(PathStr: String; ListName: String);
     FileName: String[13];
     FilesThisArea: LongInt;
     TC: Char;
-    DR: ^DirRecArray;
+    Ents: TFileEnts;
     j: LongInt;
     Match: Boolean;
     SR2: SearchRec;
@@ -483,7 +483,6 @@ Procedure DoFileList(PathStr: String; ListName: String);
 
   Begin
   ListFile.Init;
-  New(DR);
   LastFile := False;
   User.SetMore(True);
   User.ResetLines(1);
@@ -520,18 +519,14 @@ Procedure DoFileList(PathStr: String; ListName: String);
     If TF.OpenTextFile(ListPath) Then
       Begin
       DisplayStopMsg;
-      FilesThisArea := 0;
-      FindFirst(PathStr + '*.*', Archive + ReadOnly, SR2);
-      If IoResult <> 0 Then;
-      While ((DosError = 0) and (FilesThisArea < MaxFiles)) Do
+      FilesThisArea := AreaOfDir(PathStr);              {the files of the folder: size and date, from the index when the folder is an area}
+      If FilesThisArea > 0 Then
         Begin
-        Inc(FilesThisArea);
-        DR^[FilesThisArea].Name := SR2.Name;
-        DR^[FilesThisArea].Date := SR2.Time;
-        DR^[FilesThisArea].Size := SR2.Size;
-        FindNext(SR2);
-        If IoResult <> 0 Then;
-        End;
+        AreaFiles(FilesThisArea, Ents, True);
+        IndexFlush;
+        End
+      Else
+        ScanDir(PathStr, '', Ents);
       TmpStr := TF.GetString;
       While ((TF.StringFound) and (User.Ok) and (Not User.StopMore)) Do
         Begin
@@ -576,19 +571,13 @@ Procedure DoFileList(PathStr: String; ListName: String);
         Else
           Begin
           FileName := Copy(ExtractWord(TmpStr,1),1,13);
-          J := 0;
-          Match := False;
-          While ((j < FilesThisArea) and (Not Match)) Do
-            Begin
-            Inc(j);
-            If (FileName = DR^[j].Name) Then
-              Match := True;
-            End;
+          j := FindEnt(Ents, ExtractWord(TmpStr, 1));
+          Match := j >= 0;
           If Match Then
             Begin
-            ListFile.SetName(DR^[j].Name);
-            ListFile.SetSize(DR^[j].Size);
-            ListFile.SetDate(DR^[j].Date);
+            ListFile.SetName(Ents[j].Name);
+            ListFile.SetSize(Ents[j].Size);
+            ListFile.SetDate(DosTimeOf(Ents[j].Time));
             ListFile.SetDesc(StripLead(Copy(TmpStr, Length(FileName) + 2, 255), ' '));
             ListFile.ShowFile;
             End
@@ -618,7 +607,6 @@ Procedure DoFileList(PathStr: String; ListName: String);
   User.DisplayNewLine;
   User.DisplayAttr(Config^.GetSystemColor(1));
   User.PressEnter;
-  Dispose(DR);
   ListFile.Done;
   End;
 
@@ -656,12 +644,15 @@ Procedure DoTextSearch(Var Sec: SecType);
   SearchDone: Boolean;
   SearchText: String;
   SearchArea: Word;
-  TF: TFile;
+  SEnts: TFileEnts;
+  k, j: LongInt;
+  LF: ListFileObj;
   TextStr: String;
   HeaderArea: Word;
 
   Begin
   HeaderArea := 0;
+  LF.Init;
   User.SetMore(True);
   User.SetStopMore(False);
   User.ClearScreen;
@@ -685,44 +676,43 @@ Procedure DoTextSearch(Var Sec: SecType);
       Inc(SearchArea);
     If SearchArea > Config^.GetMaxFileAreas Then
       SearchDone := True;
-    If (Config^.FileViewAccess(SearchArea, Sec) And
+    If (SearchArea >= 1) And (SearchArea <= Config^.GetMaxFileAreas) And (Config^.FileViewAccess(SearchArea, Sec) And
     (Length(Config^.GetFileAreaName(SearchArea)) > 0)) Then
       Begin
       User.DisplayAttr(Config^.GetSystemColor(1));
       User.DisplayChr(#13);
       User.DisplayStr((Long2Str(SearchArea) + ' '));
-      TF.Init;
-      If FileExist(Config^.GetFileListPath(SearchArea)) Then
-        Begin
-        If TF.OpenTextFile(Config^.GetFileListPath(SearchArea)) Then
+      AreaFiles(SearchArea, SEnts, True);                 {the files of the area that a list names, from the index}
+      For k := 0 To High(SEnts) Do
+        If (SEnts[k].Listed) And (User.Ok) And (Not User.StopMore) Then
           Begin
-          TextStr := StripBoth(TF.GetString, ' ');
-          While ((Not User.StopMore) and (TF.StringFound) and (User.Ok)) Do
+          TextStr := SEnts[k].Desc;
+          j := Pos(#10, TextStr);
+          If j > 0 Then
+            TextStr := Copy(TextStr, 1, j - 1);
+          If Pos(SearchText, Upper(SEnts[k].Name + ' ' + TextStr)) > 0 Then
             Begin
-            If ((Pos(SearchText, Upper(TextStr)) > 0) And
-            (TextStr[1] > ' ') and (TextStr[1] < #128)) Then
+            If HeaderArea <> SearchArea Then
               Begin
-              If HeaderArea <> SearchArea Then
-                Begin
-                HeaderArea := SearchArea;
-                User.DisplayAttr(Config^.GetSystemColor(1));
-                User.DisplayStrLn(Config^.GetFileAreaName(SearchArea));
-                End;
-              OneFileLine(TextStr, Config^.GetFileAreaPath(SearchArea));
+              HeaderArea := SearchArea;
+              User.DisplayAttr(Config^.GetSystemColor(1));
+              User.DisplayStrLn(Config^.GetFileAreaName(SearchArea));
               End;
-            TextStr := StripBoth(TF.GetString, ' ');
-            If  User.CheckHot(' ') = ' ' Then
-              Begin
-              User.SetStopMore(True);
-              CommFlushOut;
-              End;
+            LF.SetName(SEnts[k].Name);
+            LF.SetSize(SEnts[k].Size);
+            LF.SetDate(DosTimeOf(SEnts[k].Time));
+            LF.SetDesc(TextStr);
+            LF.ShowFile;
             End;
-          If Not TF.CloseTextFile Then;
-          If HeaderArea = SearchArea Then
-            User.DisplayNewLine;
+          If User.CheckHot(' ') = ' ' Then
+            Begin
+            User.SetStopMore(True);
+            CommFlushOut;
+            End;
           End;
-        End;
-      TF.Done;
+      If HeaderArea = SearchArea Then
+        User.DisplayNewLine;
+      IndexFlush;
       End;
     If  User.CheckHot(' ') = ' ' Then
       Begin
@@ -739,6 +729,7 @@ Procedure DoTextSearch(Var Sec: SecType);
     End;
   User.DisplayNewLine;
   User.PressEnter;
+  LF.Done;
   End;
 
 

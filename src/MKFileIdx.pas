@@ -13,7 +13,7 @@ Unit MKFileIdx;   {The files of the file areas: read from the lists and the fold
      the sysop changed (an edited list, a file put into the folder).  Not seen: a file in the folder that was changed in place (same name, new content): the time of the folder does
      not move; mkfilelist -I makes the index again.  Where the index cannot be written (no rights) the areas are read the slow way each time.
 
-     Layout (as the machine writes it): 'MKFX', version (Word), number of blocks (LongInt); each block: area (LongInt), the length of the rest (LongInt), the folder and the list file
+     Layout (as the machine writes it): 'MKFX', version (Word, 2), number of blocks (LongInt); each block: area (LongInt), the length of the rest (LongInt), the folder and the list file
      (a Word and the bytes each), the time and size of the list file and the time of the folder (Int64 each), the number of files (LongInt) and the files by name, without regard to case:
      name (Word + bytes), size (Int64), date (LongInt, the Time of the file), listed (Byte), description (Word + bytes, the lines joined with a line feed).  The file is replaced as a whole (a new file, then
      renamed), so a reader never sees half of it.
@@ -39,6 +39,15 @@ Function IndexPath: String;
 
 Procedure ScanArea(Area: Integer; Var Ents: TFileEnts);
   {the files of an area from its folder and its list (no index); empty when the area has no folder}
+
+Procedure ScanDir(Const Dir, ListFile: String; Var Ents: TFileEnts);
+  {the same for a folder and a list file ('' = the descriptions are not wanted)}
+
+Function AreaOfDir(Const Dir: String): Integer;
+  {the first file area whose folder is Dir; 0 when there is none}
+
+Function FindEnt(Const Ents: TFileEnts; Const Name: String): Integer;
+  {the entry with exactly this name (the case counts); -1 when there is none.  Ents as the functions here give them (by name, without regard to case)}
 
 Function AreaFiles(Area: Integer; Var Ents: TFileEnts; UseIndex: Boolean): Boolean;
   {the files of an area, by name; the index when it is there and its block is the one of the area now, else the slow way (and the block is made again; see IndexFlush).  True: from the index}
@@ -144,14 +153,86 @@ Function SameStamp(Const A, B: TStamp): Boolean;
 
 {------------------------------------------------------------ the slow way}
 
-Procedure ScanArea(Area: Integer; Var Ents: TFileEnts);
+Function LessEnt(Const A, B: TFileEnt): Boolean;
+  {by name without regard to the case, then as written}
   Var
-    Dir, ListFile, Name, D, T, ListBase: String;
+    C: Integer;
+
+  Begin
+  C := CompareText(A.Name, B.Name);
+  If C = 0 Then
+    C := CompareStr(A.Name, B.Name);
+  Result := C < 0;
+  End;
+
+
+Procedure SortEnts(Var E: TFileEnts);
+  Var
+    T: TFileEnts;
+
+  Procedure Merge(Lo, Mid, Hi: Integer);
+    Var
+      i, j, k: Integer;
+
+    Begin
+    i := Lo;
+    j := Mid;
+    k := Lo;
+    While (i < Mid) And (j < Hi) Do
+      If LessEnt(E[j], E[i]) Then
+        Begin
+        T[k] := E[j];
+        Inc(j);
+        Inc(k);
+        End
+      Else
+        Begin
+        T[k] := E[i];
+        Inc(i);
+        Inc(k);
+        End;
+    While i < Mid Do
+      Begin
+      T[k] := E[i];
+      Inc(i);
+      Inc(k);
+      End;
+    While j < Hi Do
+      Begin
+      T[k] := E[j];
+      Inc(j);
+      Inc(k);
+      End;
+    For i := Lo To Hi - 1 Do
+      E[i] := T[i];
+    End;
+
+  Procedure Sort(Lo, Hi: Integer);
+    Var
+      Mid: Integer;
+
+    Begin
+    If Hi - Lo < 2 Then
+      Exit;
+    Mid := (Lo + Hi) Div 2;
+    Sort(Lo, Mid);
+    Sort(Mid, Hi);
+    Merge(Lo, Mid, Hi);
+    End;
+
+  Begin
+  SetLength(T, Length(E));
+  Sort(0, Length(E));
+  End;
+
+
+Procedure ScanDir(Const Dir, ListFile: String; Var Ents: TFileEnts);
+  Var
+    Name, D, T, ListBase: String;
     PName, PDesc, PText: ShortString;
     PSize, PTime: LongInt;
     Lines: TStringList;
     Descs: TFPStringHashTable;
-    Names: TStringList;
     SR: TSearchRec;
     i, k, n: Integer;
     Cur: String;
@@ -160,17 +241,13 @@ Procedure ScanArea(Area: Integer; Var Ents: TFileEnts);
 
   Begin
   SetLength(Ents, 0);
-  Dir := Slash(Config^.GetFileAreaPath(Area));
   If (Dir = '') Or Not DirectoryExists(Dir) Then
     Exit;
-  ListFile := ListOfArea(Area);
   ListBase := LowerCase(ExtractFileName(ListFile));
   Descs := TFPStringHashTable.Create;
-  Names := TStringList.Create;
-  Names.CaseSensitive := False;
   Lines := TStringList.Create;
   Try
-    If FileExists(ListFile) Then
+    If (ListFile <> '') And FileExists(ListFile) Then
       Begin
       Try
         Lines.LoadFromFile(ListFile);
@@ -234,21 +311,75 @@ Procedure ScanArea(Area: Integer; Var Ents: TFileEnts);
           Tmp[n].Time := SR.Time;
           Tmp[n].Desc := Descs.Items[SR.Name];
           Tmp[n].Listed := Descs.Find(SR.Name) <> Nil;
-          Names.AddObject(SR.Name, TObject(PtrInt(n)));
           Inc(n);
           End;
       Until FindNext(SR) <> 0;
       FindClose(SR);
       End;
-    Names.Sort;
-    SetLength(Ents, n);
-    For i := 0 To n - 1 Do
-      Ents[i] := Tmp[PtrInt(Names.Objects[i])];
+    SetLength(Tmp, n);
+    SortEnts(Tmp);
+    Ents := Tmp;
   Finally
     Lines.Free;
-    Names.Free;
     Descs.Free;
   End;
+  End;
+
+
+Procedure ScanArea(Area: Integer; Var Ents: TFileEnts);
+  Begin
+  ScanDir(Slash(Config^.GetFileAreaPath(Area)), ListOfArea(Area), Ents);
+  End;
+
+
+Function AreaOfDir(Const Dir: String): Integer;
+  Var
+    A: Integer;
+    D, X: String;
+
+  Begin
+  Result := 0;
+  D := Slash(ExpandFileName(Dir));
+  For A := 1 To Config^.GetMaxFileAreas Do
+    If (Config^.GetFileAreaName(A) <> '') And (Config^.GetFileAreaPath(A) <> '') Then
+      Begin
+      X := Slash(ExpandFileName(Config^.GetFileAreaPath(A)));
+      If X = D Then
+        Exit(A);
+      End;
+  End;
+
+
+Function FindEnt(Const Ents: TFileEnts; Const Name: String): Integer;
+  Var
+    Lo, Hi, Mid, C, k: Integer;
+
+  Begin
+  Result := -1;
+  Lo := 0;
+  Hi := Length(Ents) - 1;
+  While Lo <= Hi Do
+    Begin
+    Mid := (Lo + Hi) Div 2;
+    C := CompareText(Ents[Mid].Name, Name);
+    If C < 0 Then
+      Lo := Mid + 1
+    Else If C > 0 Then
+      Hi := Mid - 1
+    Else
+      Begin
+      k := Mid;                                  {the run of names that differ only in the case}
+      While (k > 0) And (CompareText(Ents[k - 1].Name, Name) = 0) Do
+        Dec(k);
+      While (k <= High(Ents)) And (CompareText(Ents[k].Name, Name) = 0) Do
+        Begin
+        If Ents[k].Name = Name Then
+          Exit(k);
+        Inc(k);
+        End;
+      Exit;
+      End;
+    End;
   End;
 
 
@@ -332,7 +463,7 @@ Function OpenIndex(Var F: TFileStream; Var Blocks: LongInt): Boolean;
     F.ReadBuffer(Magic, 4);
     F.ReadBuffer(V, 2);
     F.ReadBuffer(Blocks, 4);
-    If (Magic <> 'MKFX') Or (V <> 1) Then
+    If (Magic <> 'MKFX') Or (V <> 2) Then
       Raise Exception.Create('index');
     Result := True;
   Except
@@ -517,7 +648,7 @@ Procedure WriteIndex(Const AreasNow: Array Of TPend; Keep: Boolean);
       NewF := TFileStream.Create(Tmp, fmCreate);
       Try
         Magic := 'MKFX';
-        V := 1;
+        V := 2;
         NewF.WriteBuffer(Magic, 4);
         NewF.WriteBuffer(V, 2);
         NewF.WriteBuffer(Total, 4);
