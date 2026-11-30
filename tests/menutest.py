@@ -23,7 +23,7 @@ for f in os.listdir(tmpcfg):
     if f.lower() == 'mkmenu.lc':
         os.remove(os.path.join(tmpcfg, f))
 subprocess.run([os.path.join(root, 'build', 'mklc'), os.path.join(root, 'lang', 'MKMENU.TXT')], capture_output=True, check=True)
-shutil.copy(os.path.join(root, 'lang', 'MKMENU.LC'), os.path.join(tmpcfg, 'MKMENU.LC'))
+shutil.copy(os.path.join(root, 'lang', 'MKMENU.lc'), os.path.join(tmpcfg, 'mkmenu.lc'))   # mklc writes the lower case name
 REC = 167
 fails = 0
 
@@ -166,6 +166,14 @@ run(p, '\r', '\t', '\x1bOQ', '\x1b[A', '\x1b[A', '\x1b[A', '\r', *(['\x1b[B'] * 
 d = open(p, 'rb').read()
 check('saved: item 1 has type 169 (was %d), the rest is as it was' % rec(orig, 1)[0],
       rec(d, 1)[0] == 169 and rec(d, 1)[1:] == rec(orig, 1)[1:] and d[2 * REC:] == orig[2 * REC:])
+
+# the API token command (176) is the 14th of the same group
+p = fresh()
+s = run(p, '\r', '\t', '\x1bOQ', '\x1b[A', '\x1b[A', '\x1b[A', '\r', *(['\x1b[B'] * 13), '\r')
+check('API token command: the form shows type 176 "Your API token"', ' 176' in s and 'Your API token' in s)
+run(p, '\r', '\t', '\x1bOQ', '\x1b[A', '\x1b[A', '\x1b[A', '\r', *(['\x1b[B'] * 13), '\r', '\r', '\x1bs', '\r', '\x1bx')
+d = open(p, 'rb').read()
+check('API token command: item 1 saved with type 176', rec(d, 1)[0] == 176 and rec(d, 1)[1:] == rec(orig, 1)[1:])
 
 # the Pascal command (170) is the 9th of the same group
 p = fresh()

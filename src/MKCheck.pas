@@ -21,7 +21,7 @@ Program MKCheck;
 }
 
 Uses SysUtils, Classes, BaseUnix, Unix, Process,
-  MKGlobT, MKCfgAbs, MKRCfgMK, MKCfgNew, MKRCfgRA, MKCfgQB, MKCfgSB, MKOpen, MKMsgAbs, MKPwd, MKDoorCfg, MKSandbox, MKUpCfg, MKExtCfg;
+  MKGlobT, MKCfgAbs, MKRCfgMK, MKCfgNew, MKRCfgRA, MKCfgQB, MKCfgSB, MKOpen, MKMsgAbs, MKPwd, MKDoorCfg, MKSandbox, MKUpCfg, MKExtCfg, MKNet, MKApiTok;
 
 Var
   Quiet, Verbose: Boolean;
@@ -575,6 +575,71 @@ Procedure CheckUploadItem(MenuName: String; Item: Integer; Key, Data: String);
   End;
 
 
+Procedure CheckApiTokenItem(MenuName: String; Item: Integer; Key, Data: String);
+  {menu command 176: the options in the data are max=1..5, days=0.., from=addresses; a caller can write the token file}
+  Var
+    Prefix, W, K, V, F, Tokens: String;
+    L, A: TStringList;
+    i, j, N: Integer;
+
+  Begin
+  Prefix := 'menu ' + MenuName + ' item ' + IntToStr(Item) + ' (' + Key + '): ';
+  L := TStringList.Create;
+  A := TStringList.Create;
+  Try
+    L.Delimiter := ' ';
+    L.StrictDelimiter := True;
+    L.DelimitedText := Trim(Data);
+    For i := 0 To L.Count - 1 Do
+      Begin
+      W := L[i];
+      If W = '' Then
+        Continue;
+      K := LowerCase(Copy(W, 1, Pos('=', W + '=') - 1));
+      V := Copy(W, Pos('=', W + '=') + 1, 200);
+      If K = 'max' Then
+        Begin
+        N := StrToIntDef(V, 0);
+        If (N < 1) Or (N > 5) Then
+          Warn(Prefix + 'the API token command takes max=1 to max=5 (the data says "' + W + '"): it is taken as ' + IntToStr(Ord(N < 1) + 5 * Ord(N > 5)))
+        End
+      Else If K = 'days' Then
+        Begin
+        If StrToIntDef(V, -1) < 0 Then
+          Warn(Prefix + 'days= is a number of days, 0 for no end (the data says "' + W + '")');
+        End
+      Else If K = 'from' Then
+        Begin
+        A.Delimiter := ',';
+        A.StrictDelimiter := True;
+        A.DelimitedText := V;
+        If A.Count = 0 Then
+          Warn(Prefix + 'from= names no address');
+        For j := 0 To A.Count - 1 Do
+          Begin
+          F := Copy(A[j], 1, Pos('/', A[j] + '/') - 1);
+          If (NetFamily(F) = 0) Or ((Pos('/', A[j]) > 0) And Not NetMatch(F, A[j])) Then
+            Warn(Prefix + 'from= has "' + A[j] + '", which is no address or net (10.0.0.5, 10.0.0.0/8, 2001:db8::/32)');
+          End;
+        End
+      Else
+        Warn(Prefix + 'the API token command does not know the option "' + W + '" (max=, days=, from=)');
+      End;
+  Finally
+    L.Free;
+    A.Free;
+  End;
+  Tokens := TokenFileName(Config^.GetBbsPath);
+  If FileExists(Tokens) Then
+    Begin
+    If fpAccess(PChar(Tokens), W_OK) <> 0 Then
+      Warn(Prefix + 'the token file ' + Tokens + ' cannot be written by this user: callers cannot make tokens (and the listener user needs to write it)');
+    End
+  Else If fpAccess(PChar(ExtractFileDir(ExcludeTrailingPathDelimiter(Tokens)) + '/'), W_OK) <> 0 Then
+    Warn(Prefix + 'the BBS folder cannot be written by this user: the first token cannot be made');
+  End;
+
+
 Procedure CheckMenuFile(Name: String; Var HasLogoff: Boolean);
   Var
     FN: String;
@@ -659,6 +724,7 @@ Procedure CheckMenuFile(Name: String; Var HasLogoff: Boolean);
         173: CheckUploadItem(Name, i, R.Key, Data);
         174: CheckChatItem(Name, i, R.Key);
         175: CheckExtItem(Name, i, R.Key, Data);
+        176: CheckApiTokenItem(Name, i, R.Key, Data);
         169, 170:
           Begin
           W := FirstWord(Data);

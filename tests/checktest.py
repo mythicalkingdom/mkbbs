@@ -224,6 +224,29 @@ check('an extension menu item with no name in its data: WARN', 'no name of an ex
 r = broken(ext_item('who', '[who]\nfile = scripts/gone.bas\n'))
 check('an extension menu item whose program is not there: WARN', 'the program of the extension who is not there' in r.stdout, r.stdout)
 
+def api_item(data):
+    def f(d):
+        upload_item('')(d)
+        m = bytearray(open(d + '/menus/top.mnu', 'rb').read())
+        i = len(m) // 167 - 2
+        m[i * 167] = 176
+        nb = data.encode()
+        m[i * 167 + 84] = len(nb); m[i * 167 + 85:i * 167 + 85 + len(nb)] = nb
+        open(d + '/menus/top.mnu', 'wb').write(m)
+    return f
+
+
+r = broken(api_item('max=2 days=30 from=10.0.0.0/8,192.168.1.5'))
+check('an API token menu item with good options: nothing to say about it', 'the API token command' not in r.stdout and 'max=' not in r.stdout.split('WARN menu top item')[-1][:200], r.stdout[-400:])
+r = broken(api_item('max=9'))
+check('an API token menu item with max=9: WARN (1 to 5)', 'the API token command takes max=1 to max=5' in r.stdout, r.stdout)
+r = broken(api_item('speed=5'))
+check('an API token menu item with an option it does not know: WARN', 'does not know the option "speed=5"' in r.stdout, r.stdout)
+r = broken(api_item('from=banana'))
+check('an API token menu item with an address that is none: WARN', 'from= has "banana"' in r.stdout, r.stdout)
+r = broken(api_item('days=soon'))
+check('an API token menu item with days= that is no number: WARN', 'days= is a number of days' in r.stdout, r.stdout)
+
 # extensions.cfg
 def ext_cfg(text, files=()):
     def f(d):
