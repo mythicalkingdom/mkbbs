@@ -621,8 +621,8 @@ try:
     # msgid and reply: an echomail message that keeps the identity it has (a gateway), checked like the tosser does
     ecp = lambda o_, tk_=pf: postmsg(EC, tk_, o_)
     base = {'subject': 'From elsewhere', 'text': 'a message that has its MSGID already'}
-    check('msgid and reply need messages:sender (403), and an echomail area (400); a value that is not one line of printable ASCII of 120 characters: 400',
-          postmsg(EC, pt, dict(base, msgid='1:110/290 aa000001'))[0] == 403 and postmsg(MA, pf, dict(base, msgid='1:110/290 aa000001'))[0] == 400
+    check('msgid and reply need messages:sender (403); a value that is not one line of printable ASCII of 120 characters: 400',
+          postmsg(EC, pt, dict(base, msgid='1:110/290 aa000001'))[0] == 403 and postmsg(MA, pt, dict(base, msgid='x'))[0] == 403
           and ecp(dict(base, msgid='1:110/290 line\nbreak'))[0] == 400 and ecp(dict(base, msgid='x' * 121))[0] == 400 and ecp(dict(base, reply='\u00e9'))[0] == 400)
     e1 = ecp(dict(base, msgid='1:110/290 aa000001', reply='2:250/1 bb000002'))
     je1 = json.loads(e1[2]) if e1[0] == 201 else {}
@@ -638,6 +638,14 @@ try:
     check('the dupe file of the tosser (dupe.mk of the inbound directory) knows the MSGID too: 200 duplicate, number null, not posted', e3[0] == 200 and json.loads(e3[2]).get('duplicate') is True and json.loads(e3[2]).get('number') is None and os.path.exists(tmp + '/in/dupe.mk'), (e3[0], e3[2]))
     pfoff = tool('add', 'posterfromoff', '-s', 'messages:post,messages:sender', '-u', 'Mark May', '--dupes', 'off', '-q').stdout.strip()
     check('a token with --dupes off: the same MSGID is posted again, no check at all', ecp(dict(base, msgid='1:110/290 aa000001'), pfoff)[0] == 201)
+    # the same in a local area: the kludge lines are stored, the check is by the MSGID of the area (the tosser has no say there)
+    l1 = postmsg(MA, pf, dict(base, subject='Local with a MSGID', msgid='gw-id-0001', reply='gw-id-0000'))
+    jl1 = json.loads(l1[2]) if l1[0] == 201 else {}
+    ml = json.loads(get('/v1/messages/%d/%d' % (MA, jl1.get('number', 0)), tm)[2]) if l1[0] == 201 else {}
+    l2 = postmsg(MA, pf, dict(base, subject='Local, other words', text='different text', msgid='GW-ID-0001'))
+    l3 = postmsg(MB, pf, dict(base, to='Mark May', subject='Same id, other area', msgid='gw-id-0001'))
+    check('msgid and reply in a local area: stored as kludge lines; the same MSGID in that area is a duplicate (any case, any text, the number of the message that is there); in another area it is a new message',
+          l1[0] == 201 and 'MSGID: gw-id-0001' in ml.get('kludges', []) and 'REPLY: gw-id-0000' in ml.get('kludges', []) and l2[0] == 200 and json.loads(l2[2]) == {'posted': False, 'duplicate': True, 'area': MA, 'number': jl1['number']} and l3[0] == 201, (l1[0], l2[0], l2[2], l3[0], ml.get('kludges')))
     # profiles: user, qwk, node, utility
     r = tool('profiles')
     check('mkapitoken profiles: the four profiles with what they start with and need', r.returncode == 0 and all(x + ':' in r.stdout for x in ('user', 'qwk', 'node', 'utility')) and 'needs -u' in r.stdout and 'needs -f' in r.stdout, r.stdout)

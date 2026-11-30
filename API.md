@@ -304,10 +304,10 @@ The log line says both names: `api: action: message 58 posted in area 1 as Gatew
 
 `201 {"posted": true, "area": 1, "number": 57, "from": "Mark May", "to": "All", "private": false}`; the number is the one to read it back with (`GET /v1/messages/1/57`).
 
-**`msgid` and `reply` (echomail areas, with `messages:sender`).**  A gateway that passes on a message it got elsewhere keeps the message's identity: `"msgid": "1:110/290 3a5f7c01"` and `"reply": "2:250/1 00ab12cd"`
-(the MSGID of the message that is answered) are put at the top of the text as the kludge lines `MSGID:` and `REPLY:` (one line of printable ASCII, 120 characters at most; `403` without the scope, `400` outside an
-echomail area).  `mktoss` keeps the MSGID of a message when it scans it out, so the message leaves with the identity it came with and the systems behind us drop it as a duplicate; without `msgid` the scan makes
-a new one (our address and a serial that never repeats).  With a `msgid` the dupe check below is by the MSGID of the area (the same MSGID in any case is the same message, whatever the words), **and**
+**`msgid` and `reply` (with `messages:sender`).**  A gateway that passes on a message it got elsewhere keeps the message's identity: `"msgid": "1:110/290 3a5f7c01"` and `"reply": "2:250/1 00ab12cd"`
+(the MSGID of the message that is answered) are put at the top of the text as the kludge lines `MSGID:` and `REPLY:` (one line of printable ASCII, 120 characters at most; `403` without the scope).  They work in echomail and in local areas (not netmail: it is not served); in a local area the
+kludge lines are stored and an offline reader that keeps them (QWK networks) passes them on, nothing else reads them.  `mktoss` keeps the MSGID of a message when it scans it out, so the message leaves with the identity it came with and the systems behind us drop it as a duplicate; without `msgid` the scan makes
+a new one (our address and a serial that never repeats).  With a `msgid` the dupe check below is by the MSGID in the area (the same MSGID in any case is the same message, whatever the words); in an echomail area **also**
 `dupe.mk` of the tosser (in its inbound directory, as `mktoss` keeps it: 14 days) is asked as well: a message that came in with that MSGID is `200 {"posted": false, "duplicate": true, "number": null}`, and the
 MSGID of a message that is posted is entered there, so that it is dropped if it comes back from the network.  `GET /v1/messages/<area>/<number>` shows the kludge lines.  The check is off with `--dupes off`.
 

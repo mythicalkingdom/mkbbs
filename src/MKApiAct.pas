@@ -601,12 +601,6 @@ Function ApiPostMessage(Area: Integer; Const UserName: String; CanSetSender, Che
       Err := 'the token may not set "msgid" or "reply" (the scope messages:sender)';
       Exit;
       End;
-    If Config^.GetMsgType(Area) <> EchoMail Then
-      Begin
-      Code := 400;
-      Err := '"msgid" and "reply" are for echomail areas';
-      Exit;
-      End;
     If (Not KludgeText(MsgId)) Or (Not KludgeText(ReplyId)) Then
       Begin
       Code := 400;
@@ -698,7 +692,9 @@ Function ApiPostMessage(Area: Integer; Const UserName: String; CanSetSender, Che
     DFd := -1;
     TossDupe := False;
     TossCrc := 0;
-    Tag := Config^.GetEchoAreaTag(Area);
+    Tag := '';
+    If Config^.GetMsgType(Area) = EchoMail Then
+      Tag := Config^.GetEchoAreaTag(Area);          {only an echomail area has a tag, and the tosser's dupe file}
     If CheckDupes Then
       Begin
       If MsgId <> '' Then
