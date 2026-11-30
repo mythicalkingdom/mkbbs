@@ -56,6 +56,7 @@ fpc -B -Fusrc -FEbuild -FUbuild -vew -omkuserpurge src/MKUserPurge.pas
 fpc -B -Fusrc -FEbuild -FUbuild -vew -omkfilecheck src/MKFileCheck.pas
 fpc -B -Fusrc -FEbuild -FUbuild -vew -omkfilelist src/MKAllFiles.pas
 fpc -B -Fusrc -FEbuild -FUbuild -vew -omkban src/MKBan.pas
+fpc -B -Fusrc -FEbuild -FUbuild -vew -omkmcp src/MKMcp.pas
 fpc -B -Fusrc -FEbuild -FUbuild -vew -omkuserpack src/MKUserPack.pas
 fpc -B -Fusrc -FEbuild -FUbuild -vew -omkapi src/MKApi.pas
 fpc -B -Fusrc -FEbuild -FUbuild -vew -omkapitoken src/MKApiTokTool.pas
@@ -417,6 +418,11 @@ fi
 if [ -f bbs/bbsc/ra/config.mk ]; then
   python3 tests/bantest.py build build/work/ban | grep -E "^(ok|FAIL|skip|failures)" | tee build/banresult.txt
   if grep -q "^FAIL" build/banresult.txt; then exit 1; fi
+fi
+# mkmcp: the MCP server for the sysop's AI client (stdio, read only) against the real API
+if [ -f bbs/bbsc/ra/config.mk ]; then
+  python3 tests/mcptest.py build build/work/mcp | grep -E "^(ok|FAIL|skip|failures)" | tee build/mcpresult.txt
+  if grep -q "^FAIL" build/mcpresult.txt; then exit 1; fi
 fi
 # a caller makes, renews and deletes his own API token (menu command 176) and uses it
 if [ -f bbs/bbsc/ra/config.mk ]; then

@@ -25,10 +25,6 @@ Function ApiUserEdit(Const RunDir, BbsDir, Name: String; Req: TJSONObject; Const
 Function ApiKickNode(Const RunDir, BbsDir: String; N: Integer; Var Code: Integer; Var Err: String; Var Who: String): TJSONObject;
   {hangs up the caller of a node (the 'K' of the monitor); Who is the name that was on it.  Nil: Code and Err}
 
-Function JsonSafe(Const S: String): String;
-  {the body of a request with every character outside ASCII (a \uXXXX escape, or UTF-8 as it was sent) written as \u0001 and six hex digits of its code point: the JSON library of this program does not keep
-   such characters whatever the code page of the system is, ASCII it keeps.  ApiPostMessage reads them back}
-
 Function ApiViewerLoad(Const UserName: String; Var Sec: SecType; Var Shown, Handle: String; Var Code: Integer; Var Err: String): Boolean;
   {the user that a read token names: his security (what he may see) and his name as the BBS has it.  False (403): the user is not there or is deleted: a token of a user does not read as a stranger}
 
@@ -43,7 +39,7 @@ Function ApiPostMessage(Area: Integer; Const UserName: String; CanSetSender, Che
 
 Implementation
 
-Uses SysUtils, Classes, BaseUnix, Unix, Sockets, MKChatCore, MKCfgAbs, MKName, MKCp437, MKDoor, MKFile, MKString, MKUpCore, MKApiDupe, MKDupe, Crc32, MKFileIdx, MKFileList, MKApiData, MKHostW;
+Uses SysUtils, Classes, BaseUnix, Unix, Sockets, MKJsonSafe, MKChatCore, MKCfgAbs, MKName, MKCp437, MKDoor, MKFile, MKString, MKUpCore, MKApiDupe, MKDupe, Crc32, MKFileIdx, MKFileList, MKApiData, MKHostW;
 
 
 Function ApiRunEvent(Const RunDir: String; N: Integer; Var Code: Integer; Var Err: String): TJSONObject;
@@ -304,90 +300,6 @@ Function ToUtf(Const S: String): String;
       Result := Result + S[i]
     Else
       Result := Result + Cp437ToUtf8(Ord(S[i]));
-  End;
-
-
-Function JsonSafe(Const S: String): String;
-  Var
-    i, k, n: Integer;
-    U, Lo: Cardinal;
-    C: Byte;
-    Extra: Integer;
-
-  Function Hex4At(p: Integer): Integer;
-    Var
-      j: Integer;
-      V: Integer;
-
-    Begin
-    Result := -1;
-    If p + 3 > Length(S) Then
-      Exit;
-    V := 0;
-    For j := 0 To 3 Do
-      Begin
-      If Not (S[p + j] In ['0'..'9', 'a'..'f', 'A'..'F']) Then
-        Exit;
-      V := V * 16 + StrToInt('$' + S[p + j]);
-      End;
-    Result := V;
-    End;
-
-  Begin
-  Result := '';
-  i := 1;
-  While i <= Length(S) Do
-    Begin
-    C := Ord(S[i]);
-    If (S[i] = '\') And (i < Length(S)) Then
-      Begin
-      If (S[i + 1] = 'u') And (Hex4At(i + 2) >= 0) Then
-        Begin
-        U := Hex4At(i + 2);
-        k := i + 6;
-        If (U >= $D800) And (U <= $DBFF) And (k + 5 <= Length(S)) And (S[k] = '\') And (S[k + 1] = 'u') And (Hex4At(k + 2) >= $DC00) And (Hex4At(k + 2) <= $DFFF) Then
-          Begin
-          Lo := Hex4At(k + 2);
-          U := $10000 + ((U - $D800) Shl 10) + (Lo - $DC00);
-          k := k + 6;
-          End;
-        Result := Result + '\u0001' + IntToHex(U, 6);
-        i := k;
-        End
-      Else
-        Begin
-        Result := Result + S[i] + S[i + 1];
-        Inc(i, 2);
-        End;
-      Continue;
-      End;
-    If C < $80 Then
-      Begin
-      Result := Result + S[i];
-      Inc(i);
-      Continue;
-      End;
-    Extra := 0;
-    U := $FFFD;
-    If (C And $E0) = $C0 Then
-      Begin U := C And $1F; Extra := 1; End
-    Else If (C And $F0) = $E0 Then
-      Begin U := C And $0F; Extra := 2; End
-    Else If (C And $F8) = $F0 Then
-      Begin U := C And $07; Extra := 3; End;
-    If Extra = 0 Then
-      Inc(i)
-    Else
-      Begin
-      For n := 1 To Extra Do
-        If (i + n <= Length(S)) And ((Ord(S[i + n]) And $C0) = $80) Then
-          U := (U Shl 6) Or (Ord(S[i + n]) And $3F)
-        Else
-          U := $FFFD;
-      Inc(i, Extra + 1);
-      End;
-    Result := Result + '\u0001' + IntToHex(U, 6);
-    End;
   End;
 
 

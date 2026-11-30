@@ -23,7 +23,7 @@ Program MKApi;
      The answers are built in MKApiData from the files and the socket the BBS has (node files, useron.bbs, events.info, the mailer's control socket, stats/*.tsv, the bases, the user file).
 }
 
-Uses SysUtils, Classes, BaseUnix, DateUtils, fpjson, jsonparser, MKPwd, MKApiAct, MKApiIdem, MKApiLimit, MKApiScope, MKUpCfg, MKUpCore,
+Uses SysUtils, Classes, BaseUnix, DateUtils, fpjson, jsonparser, MKPwd, MKJsonSafe, MKApiAct, MKApiIdem, MKApiLimit, MKApiScope, MKUpCfg, MKUpCore,
   MKGlobT, MKCfgAbs, MKRCfgMK, MKCfgNew, MKRCfgRA, MKCfgQB, MKCfgSB, MKComAbs, MKSess, MKApiTok, MKApiData, MKApiMetrics, MKQwkApi;
 
 Const
