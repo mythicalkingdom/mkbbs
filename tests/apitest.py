@@ -389,6 +389,44 @@ try:
     check('an area that is not there: 404', get('/v1/areas/files/9999', allq)[0] == 404 and get('/v1/areas/files/x', allq)[0] == 404)
     tf = tool('add', 'areasonly', '-s', 'areas', '-q').stdout.strip()
     check('the files need their own scope: "areas" lists the areas, not the files (403)', get('/v1/areas/files', tf)[0] == 200 and get('/v1/areas/files/%d' % FA, tf)[0] == 403)
+    # uploads through the API: PUT /v1/areas/files/<area>/<name>, as the user of the token (scope files:upload, never part of *)
+    r = tool('add', 'upnouser', '-s', 'files:upload', '-q')
+    check('mkapitoken: files:upload needs -u (the user who uploads)', r.returncode == 1 and '-u' in r.stderr, r.stderr)
+    upt = tool('add', 'uploader', '-s', 'files:upload', '-u', 'Mark May', '-q').stdout.strip()
+    def putfile(area, name, data, token, query=''):
+        h = 'PUT /v1/areas/files/%s/%s%s HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer %s\r\nContent-Type: application/octet-stream\r\nContent-Length: %d\r\n\r\n' % (area, name, query, token, len(data))
+        return http(h.encode() + data)
+    check('the scope * does not hold files:upload: 403, nothing is stored', putfile(FA, 'x.txt', b'abc', allq)[0] == 403 and not os.path.exists(fdir + 'x.txt'))
+    st, _, body = putfile(FA, 'my%20file.txt', b'hello\n', upt, '?description=A%20test%20file%0Asecond%20line')
+    j = json.loads(body) if st == 201 else {}
+    check('PUT: 201, the name is made safe (a blank becomes _), the file is in the area with its content', st == 201 and j.get('stored') is True and j['name'] == 'my_file.txt' and j['size'] == 6 and j['description'] == ['A test file', 'second line']
+          and open(fdir + 'my_file.txt', 'rb').read() == b'hello\n', (st, body))
+    ltxt = open(fdir + 'files.bbs', encoding='latin-1').read()
+    check('... listed in files.bbs with its description lines', 'my_file.txt  A test file\n             second line\n' in ltxt, ltxt[-200:])
+    jl = json.loads(get('/v1/areas/files/%d?q=my_file' % FA, allq)[2])
+    check('... and the file list of the API has it with its description', [f['name'] for f in jl['files']] == ['my_file.txt'] and jl['files'][0]['description'] == 'A test file\nsecond line', jl)
+    check('the same name again: 409; no body: 400; an area that is not there: 404; GET on the file path: 405',
+          putfile(FA, 'my_file.txt', b'again', upt)[0] == 409 and http('PUT /v1/areas/files/%d/zero.txt HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer %s\r\nContent-Length: 0\r\n\r\n' % (FA, upt))[0] == 400
+          and putfile(9999, 'a.txt', b'abc', upt)[0] == 404 and get('/v1/areas/files/%d/my_file.txt' % FA, upt)[0] == 405)
+    check('a path in the name cannot leave the area: the slashes and dots are made safe (_), the file is in the area', putfile(FA, '..%2F..%2Fx', b'abc', upt)[0] == 201 and not os.path.exists(fdir + '../x') and not os.path.exists(os.path.dirname(fdir.rstrip('/')) + '/x'))
+    # uploads.cfg: the limit of the area, the test, the scanner, the quarantine
+    tools = run + '/tools'
+    os.makedirs(tools, exist_ok=True)
+    open(tools + '/test.sh', 'w').write('#!/bin/sh\nif grep -aq BAD "$1"; then echo "bad archive: $1"; exit 2; fi\nexit 0\n')
+    open(tools + '/scan.sh', 'w').write('#!/bin/sh\nif grep -aq EICAR "$1"; then echo "$1: Eicar-Test FOUND"; exit 1; fi\nexit 0\n')
+    os.chmod(tools + '/test.sh', 0o755); os.chmod(tools + '/scan.sh', 0o755)
+    qd = ra + '/q'
+    open(ra + '/uploads.cfg', 'w').write('[global]\nquarantine = %s\nsandbox = off\nscan = %s/scan.sh %%f\n[type txt]\ntest = %s/test.sh %%f\n[area %d]\nmaxsize = 1\n' % (qd, tools, tools, FA))
+    st, _, body = putfile(FA, 'big.dat', b'x' * 2000, upt)
+    check('the limit of the area (maxsize): 413 before the body is read, nothing stored', st == 413 and not os.path.exists(fdir + 'big.dat'), (st, body))
+    st, _, body = putfile(FA, 'bad.txt', b'BAD archive', upt)
+    check('the test of the type fails: 422 with the words of the test, the file is in the quarantine with a .why note, not in the area',
+          st == 422 and 'failed its test' in json.loads(body)['error'] and not os.path.exists(fdir + 'bad.txt') and any(n.endswith('-bad.txt') for n in os.listdir(qd)) and any(n.endswith('.why') for n in os.listdir(qd)), (st, body))
+    st, _, body = putfile(FA, 'virus.bin', b'EICAR test', upt)
+    check('the scanner finds something: 422, quarantine', st == 422 and 'Eicar-Test FOUND' in json.loads(body)['error'] and not os.path.exists(fdir + 'virus.bin') and any(n.endswith('-virus.bin') for n in os.listdir(qd)), (st, body))
+    st, _, body = putfile(FA, 'good.txt', b'fine', upt, '?description=Fine')
+    check('a file that passes the test and the scanner is accepted', st == 201 and os.path.exists(fdir + 'good.txt'), (st, body))
+    os.remove(ra + '/uploads.cfg')
     # messages
     tm = tool('add', 'msgs', '-s', 'messages', '-q').stdout.strip()
     tp = tool('add', 'msgspriv', '-s', 'messages,messages:private', '-q').stdout.strip()

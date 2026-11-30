@@ -94,3 +94,9 @@ not files.  The API (`/v1` file lists) reads the descriptions from both kinds.  
 (the list file that the area names in the configuration, when it is there, or a file `DIR` in the folder, in any case) gets the new file as a primary line
 (name, size, today's date, the first line of the description) and the rest of the description as secondary lines with a bar.  An area with neither gets `files.bbs`.
 (TIC files that are tossed still go to `files.bbs`.)
+
+## Uploads through the API
+
+`PUT /v1/areas/files/<area>/<name>` (scope `files:upload`, `API.md`) puts a file into an area as an upload of the user that the token names.  It uses the same code as the menu command
+(`MKUpCore.pas`: the name, the limit of the area, `minfree`, the type's test, the scanner, the quarantine, the DIZ, the list line), so `uploads.cfg` is one policy for both.  The differences: the description
+comes with the request (the caller is not asked), the `upload` hook is not run, and no time is given back.

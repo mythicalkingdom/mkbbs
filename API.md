@@ -1,7 +1,7 @@
 # The JSON API
 
 An API for the sysop's scripts, dashboards and monitoring: what the BBS is doing now (nodes, events, the mailer), what it did (calls, statistics) and what it has (areas, files, users).
-It **reads** with `GET` and `HEAD`; the only things it changes are three actions that the sysop monitor has keys for (run an event now, call a link now, hang up a node, post a message) and the QWK packet exchange of a node.  Every action needs its own scope, which `*` does not include.  The design and its reasons are in `API-PLAN.md`.
+It **reads** with `GET` and `HEAD`; the only things it changes are three actions that the sysop monitor has keys for (run an event now, call a link now, hang up a node, post a message, upload a file) and the QWK packet exchange of a node.  Every action needs its own scope, which `*` does not include.  The design and its reasons are in `API-PLAN.md`.
 
 ```
  your script ──HTTPS──▶ mklisten (port of the type "api") ──▶ mkapi (one process for each request) ──▶ the BBS files
@@ -69,8 +69,9 @@ mkapitoken [-c config dir] list | revoke ID | rotate ID [-q]
 | `nodes:kick` | **action:** `POST /v1/nodes/<n>/kick` (below) |
 | `messages:post` | **action:** `POST /v1/messages/<area>` (below); the token must name a user (`-u`) |
 | `messages:sender` | with `messages:post`: the request may set the sender (`"from"`) |
+| `files:upload` | **action:** `PUT /v1/areas/files/<area>/<name>` (below); the token must name a user (`-u`) |
 
-**The scope `*` is every scope that reads; it never includes `events:run`, `mailer:poll`, `nodes:kick`, `messages:post` or `messages:sender`.**  A token that may act has to name those scopes, so a dashboard token that was made with `*` cannot hang up a caller.
+**The scope `*` is every scope that reads; it never includes `events:run`, `mailer:poll`, `nodes:kick`, `messages:post`, `messages:sender` or `files:upload`.**  A token that may act has to name those scopes, so a dashboard token that was made with `*` cannot hang up a caller.
 
 A request with no token, a token that is not known, expired or used from the wrong address gets **401**, a token without the scope **403**.  The answer never says which check failed.  Both count for the **login guard**
 of `mklisten` (`MKLISTEN.md`): five of them from one address within ten minutes block the address for an hour (the machine itself, `127.0.0.1`, is never blocked unless you change `allow`).
@@ -267,6 +268,29 @@ The log line says both names: `api: action: message 58 posted in area 1 as Gatew
 ```
 curl -X POST -H "Authorization: Bearer $TOKEN" -d '{"subject": "Backup done", "text": "all green"}' https://bbs.example.org:2341/v1/messages/3
 ```
+
+### `PUT /v1/areas/files/<area>/<name>`  (`files:upload`)
+
+Puts a file into a file area **as an upload of the user that the token names** (`mkapitoken add uploader -s files:upload -u "Mark May" -f 10.0.0.0/8`).  The body is the file itself (`Content-Length`, no
+multipart, no chunked body); `?description=` carries the description (URL encoded UTF-8; `%0A` between lines; 10 lines of 60 characters at most).
+
+```
+curl -X PUT -H "Authorization: Bearer $TOKEN" --data-binary @report.zip \
+     "https://bbs.example.org:2341/v1/areas/files/3/report.zip?description=Monthly%20report%0Afor%20May"
+```
+
+It goes through **the same checks as a caller's upload** (`UPLOADS.md`), one policy for both:
+
+* the user needs the area's upload security and the area must allow uploads (`403` otherwise);
+* the name is made safe (only `A-Z a-z 0-9 . _ - +`, other characters become `_`, no leading dot, 64 characters); a name that is in the area already is `409`; an empty file or a name with nothing left is `400`;
+* the limit of the area (`maxsize` in `uploads.cfg`; 100 MB when none, whichever is less) is **checked before the body is read**: `413`; not enough free disk (`minfree`): `507`;
+* the test of the file's type and the scanner (in the sandbox when it works): a file that fails is `422` with the words of the tool, and goes to the quarantine with a `.why` note that names the user; a scanner that
+  itself fails is `503` (or lets the file in when `scanfail = accept`);
+* the description is the one in the request; without one `FILE_ID.DIZ` of the archive (the type's `diz` command), else "(no description)"; an area with `ask = never` always takes the DIZ;
+* it is listed in `files.bbs` (or the PCBoard DIR file of the area) and counted for the user (upload count and K).
+
+`201 {"stored": true, "area": 3, "name": "report.zip", "size": 12345, "description": ["Monthly report", "for May"]}`; `name` is the name it got.  The line in the log:
+`api: action: file report.zip (12345 bytes) uploaded to area 3 as Mark May (token uploader)`.  What an API upload does **not** do: run the `upload` hook of `extensions.cfg` (it needs a session), and give time back (nobody is on line).
 
 A token for these should be made with the least it needs: `mkapitoken add ops -s nodes,nodes:kick -f 10.0.0.0/8`.
 

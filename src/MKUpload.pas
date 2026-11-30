@@ -35,7 +35,7 @@ Procedure DoUpload(Data: ShortString);
 Implementation
 
 Uses SysUtils, BaseUnix, Unix, Process, MKUpCfg, MKDoorCfg, MKSandbox,
-  MKGlobT, MKDoor, MKCfgAbs, MKComAbs, MKFile, MKString, MKProt, MKCFile, MKOffXfer, MKLogEnt, MKExtRun, MKFileList;
+  MKGlobT, MKDoor, MKCfgAbs, MKComAbs, MKFile, MKString, MKProt, MKCFile, MKOffXfer, MKLogEnt, MKExtRun, MKFileList, MKUpCore;
 
 
 
@@ -52,6 +52,12 @@ Function P(N: Word; Const Default: String): String;
   If S = '' Then
     S := Default;
   P := S;
+  End;
+
+
+Procedure UpLogToBbs(Const S: String);
+  Begin
+  LogEntry.WriteEntry(S);
   End;
 
 
@@ -118,282 +124,6 @@ Function Receive(Const WorkPath: String): Boolean;
 
 
 
-Function MoveFile(Const From, To_: String): Boolean;
-  Begin
-  MoveFile := RenameFile(From, To_);
-  If Not FileExists(To_) Then
-    Begin
-    If CopyFile(From, To_) Then
-      Begin
-      DeleteFile(From);
-      MoveFile := True;
-      End;
-    End;
-  End;
-
-
-Var
-  SandboxNoted: Boolean = False;
-  MissingNoted: String = '|';
-
-
-Function FindProgram(Const Prog: String): String;
-  Begin
-  If Pos('/', Prog) > 0 Then
-    Begin
-    If FileExists(Prog) Then
-      FindProgram := Prog
-    Else
-      FindProgram := '';
-    End
-  Else
-    FindProgram := FileSearch(Prog, GetEnvironmentVariable('PATH'));
-  End;
-
-
-Function RunTool(Cfg: TUpCfg; Const Cmd, Work, FileName: String; Out Output: String): Integer;
-  {the command of uploads.cfg for the file (in Work): its exit code; -1 the program is not there (it is logged once), -2 the time limit (the program is killed), -3 it could not be started.
-   In the sandbox when the settings say so and bubblewrap works: no network, the directory of the file read only}
-  Var
-    Args: TStringList;
-    DC: TDoorCfg;
-    Prog, Bw, Why, Script: String;
-    PR: TProcess;
-    RO, RW: TStringList;
-    Buf: Array[0..4095] Of Byte;
-    n: LongInt;
-    T0: Int64;
-    Sandboxed: Boolean;
-    i: Integer;
-
-  Begin
-  Output := '';
-  RunTool := -3;
-  Args := TStringList.Create;
-  Try
-    If Not SplitCommand(Cmd, FileName, Work, Args) Then
-      Exit;
-    Prog := FindProgram(Args[0]);
-    If Prog = '' Then
-      Begin
-      If Pos('|' + Args[0] + '|', MissingNoted) = 0 Then
-        Begin
-        MissingNoted := MissingNoted + Args[0] + '|';
-        LogEntry.WriteEntry('Upload: the program ' + Args[0] + ' of uploads.cfg is not installed: its test is skipped');
-        End;
-      RunTool := -1;
-      Exit;
-      End;
-    Args[0] := Prog;
-    Sandboxed := False;
-    Script := ExcludeTrailingPathDelimiter(Work) + '.sh';
-    If Cfg.Sandbox Then
-      Begin
-      DC := TDoorCfg.Create;
-      RO := TStringList.Create;
-      RW := TStringList.Create;
-      Try
-        DC.Load(IncludeTrailingPathDelimiter(Config^.GetBbsPath) + 'doors.cfg');
-        Bw := FindBwrap(DC.SbProgram);
-        If SandboxWorks(Bw, Why) Then
-          Begin
-          RO.Add(ExcludeTrailingPathDelimiter(Work));
-          RO.AddStrings(DC.SbROBinds);
-          RO.AddStrings(Cfg.ROBinds);
-          RW.AddStrings(DC.SbBinds);
-          RW.AddStrings(Cfg.Binds);
-          Sandboxed := SandboxWrapper(Script, Bw, 'default', ExcludeTrailingPathDelimiter(Work), RW, RO);
-          End
-        Else If Not SandboxNoted Then
-          Begin
-          SandboxNoted := True;
-          LogEntry.WriteEntry('Upload: no sandbox for the tests (' + Why + '): they run unwrapped');
-          End;
-      Finally
-        DC.Free;
-        RO.Free;
-        RW.Free;
-      End;
-      End;
-    PR := TProcess.Create(Nil);
-    Try
-      If Sandboxed Then
-        Begin
-        PR.Executable := Script;
-        For i := 0 To Args.Count - 1 Do
-          PR.Parameters.Add(Args[i]);
-        End
-      Else
-        Begin
-        PR.Executable := Args[0];
-        For i := 1 To Args.Count - 1 Do
-          PR.Parameters.Add(Args[i]);
-        End;
-      PR.CurrentDirectory := ExcludeTrailingPathDelimiter(Work);
-      PR.Options := [poUsePipes, poStderrToOutput];
-      Try
-        PR.Execute;
-      Except
-        RunTool := -3;
-        Exit;
-      End;
-      T0 := GetTickCount64;
-      While PR.Running Or (PR.Output.NumBytesAvailable > 0) Do
-        Begin
-        If PR.Output.NumBytesAvailable > 0 Then
-          Begin
-          n := PR.Output.Read(Buf, SizeOf(Buf));
-          If (n > 0) And (Length(Output) < 8000) Then
-            Begin
-            SetLength(Output, Length(Output) + n);
-            Move(Buf, Output[Length(Output) - n + 1], n);
-            End;
-          End
-        Else
-          Sleep(20);
-        If (GetTickCount64 - T0) > Int64(Cfg.Timeout) * 1000 Then
-          Begin
-          PR.Terminate(9);
-          RunTool := -2;
-          Exit;
-          End;
-        End;
-      RunTool := PR.ExitStatus;
-      If PR.ExitStatus > 255 Then
-        RunTool := (PR.ExitStatus Shr 8) And 255;          {the status as wait gives it: the exit code is in the second byte}
-    Finally
-      PR.Free;
-      If Sandboxed Then
-        DeleteFile(Script);
-    End;
-  Finally
-    Args.Free;
-  End;
-  End;
-
-
-Function FirstLine(Const S: String): String;
-  {the first line that says something, without control characters, 70 characters at most}
-  Var
-    L: TStringList;
-    i, j: Integer;
-    T: String;
-
-  Begin
-  FirstLine := '';
-  L := TStringList.Create;
-  Try
-    L.Text := S;
-    For i := 0 To L.Count - 1 Do
-      Begin
-      T := '';
-      For j := 1 To Length(L[i]) Do
-        If L[i][j] >= ' ' Then
-          T := T + L[i][j];
-      T := Trim(T);
-      If T <> '' Then
-        Begin
-        FirstLine := Copy(T, 1, 70);
-        Exit;
-        End;
-      End;
-  Finally
-    L.Free;
-  End;
-  End;
-
-
-Procedure CleanDiz(Const Raw: String; Desc: TStrings);
-  {FILE_ID.DIZ as description lines: control characters and the high characters of the DOS days become blanks or are dropped, empty lines at the start and the end go, 10 lines at most}
-  Var
-    L: TStringList;
-    i, j: Integer;
-    T: String;
-
-  Begin
-  Desc.Clear;
-  L := TStringList.Create;
-  Try
-    L.Text := Raw;
-    For i := 0 To L.Count - 1 Do
-      Begin
-      T := '';
-      For j := 1 To Length(L[i]) Do
-        If (L[i][j] >= ' ') And (L[i][j] < #127) Then
-          T := T + L[i][j]
-        Else If L[i][j] = #9 Then
-          T := T + ' ';
-      T := TrimRight(T);
-      If (T = '') And (Desc.Count = 0) Then
-        Continue;
-      Desc.Add(T);
-      End;
-    While (Desc.Count > 0) And (Trim(Desc[Desc.Count - 1]) = '') Do
-      Desc.Delete(Desc.Count - 1);
-    While Desc.Count > 10 Do
-      Desc.Delete(Desc.Count - 1);
-    For i := 0 To Desc.Count - 1 Do
-      Desc[i] := Copy(Trim(Desc[i]), 1, 60);
-  Finally
-    L.Free;
-  End;
-  End;
-
-
-Function FreeMB(Const Dir: String): Int64;
-  {MB free on the disk of Dir for the BBS user; -1 when it cannot be told}
-  Var
-    B: TStatFS;
-
-  Begin
-  FreeMB := -1;
-  If fpStatFS(PChar(ExcludeTrailingPathDelimiter(Dir)), @B) = 0 Then
-    FreeMB := (Int64(B.bavail) * B.bsize) Div 1048576;
-  End;
-
-
-Procedure Quarantine(Const QDir, Path, Clean, Reason, Output: String; Area: Word);
-  {the refused file moves to QDir under a name with the date, and the note says who, where, why, and what the command printed.  '' = deleted}
-  Var
-    Stamp, Dest: String;
-    N: TStringList;
-
-  Begin
-  If QDir = '' Then
-    Begin
-    DeleteFile(Path);
-    Exit;
-    End;
-  ForceDirectories(QDir);
-  Stamp := FormatDateTime('yyyymmdd-hhnnss', Now);
-  Dest := IncludeTrailingPathDelimiter(QDir) + Stamp + '-' + Clean;
-  If Not MoveFile(Path, Dest) Then
-    Begin
-    DeleteFile(Path);
-    Exit;
-    End;
-  N := TStringList.Create;
-  Try
-    N.Add('file:    ' + Clean);
-    N.Add('area:    ' + IntToStr(Area));
-    N.Add('caller:  ' + User.GetUserName);
-    N.Add('when:    ' + FormatDateTime('yyyy-mm-dd hh:nn:ss', Now));
-    N.Add('why:     ' + Reason);
-    If Trim(Output) <> '' Then
-      Begin
-      N.Add('output:');
-      N.Add(Copy(Output, 1, 2000));
-      End;
-    Try
-      N.SaveToFile(Dest + '.why');
-    Except
-    End;
-  Finally
-    N.Free;
-  End;
-  End;
-
-
 Procedure AskDescription(Const Name: String; Desc: TStrings);
   Var
     L: String;
@@ -439,6 +169,7 @@ Procedure DoUpload(Data: ShortString);
     Min: LongInt;
 
   Begin
+  UpLog := @UpLogToBbs;
   If Trim(Data) <> '' Then
     Area := StrToIntDef(Trim(Data), 0)
   Else
@@ -592,7 +323,7 @@ Procedure DoUpload(Data: ShortString);
       Say(P(547, 'The file was refused:') + ' ' + Clean);
       Say('  ' + Reason);
       LogEntry.WriteEntry('Upload refused: ' + Clean + ' by ' + User.GetUserName + ' in area ' + IntToStr(Area) + ': ' + Reason);
-      Quarantine(QDir, Work + Clean, Clean, Reason, Out_, Area);
+      Quarantine(QDir, Work + Clean, Clean, Reason, Out_, Area, User.GetUserName);
       Inc(Refused);
       Continue;
       End;

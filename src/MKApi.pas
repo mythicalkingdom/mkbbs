@@ -23,11 +23,11 @@ Program MKApi;
      The answers are built in MKApiData from the files and the socket the BBS has (node files, useron.bbs, events.info, the mailer's control socket, stats/*.tsv, the bases, the user file).
 }
 
-Uses SysUtils, Classes, BaseUnix, DateUtils, fpjson, jsonparser, MKPwd, MKApiAct,
+Uses SysUtils, Classes, BaseUnix, DateUtils, fpjson, jsonparser, MKPwd, MKApiAct, MKUpCfg, MKUpCore,
   MKGlobT, MKCfgAbs, MKRCfgMK, MKCfgNew, MKRCfgRA, MKCfgQB, MKCfgSB, MKComAbs, MKSess, MKApiTok, MKApiData, MKApiMetrics, MKQwkApi;
 
 Const
-  Paths: Array[0..20] Of String = ('/v1', '/v1/status', '/v1/metrics', '/v1/nodes', '/v1/events', '/v1/mailer', '/v1/stats', '/v1/calls', '/v1/areas/messages', '/v1/areas/files', '/v1/areas/files/{area}', '/v1/messages/{area}', '/v1/messages/{area}/{number}', '/v1/qwk', '/v1/qwk/packet', '/v1/qwk/packet/{id}/ack', '/v1/qwk/reply', '/v1/users', '/v1/events/{n}/run', '/v1/mailer/poll', '/v1/nodes/{n}/kick');
+  Paths: Array[0..21] Of String = ('/v1', '/v1/status', '/v1/metrics', '/v1/nodes', '/v1/events', '/v1/mailer', '/v1/stats', '/v1/calls', '/v1/areas/messages', '/v1/areas/files', '/v1/areas/files/{area}', '/v1/messages/{area}', '/v1/messages/{area}/{number}', '/v1/qwk', '/v1/qwk/packet', '/v1/qwk/packet/{id}/ack', '/v1/qwk/reply', '/v1/users', '/v1/events/{n}/run', '/v1/mailer/poll', '/v1/nodes/{n}/kick', '/v1/areas/files/{area}/{name}');
   MaxHead = 8192;
   MaxLine = 2048;
   ReadSecs = 10;
@@ -341,6 +341,24 @@ Type
     End;
 
 
+Function UploadLimit(Area: Integer): Int64;
+  {the most a file may be: the limit of the area (uploads.cfg, in KB) or 100 MB}
+  Var
+    Cfg: TUpCfg;
+
+  Begin
+  Result := 104857600;
+  Cfg := TUpCfg.Create;
+  Try
+    Cfg.Load(IncludeTrailingPathDelimiter(Config^.GetBbsPath) + 'uploads.cfg');
+    If (Area > 0) And (Cfg.MaxSizeOf(Area) > 0) And (Int64(Cfg.MaxSizeOf(Area)) * 1024 < Result) Then
+      Result := Int64(Cfg.MaxSizeOf(Area)) * 1024;
+  Finally
+    Cfg.Free;
+  End;
+  End;
+
+
 Function RuleFor(Const P: String; Var R: TRule): Boolean;
   {the methods and the body limit of a path; False for a path that is not one (the route says 404)}
   Var
@@ -350,6 +368,12 @@ Function RuleFor(Const P: String; Var R: TRule): Boolean;
   Result := True;
   R.Methods := 'GET HEAD';
   R.MaxBody := 0;
+  If (Copy(P, 1, 16) = '/v1/areas/files/') And (Pos('/', Copy(P, 17, 200)) > 0) Then
+    Begin
+    R.Methods := 'PUT';
+    R.MaxBody := UploadLimit(StrToIntDef(Copy(P, 17, Pos('/', Copy(P, 17, 200)) - 1), 0));
+    Exit;
+    End;
   If (Copy(P, 1, 13) = '/v1/messages/') And (Pos('/', Copy(P, 14, 40)) = 0) Then
     Begin
     R.Methods := 'GET HEAD POST';
@@ -557,6 +581,7 @@ Procedure Route;
     MaxP, MaxR, Keep: Int64;
     QRes: TQwkRes;
     Ans: TJSONObject;
+    Desc: TStringList;
 
   Begin
   RunDir := GetEnvironmentVariable('MKRUN');
@@ -644,7 +669,7 @@ Procedure Route;
     Need('areas');
     Send(ApiFileAreas);
     End
-  Else If Copy(P, 1, 16) = '/v1/areas/files/' Then
+  Else If (Copy(P, 1, 16) = '/v1/areas/files/') And (Pos('/', Copy(P, 17, 200)) = 0) Then
     Begin
     Need('files');
     O := ApiFileList(StrToIntDef(Copy(P, 17, 10), 0), Query);
@@ -652,6 +677,32 @@ Procedure Route;
       ErrorAnswer(404, 'no such file area')
     Else
       Send(O);
+    End
+  Else If (Copy(P, 1, 16) = '/v1/areas/files/') And (Pos('/', Copy(P, 17, 200)) > 0) Then
+    Begin
+    Need('files:upload');
+    i := Pos('/', Copy(P, 17, 200));
+    Desc := TStringList.Create;
+    If (BodyFile = '') Or (ReqIn <= 0) Then
+      ErrorAnswer(400, 'the body is the file')
+    Else If Not ApiUpload(StrToIntDef(Copy(P, 17, i - 1), 0), Tokens[TokIdx].User, UrlDecode(Copy(P, 17 + i, 200)), BodyFile, QueryParam(Query, 'description'), Code, Err, Name, Blob, Desc) Then
+      ErrorAnswer(Code, Err)
+    Else
+      Begin
+      Log('action: file ' + Name + ' (' + IntToStr(Blob) + ' bytes) uploaded to area ' + Copy(P, 17, i - 1) + ' as ' + Tokens[TokIdx].User + ' (token ' + TokenId + ')');
+      O := TJSONObject.Create;
+      O.Add('stored', True);
+      O.Add('area', StrToIntDef(Copy(P, 17, i - 1), 0));
+      O.Add('name', Name);
+      O.Add('size', Blob);
+      A := TJSONArray.Create;
+      For i := 0 To Desc.Count - 1 Do
+        A.Add(Cp437Str(Desc[i]));
+      O.Add('description', A);
+      Answer(201, O.AsJSON + #10);
+      O.Free;
+      End;
+    Desc.Free;
     End
   Else If (Copy(P, 1, 13) = '/v1/messages/') And (Method = 'POST') Then
     Begin
