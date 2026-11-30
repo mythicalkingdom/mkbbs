@@ -34,7 +34,7 @@ Function ApiPostMessage(Area: Integer; Const UserName: String; CanSetSender, Che
 
 Implementation
 
-Uses SysUtils, Classes, BaseUnix, Unix, Sockets, MKCfgAbs, MKName, MKCp437, MKDoor, MKFile, MKString, MKApiDupe, MKFileIdx, MKFileList, MKApiData, MKHostW;
+Uses SysUtils, Classes, BaseUnix, Unix, Sockets, MKCfgAbs, MKName, MKCp437, MKDoor, MKFile, MKString, MKApiDupe, MKDupe, Crc32, MKFileIdx, MKFileList, MKApiData, MKHostW;
 
 
 Function ApiRunEvent(Const RunDir: String; N: Integer; Var Code: Integer; Var Err: String): TJSONObject;
@@ -425,6 +425,60 @@ Procedure WrapInto(Const Line: String; Body: TStrings);
   End;
 
 
+Function KludgeText(Const S: String): Boolean;
+  {a MSGID or REPLY value: nothing, or one line of printable ASCII, 120 characters at most}
+  Var
+    i: Integer;
+
+  Begin
+  Result := Length(S) <= 120;
+  For i := 1 To Length(S) Do
+    If (S[i] < ' ') Or (S[i] > '~') Then
+      Result := False;
+  End;
+
+
+Function TossCrcOf(Const Tag, Id: String): LongInt;
+  {the value the tosser keeps in dupe.mk for a message: its area tag and MSGID}
+  Var
+    S: String;
+    i: Integer;
+
+  Begin
+  S := UpperCase(Tag) + #0 + Id;
+  Result := -1;
+  For i := 1 To Length(S) Do
+    Result := UpdC32(Ord(S[i]), Result);
+  End;
+
+
+Var
+  TossDupes: DupeObj;
+  TossOpen: Boolean = False;
+
+
+Function OpenTossDupes: Boolean;
+  {dupe.mk in the inbound directory of the tosser, as mktoss opens it (20000 places, 14 days)}
+  Var
+    D: String;
+
+  Begin
+  If TossOpen Then
+    Exit(True);
+  D := Trim(Config^.GetEchoInPath);
+  If D = '' Then
+    Exit(False);
+  D := IncludeTrailingPathDelimiter(D);
+  If Not DirectoryExists(D) Then
+    Exit(False);                                     {no inbound directory: no tosser here (an existing dupe.mk is the tosser's; one that is not there is made as the tosser makes it)}
+  TossDupes.Init;
+  TossDupes.Open(D + 'dupe.mk', 20000);
+  TossDupes.SetDays(14);
+  TossOpen := True;
+  Result := True;
+  End;
+
+
 Function FindUserNamed(Const Name: String): Boolean;
   {the record of the user is the current one of NameSearch}
   Var
@@ -447,9 +501,12 @@ Function FindUserNamed(Const Name: String): Boolean;
 
 Function ApiPostMessage(Area: Integer; Const UserName: String; CanSetSender, CheckDupes: Boolean; Req: TJSONObject; Var Code: Integer; Var Err: String): TJSONObject;
   Var
-    AsName, Key: String;
+    AsName, Key, MsgId, ReplyId, Tag: String;
     DFd: LongInt;
     Same: LongInt;
+    Kl: TStringList;
+    TossDupe: Boolean;
+    TossCrc: LongInt;
     Sec: SecType;
     To_, Subj, Text, From_: String;
     Priv, WantPriv: Boolean;
@@ -525,6 +582,37 @@ Function ApiPostMessage(Area: Integer; Const UserName: String; CanSetSender, Che
       End
     Else
       From_ := AsName;                            {a name from outside: posted with the access of the token's user}
+    End;
+  MsgId := JText(Req, 'msgid', '');
+  ReplyId := JText(Req, 'reply', '');
+  If (MsgId <> '') Or (ReplyId <> '') Then
+    Begin
+    If (Not KludgeText(MsgId)) Or (Not KludgeText(ReplyId)) Then            {checked as sent: Trim would take a control character off the ends}
+      Begin
+      Code := 400;
+      Err := '"msgid" and "reply" are one line of printable ASCII of 120 characters at most, like "1:110/290 3a5f7c01"';
+      Exit;
+      End;
+    MsgId := Trim(MsgId);
+    ReplyId := Trim(ReplyId);
+    If Not CanSetSender Then
+      Begin
+      Code := 403;
+      Err := 'the token may not set "msgid" or "reply" (the scope messages:sender)';
+      Exit;
+      End;
+    If Config^.GetMsgType(Area) <> EchoMail Then
+      Begin
+      Code := 400;
+      Err := '"msgid" and "reply" are for echomail areas';
+      Exit;
+      End;
+    If (Not KludgeText(MsgId)) Or (Not KludgeText(ReplyId)) Then
+      Begin
+      Code := 400;
+      Err := '"msgid" and "reply" are one line of printable ASCII of 120 characters at most, like "1:110/290 3a5f7c01"';
+      Exit;
+      End;
     End;
   If Not Config^.MsgWriteAccess(Area, Sec) Then
     Begin
@@ -606,10 +694,17 @@ Function ApiPostMessage(Area: Integer; Const UserName: String; CanSetSender, Che
       End;
     For i := 0 To Raw.Count - 1 Do
       WrapInto(Raw[i], Body);
+    Kl := TStringList.Create;                      {the kludge lines; empty while the key is made}
     DFd := -1;
+    TossDupe := False;
+    TossCrc := 0;
+    Tag := Config^.GetEchoAreaTag(Area);
     If CheckDupes Then
       Begin
-      Key := DupeKey(Area, From_, To_, Subj, Priv, Body);
+      If MsgId <> '' Then
+        Key := DupeKey(Area, 'MSGID', UpperCase(Tag), UpperCase(MsgId), False, Kl)       {a message that has a MSGID is the same message when the MSGID is the same, whatever the text}
+      Else
+        Key := DupeKey(Area, From_, To_, Subj, Priv, Body);
       DFd := DupeLock(IncludeTrailingPathDelimiter(Config^.GetBbsPath) + 'apidupe.dat');
       If DFd >= 0 Then
         Begin
@@ -617,6 +712,7 @@ Function ApiPostMessage(Area: Integer; Const UserName: String; CanSetSender, Che
         If Same > 0 Then
           Begin
           DupeUnlock(DFd);
+          Kl.Free;
           Result := TJSONObject.Create;
           Result.Add('posted', False);
           Result.Add('duplicate', True);
@@ -627,13 +723,43 @@ Function ApiPostMessage(Area: Integer; Const UserName: String; CanSetSender, Che
           End;
         End;
       End;
-    If Not HwPostMsg(Area, From_, To_, Subj, Priv, Body, Num, E2) Then
+    If (MsgId <> '') And CheckDupes And (Tag <> '') Then
       Begin
+      {the tosser's own dupe file (dupe.mk of the inbound directory): a message with this MSGID that came from the network is a duplicate, and the one we post is entered, so that it is dropped when it comes back}
+      TossCrc := TossCrcOf(Tag, MsgId);
+      If OpenTossDupes Then
+        Begin
+        TossDupe := TossDupes.DupeCheck(TossCrc);
+        If TossDupe Then
+          Begin
+          DupeUnlock(DFd);
+          Kl.Free;
+          Result := TJSONObject.Create;
+          Result.Add('posted', False);
+          Result.Add('duplicate', True);
+          Result.Add('area', Area);
+          Result.Add('number', TJSONNull.Create);
+          Result.Add('reason', 'a message with this MSGID has been tossed in or posted before');
+          Code := 200;
+          Exit;
+          End;
+        End;
+      End;
+    If MsgId <> '' Then
+      Kl.Add('MSGID: ' + MsgId);
+    If ReplyId <> '' Then
+      Kl.Add('REPLY: ' + ReplyId);
+    If Not HwPostMsgK(Area, From_, To_, Subj, Priv, Body, Kl, Num, E2) Then
+      Begin
+      If (MsgId <> '') And (TossCrc <> 0) And TossOpen Then
+        TossDupes.Forget(TossCrc);                 {it was not posted: the MSGID is free again}
+      Kl.Free;
       DupeUnlock(DFd);
       Code := 500;
       Err := E2;
       Exit;
       End;
+    Kl.Free;
     If DFd >= 0 Then
       Begin
       DupeAdd(DFd, Key, Area, Num);

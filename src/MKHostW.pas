@@ -14,6 +14,9 @@ Interface
 Uses Classes;
 
 Function HwPostMsg(Area: Integer; Const From_, To_, Subj: String; Priv: Boolean; Body: TStrings; Out Num: LongInt; Out Err: String): Boolean;
+
+Function HwPostMsgK(Area: Integer; Const From_, To_, Subj: String; Priv: Boolean; Body, Kludges: TStrings; Out Num: LongInt; Out Err: String): Boolean;
+  {as HwPostMsg; Kludges: lines that are put at the top of the text as ^A lines (MSGID: ..., REPLY: ...), Nil for none}
   {a message in a local or an echo area (netmail needs an address: not yet); the base says the number it gave}
 
 Function HwAddFile(Area: Integer; Const SrcDir, SrcName, Desc: String; Out Name, Err: String): Boolean;
@@ -31,6 +34,12 @@ Uses SysUtils, BaseUnix, Sockets, MKGlobT, MKCfgAbs, MKMsgAbs, MKMsgOpn, MKStrin
 
 
 Function HwPostMsg(Area: Integer; Const From_, To_, Subj: String; Priv: Boolean; Body: TStrings; Out Num: LongInt; Out Err: String): Boolean;
+  Begin
+  Result := HwPostMsgK(Area, From_, To_, Subj, Priv, Body, Nil, Num, Err);
+  End;
+
+
+Function HwPostMsgK(Area: Integer; Const From_, To_, Subj: String; Priv: Boolean; Body, Kludges: TStrings; Out Num: LongInt; Out Err: String): Boolean;
   Var
     M: AbsMsgPtr;
     i: Integer;
@@ -79,6 +88,9 @@ Function HwPostMsg(Area: Integer; Const From_, To_, Subj: String; Priv: Boolean;
     M^.SetTime(TimeStr(GetDosDate));
     M^.SetLocal(True);
     M^.SetEcho(True);
+    If Kludges <> Nil Then
+      For i := 0 To Kludges.Count - 1 Do
+        M^.DoKludgeLn(#1 + Copy(Kludges[i], 1, 200));
     For i := 0 To Body.Count - 1 Do
       Begin
       M^.DoString(Copy(Body[i], 1, 250));

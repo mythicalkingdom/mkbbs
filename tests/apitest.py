@@ -52,6 +52,12 @@ cd['messages'][str(MB)]['MsgBaseType'] = 'M'
 cd['messages'][str(MB)]['FileId'] = 'apib.mer'
 cd['messages'][str(MB)]['MsgPathNum'] = 1
 cd['messages'][str(MB)]['ReadSec'] = {'Level': 1, 'Flags': 1 << 30}
+EC = int([k for k in sorted(cd['messages'], key=int) if cd['messages'][k]['Name'] and cd['messages'][k]['MsgType'] == 3 and int(k) not in (MA, MB) and cd['echo']['EchoArea'].get(k, {}).get('AreaTag')][0])
+cd['messages'][str(EC)]['MsgBaseType'] = 'M'
+cd['messages'][str(EC)]['FileId'] = 'apic.mer'
+cd['messages'][str(EC)]['MsgPathNum'] = 1
+cd['echo']['InBoundFiles'] = tmp + '/in/'                        # the inbound directory of the tosser: its dupe.mk
+os.makedirs(tmp + '/in', exist_ok=True)
 fk = [int(k) for k in sorted(cd['files'], key=int) if cd['files'][k]['Name'] and int(k) != FA]
 FB, FC = fk[0], fk[1]
 fdirb, fdirc = tmp + '/f2/', tmp + '/f3/'
@@ -612,6 +618,26 @@ try:
     open(dl, 'w').write('\n'.join(aged))
     d4 = postmsg(MA, pt, {'to': 'All', 'subject': 'Dupe test', 'text': 'the same words\nin two lines'})
     check('a line older than 15 days no longer counts: the message is posted', d4[0] == 201 and json.loads(d4[2]).get('posted') is True, d4[2])
+    # msgid and reply: an echomail message that keeps the identity it has (a gateway), checked like the tosser does
+    ecp = lambda o_, tk_=pf: postmsg(EC, tk_, o_)
+    base = {'subject': 'From elsewhere', 'text': 'a message that has its MSGID already'}
+    check('msgid and reply need messages:sender (403), and an echomail area (400); a value that is not one line of printable ASCII of 120 characters: 400',
+          postmsg(EC, pt, dict(base, msgid='1:110/290 aa000001'))[0] == 403 and postmsg(MA, pf, dict(base, msgid='1:110/290 aa000001'))[0] == 400
+          and ecp(dict(base, msgid='1:110/290 line\nbreak'))[0] == 400 and ecp(dict(base, msgid='x' * 121))[0] == 400 and ecp(dict(base, reply='\u00e9'))[0] == 400)
+    e1 = ecp(dict(base, msgid='1:110/290 aa000001', reply='2:250/1 bb000002'))
+    je1 = json.loads(e1[2]) if e1[0] == 201 else {}
+    me = json.loads(get('/v1/messages/%d/%d' % (EC, je1.get('number', 0)), tm)[2]) if e1[0] == 201 else {}
+    check('an echomail post with msgid and reply: 201, and the message has the kludge lines MSGID: and REPLY: (the scanner keeps this MSGID, it does not make a new one)', e1[0] == 201 and 'MSGID: 1:110/290 aa000001' in me.get('kludges', []) and 'REPLY: 2:250/1 bb000002' in me.get('kludges', []), (e1[0], e1[2][:200], me.get('kludges')))
+    e2 = ecp(dict(base, text='the same MSGID, other words', msgid='1:110/290 AA000001'))
+    check('the same MSGID again (whatever the text, any case): 200 duplicate with the number of the message that is there; another MSGID is a new message', e2[0] == 200 and json.loads(e2[2]) == {'posted': False, 'duplicate': True, 'area': EC, 'number': je1['number']} and ecp(dict(base, msgid='1:110/290 aa000003'))[0] == 201, (e2[0], e2[2]))
+    try:
+        os.remove(ra + '/apidupe.dat')
+    except OSError:
+        pass
+    e3 = ecp(dict(base, text='the ledger is gone, the tosser file remembers', msgid='1:110/290 aa000001'))
+    check('the dupe file of the tosser (dupe.mk of the inbound directory) knows the MSGID too: 200 duplicate, number null, not posted', e3[0] == 200 and json.loads(e3[2]).get('duplicate') is True and json.loads(e3[2]).get('number') is None and os.path.exists(tmp + '/in/dupe.mk'), (e3[0], e3[2]))
+    pfoff = tool('add', 'posterfromoff', '-s', 'messages:post,messages:sender', '-u', 'Mark May', '--dupes', 'off', '-q').stdout.strip()
+    check('a token with --dupes off: the same MSGID is posted again, no check at all', ecp(dict(base, msgid='1:110/290 aa000001'), pfoff)[0] == 201)
     # profiles: user, qwk, node, utility
     r = tool('profiles')
     check('mkapitoken profiles: the four profiles with what they start with and need', r.returncode == 0 and all(x + ':' in r.stdout for x in ('user', 'qwk', 'node', 'utility')) and 'needs -u' in r.stdout and 'needs -f' in r.stdout, r.stdout)

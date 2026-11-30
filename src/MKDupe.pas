@@ -48,6 +48,7 @@ Type DupeObj = Object
   Procedure CloseFile;                           {Close dupe file}
   Procedure SetDays(Days: Word);                 {Set days to use}
   Function  DupeCheck(Value: LongInt): Boolean;  {Check value}
+  Procedure Forget(Value: LongInt);              {Take the value out again (what DupeCheck stored, for a message that was not posted after all)}
   Function  NumDays(Month: LongInt; Year: LongInt): LongInt; {Internal}
   Function  GetStartDate: LongInt;
   Procedure Done;                                {Done}
@@ -167,6 +168,31 @@ Function DupeObj.DupeCheck(Value: LongInt): Boolean;
    shWrite(DI^.DFile, DI^.DA, SizeOf(Di^.Da));
    UnLockFile(DI^.DFile, 1, 1);
    DupeCheck := Dupe;
+   End;
+
+
+Procedure DupeObj.Forget(Value: LongInt);
+   Var
+     DupeRead: Word;
+     Spos: LongInt;
+     i: Word;
+
+   Begin
+   Spos := Abs(Value Mod (DI^.DupeSize));
+   shLock(DI^.DFile, 1, 1);
+   Seek(DI^.DFile, Spos * SizeOf(DupeRec));
+   shRead(DI^.DFile, DI^.DA, SizeOf(DI^.DA), DupeRead);
+   DupeRead := DupeRead Div SizeOf(DupeRec);
+   For i := 1 To DupeRead Do
+     If DI^.DA[i].Crc = Value Then
+       Begin
+       DI^.DA[i].Crc := 0;
+       DI^.DA[i].Date := 0;
+       End;
+   Seek(DI^.DFile, Spos * SizeOf(DupeRec));
+   shWrite(DI^.DFile, DI^.DA, SizeOf(Di^.Da));
+   UnLockFile(DI^.DFile, 1, 1);
+   If IoResult <> 0 Then;
    End;
 
 
