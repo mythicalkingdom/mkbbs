@@ -418,6 +418,11 @@ if [ -f bbs/bbsc/ra/config.mk ]; then
   python3 tests/bantest.py build build/work/ban | grep -E "^(ok|FAIL|skip|failures)" | tee build/banresult.txt
   if grep -q "^FAIL" build/banresult.txt; then exit 1; fi
 fi
+# a caller makes, renews and deletes his own API token (menu command 176) and uses it
+if [ -f bbs/bbsc/ra/config.mk ]; then
+  python3 tests/selftokentest.py build build/work/selftoken | grep -E "^(ok|FAIL|skip|failures)" | tee build/selftokenresult.txt
+  if grep -q "^FAIL" build/selftokenresult.txt; then exit 1; fi
+fi
 # the statistics screen of the sysop monitor (S)
 if [ -f bbs/bbsc/ra/config.mk ]; then
   python3 tests/statsmontest.py build/work/statsmon | grep -E "^(ok|FAIL|skip|failures)" | tee build/statsmonresult.txt

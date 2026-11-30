@@ -502,3 +502,17 @@
 584 Message from the sysop:
 585 That extension is not available.
 586 Your security level is too low for that.
+587 The API is not set up on this system.
+588 You have no token.
+589 Your API access
+590 last used
+591 never used
+592 ends
+593 (C)reate, (R)enew, (D)elete, (Q)uit:
+594 You have as many tokens as you may have: delete one first.
+595 Your token (it is shown only now: write it down):
+596 Send it as   Authorization: Bearer <token>
+597 The token could not be saved.
+598 Which token
+599 The token is deleted.
+600 Your new token (the old one no longer works; shown only now):

@@ -403,6 +403,18 @@ It goes through **the same checks as a caller's upload** (`UPLOADS.md`), one pol
 
 A token for these should be made with the least it needs: `mkapitoken add ops -s nodes,nodes:kick -f 10.0.0.0/8`.
 
+## A token of your own (menu command 176)
+
+A caller can make, renew and delete **his own token** without the sysop: the menu command **176 "Your API token"** (put it on a menu with `mkmenu`; whoever may use the item may do this).  He sees his
+tokens, and **C**reates, **R**enews or **D**eletes one; each of these asks for his **password again**.  The token is shown **once** (`mkapi_` and 43 characters) and only its SHA-256 is kept.
+
+* It is a token of the profile `user` for his own name, with the scopes and the limits of the profile (his messages, files and mail; `self:mail`, not `self:delete`).  Its id is `u-<name>`; its note is
+  `self-service`: a caller sees and changes only the tokens that this command made, never those that you made with `mkapitoken` for the same user.
+* **The data of the menu item** (all optional, separated by blanks): `max=1` (how many tokens he may have, 1 to 5), `days=365` (a token ends after that many days; 0 = no end), `from=10.0.0.0/8,192.168.1.5`
+  (the addresses it may be used from; none = anywhere).
+* Renewing gives the token a new secret at once (the old one stops); deleting takes it away at once.  Every make, renew and delete is a line in the BBS log (never the token), and a wrong password is one too.
+* The sysop sees these tokens with `mkapitoken list` and can revoke them as any other.  The API port still has to be there (`"type": "api"`).
+
 ## The user's own mail (`self:mail`, `self:delete`)
 
 For a token that names a user (the profile `user` has `self:mail`).  "Mail" is what the BBS shows at log-on as *your mail*: the messages **addressed to the user**, by his name or his handle, private or not, in every
@@ -453,5 +465,5 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: $(uuidgen)" 
 
 ## Not in version 1
 
-BBS-to-BBS calls, the user's own profile and offline settings (`self:profile`, `self:offline`), and a user making or revoking his own token.  The token file already has the `user` field for the callers
+BBS-to-BBS calls, the user's own profile and offline settings (`self:profile`, `self:offline`), (a user's own token is the menu command 176, above).  The token file already has the `user` field for the callers
 who come later, and the plan is in `API-PLAN.md`.

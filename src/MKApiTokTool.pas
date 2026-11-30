@@ -554,6 +554,7 @@ If Config^.GetError <> 0 Then
   Die(IntToStr(Config^.GetError) + ': Error loading config files');
 FN := TokenFileName(Config^.GetBbsPath);
 UseFn := ChangeFileExt(FN, '.use');
+TokensLock(FN);                           {one program at a time changes the file (a caller at his menu, command 176, does too); the lock goes when this program ends}
 If Not LoadTokens(FN, Tokens, Err) Then
   Die(Err);
 If Cmd = 'add' Then DoAdd

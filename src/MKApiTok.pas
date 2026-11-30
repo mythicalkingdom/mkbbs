@@ -35,6 +35,8 @@ Function LoadTokens(FN: String; Var T: TApiTokens; Var Err: String): Boolean;
 Function SaveTokens(FN: String; Const T: TApiTokens; Var Err: String): Boolean;
 Procedure FreeTokens(Var T: TApiTokens);
 Function NewTokenText: String;
+Function TokensLock(Const FN: String): LongInt;       {the token file is changed by one program at a time (mkapitoken, a caller at his menu): waits a few seconds; -1 when it cannot}
+Procedure TokensUnlock(Fd: LongInt);
 Function HashToken(Const Tok: String): String;
 Const
   LimitNames: Array[0..5] Of String = ('requests_hour', 'actions_hour', 'posts_day', 'upload_files_day', 'upload_bytes_day', 'download_bytes_day');
@@ -270,6 +272,39 @@ Function ValidId(Const S: String): Boolean;
   For i := 1 To Length(S) Do
     If Not (S[i] In ['A'..'Z', 'a'..'z', '0'..'9', '_', '-', '.']) Then
       Result := False;
+  End;
+
+
+Function TokensLock(Const FN: String): LongInt;
+  Var
+    T: Integer;
+
+  Begin
+  Result := fpOpen(PChar(FN + '.lock'), O_RDWR Or O_CREAT, &600);
+  If Result < 0 Then
+    Exit;
+  T := 0;
+  While fpFlock(Result, LOCK_EX Or LOCK_NB) <> 0 Do
+    Begin
+    Inc(T);
+    If T > 100 Then
+      Begin
+      fpClose(Result);
+      Result := -1;
+      Exit;
+      End;
+    Sleep(50);
+    End;
+  End;
+
+
+Procedure TokensUnlock(Fd: LongInt);
+  Begin
+  If Fd >= 0 Then
+    Begin
+    fpFlock(Fd, LOCK_UN);
+    fpClose(Fd);
+    End;
   End;
 
 
