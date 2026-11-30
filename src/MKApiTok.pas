@@ -17,7 +17,7 @@ Uses SysUtils, Classes;
 
 Type
   TApiToken = Record
-    Id, Hash, Created, Expires, Note, User, Profile: String;
+    Id, Hash, Created, Expires, Note, User, Profile, Dupes: String;       {Dupes: '' (the profile decides), 'on' or 'off'}
     Scopes, From_: TStringList;
     End;
 
@@ -35,6 +35,7 @@ Function SaveTokens(FN: String; Const T: TApiTokens; Var Err: String): Boolean;
 Procedure FreeTokens(Var T: TApiTokens);
 Function NewTokenText: String;
 Function HashToken(Const Tok: String): String;
+Function DupesOn(Const Tk: TApiToken): Boolean;     {the messages of the token are checked against the ones posted before (utility profile: off unless the token says on)}
 Function ProfileKnown(Const Name: String): Boolean;
 Function ProfileList: String;                                {the names, separated by blanks}
 Function ProfileText(Const Name: String): String;            {what the profile is for}
@@ -97,6 +98,16 @@ Function ProfileIndex(Const Name: String): Integer;
   For i := 0 To High(ProfileNames) Do
     If ProfileNames[i] = Name Then
       Result := i;
+  End;
+
+
+Function DupesOn(Const Tk: TApiToken): Boolean;
+  Begin
+  If Tk.Dupes = 'on' Then
+    Exit(True);
+  If Tk.Dupes = 'off' Then
+    Exit(False);
+  Result := Tk.Profile <> 'utility';
   End;
 
 
@@ -440,6 +451,7 @@ Function LoadTokens(FN: String; Var T: TApiTokens; Var Err: String): Boolean;
       Tk.Note := O.Get('note', '');
       Tk.User := O.Get('user', '');
       Tk.Profile := O.Get('profile', '');
+      Tk.Dupes := O.Get('dupes', '');
       Tk.Scopes := StrList(O, 'scopes');
       Tk.From_ := StrList(O, 'from');
       SetLength(T, Length(T) + 1);
@@ -486,6 +498,8 @@ Function SaveTokens(FN: String; Const T: TApiTokens; Var Err: String): Boolean;
     O.Add('user', T[i].User);
     If T[i].Profile <> '' Then
       O.Add('profile', T[i].Profile);
+    If T[i].Dupes <> '' Then
+      O.Add('dupes', T[i].Dupes);
     Arr.Add(O);
     End;
   Txt := Root.FormatJSON([foSingleLineArray, foSkipWhiteSpaceOnlyLeading], 2) + LineEnding;

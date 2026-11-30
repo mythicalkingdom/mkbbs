@@ -29,12 +29,12 @@ Function ApiFileDownload(Area: Integer; Const Name, UserName: String; Var Path, 
 Procedure ApiDownloadDone(Size: Int64);
   {the file was sent to the user of the last ApiFileDownload: counted (download count and K of the day) and the record written}
 
-Function ApiPostMessage(Area: Integer; Const UserName: String; CanSetSender: Boolean; Req: TJSONObject; Var Code: Integer; Var Err: String): TJSONObject;
+Function ApiPostMessage(Area: Integer; Const UserName: String; CanSetSender, CheckDupes: Boolean; Req: TJSONObject; Var Code: Integer; Var Err: String): TJSONObject;
   {posts a message as the user that the token names, if that user may write in the area; Req: to, subject, text, private, and from (only when CanSetSender: another name, a user of the BBS with the access of that user, or any other name with the access of the token's user).  201 and the number; Nil: Code and Err}
 
 Implementation
 
-Uses SysUtils, Classes, BaseUnix, Unix, Sockets, MKCfgAbs, MKName, MKCp437, MKDoor, MKFile, MKString, MKFileIdx, MKFileList, MKApiData, MKHostW;
+Uses SysUtils, Classes, BaseUnix, Unix, Sockets, MKCfgAbs, MKName, MKCp437, MKDoor, MKFile, MKString, MKApiDupe, MKFileIdx, MKFileList, MKApiData, MKHostW;
 
 
 Function ApiRunEvent(Const RunDir: String; N: Integer; Var Code: Integer; Var Err: String): TJSONObject;
@@ -445,9 +445,11 @@ Function FindUserNamed(Const Name: String): Boolean;
   End;
 
 
-Function ApiPostMessage(Area: Integer; Const UserName: String; CanSetSender: Boolean; Req: TJSONObject; Var Code: Integer; Var Err: String): TJSONObject;
+Function ApiPostMessage(Area: Integer; Const UserName: String; CanSetSender, CheckDupes: Boolean; Req: TJSONObject; Var Code: Integer; Var Err: String): TJSONObject;
   Var
-    AsName: String;
+    AsName, Key: String;
+    DFd: LongInt;
+    Same: LongInt;
     Sec: SecType;
     To_, Subj, Text, From_: String;
     Priv, WantPriv: Boolean;
@@ -604,11 +606,38 @@ Function ApiPostMessage(Area: Integer; Const UserName: String; CanSetSender: Boo
       End;
     For i := 0 To Raw.Count - 1 Do
       WrapInto(Raw[i], Body);
+    DFd := -1;
+    If CheckDupes Then
+      Begin
+      Key := DupeKey(Area, From_, To_, Subj, Priv, Body);
+      DFd := DupeLock(IncludeTrailingPathDelimiter(Config^.GetBbsPath) + 'apidupe.dat');
+      If DFd >= 0 Then
+        Begin
+        Same := DupeFind(DFd, Key, Area);
+        If Same > 0 Then
+          Begin
+          DupeUnlock(DFd);
+          Result := TJSONObject.Create;
+          Result.Add('posted', False);
+          Result.Add('duplicate', True);
+          Result.Add('area', Area);
+          Result.Add('number', Same);
+          Code := 200;
+          Exit;
+          End;
+        End;
+      End;
     If Not HwPostMsg(Area, From_, To_, Subj, Priv, Body, Num, E2) Then
       Begin
+      DupeUnlock(DFd);
       Code := 500;
       Err := E2;
       Exit;
+      End;
+    If DFd >= 0 Then
+      Begin
+      DupeAdd(DFd, Key, Area, Num);
+      DupeUnlock(DFd);
       End;
   Finally
     Raw.Free;

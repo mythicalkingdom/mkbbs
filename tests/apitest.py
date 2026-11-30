@@ -559,9 +559,10 @@ try:
     check('the same key with another request: 422, nothing posted', st3 == 422 and 'different request' in json.loads(b3)['error'] and cnt() == n0 + 1, (st3, b3))
     postk(MA, pt, {'subject': 'Twice', 'text': 'no key: two messages'}, 'k-a')
     n1 = cnt()
-    postmsg(MA, pt, {'subject': 'Twice', 'text': 'no key: two messages'}); postmsg(MA, pt, {'subject': 'Twice', 'text': 'no key: two messages'})
-    check('without a key every request acts (as before)', cnt() == n1 + 2)
-    st4, _, b4 = postk(MA, pf, {'subject': 'Once', 'text': 'only one of these'}, 'k-once-1')
+    ptoff = tool('add', 'posteroff', '-s', 'messages:post', '-u', 'Mark May', '--dupes', 'off', '-q').stdout.strip()
+    postmsg(MA, ptoff, {'subject': 'Twice', 'text': 'no key: two messages'}); postmsg(MA, ptoff, {'subject': 'Twice', 'text': 'no key: two messages'})
+    check('without a key every request acts (the dupe check is off for this token)', cnt() == n1 + 2)
+    st4, _, b4 = postk(MA, ptoff, {'subject': 'Once', 'text': 'only one of these'}, 'k-once-1')
     check('a key belongs to a token: another token with the same key posts', st4 == 201 and json.loads(b4)['number'] != json.loads(b1)['number'])
     st5, _, b5 = postk(MA, pt, {'text': 'no subject'}, 'k-bad-1')
     st6, h6, b6 = postk(MA, pt, {'text': 'no subject'}, 'k-bad-1')
@@ -583,6 +584,34 @@ try:
     postk(MA, pt, {'subject': 'Fresh', 'text': 'purge'}, 'k-fresh')
     check('records older than 24 hours are taken away when the token uses a key again', not any(r_ for r_ in os.listdir(kd) if os.path.getmtime(kd + r_) < time.time() - 24 * 3600))
     check('the record files are private (mode 600, the folder 700)', all(oct(os.stat(kd + r_).st_mode & 0o777) == '0o600' for r_ in os.listdir(kd)) and oct(os.stat(ra + '/apiidem').st_mode & 0o777) == '0o700')
+    # the dupe check: the same message within 15 days is not posted again
+    nd = cnt()
+    d1 = postmsg(MA, pt, {'to': 'All', 'subject': 'Dupe test', 'text': 'the same words\nin two lines'})
+    d2 = postmsg(MA, pt, {'to': 'all', 'subject': 'Dupe test', 'text': 'the same words  \nin two lines  \n'})
+    j1, j2 = json.loads(d1[2]), json.loads(d2[2])
+    check('the same message again (names in any case, blanks at the ends of the lines do not count): 200 duplicate with the number that is there, not posted twice', d1[0] == 201 and d2[0] == 200 and j2 == {'posted': False, 'duplicate': True, 'area': MA, 'number': j1['number']} and cnt() == nd + 1, (d1[0], d2[0], d2[2], cnt() - nd))
+    check('another text, another subject, another recipient, private or not, another area, another sender: a new message each',
+          all(postmsg(MA, pt, o_)[0] == 201 for o_ in ({'subject': 'Dupe test', 'text': 'the same words\nin two LINES'}, {'subject': 'Dupe test 2', 'text': 'the same words\nin two lines'}, {'to': 'Mark May', 'subject': 'Dupe test', 'text': 'the same words\nin two lines'}))
+          and postmsg(MA, pf, {'from': 'Gateway Bot', 'subject': 'Dupe test', 'text': 'the same words\nin two lines'})[0] == 201 and postmsg(MB, pt, {'to': 'Mark May', 'subject': 'Dupe test', 'text': 'the same words\nin two lines'})[0] == 201)
+    d3 = postmsg(MA, ptoff, {'subject': 'Dupe test', 'text': 'the same words\nin two lines'})
+    check('a token with --dupes off posts it again', d3[0] == 201 and json.loads(d3[2]).get('posted') is True)
+    pu_off = tool('add', 'utilpost', '--profile', 'utility', '-s', 'messages:post', '-u', 'Mark May', '-f', '127.0.0.1', '-q').stdout.strip()
+    pu_on = tool('add', 'utilposton', '--profile', 'utility', '-s', 'messages:post', '-u', 'Mark May', '-f', '127.0.0.1', '--dupes', 'on', '-q').stdout.strip()
+    u1 = postmsg(MA, pu_off, {'subject': 'Daily status', 'text': 'all green'}); u2 = postmsg(MA, pu_off, {'subject': 'Daily status', 'text': 'all green'})
+    u3 = postmsg(MA, pu_on, {'subject': 'Daily status 2', 'text': 'all green'}); u4 = postmsg(MA, pu_on, {'subject': 'Daily status 2', 'text': 'all green'})
+    check('a utility profile token posts a repeated status message (the check is off for it); with --dupes on it is checked', u1[0] == 201 and u2[0] == 201 and u3[0] == 201 and u4[0] == 200 and 'a duplicate' not in u4[2].decode() and json.loads(u4[2])['duplicate'] is True)
+    check('mkapitoken list says whether the posted messages are checked', 'posted messages are checked for duplicates: yes' in tool('list').stdout and 'posted messages are checked for duplicates: no' in tool('list').stdout)
+    dl = ra + '/apidupe.dat'
+    check('the ledger apidupe.dat is private (mode 600)', os.path.exists(dl) and oct(os.stat(dl).st_mode & 0o777) == '0o600')
+    lines_ = open(dl).read().split('\n')
+    aged = []
+    for l_ in lines_:
+        if l_.strip() and json.loads(d1[2])['number'] == int(l_.split()[2]) and int(l_.split()[1]) == MA:
+            parts = l_.split(); parts[3] = str(int(time.time()) - 16 * 86400); l_ = ' '.join(parts)
+        aged.append(l_)
+    open(dl, 'w').write('\n'.join(aged))
+    d4 = postmsg(MA, pt, {'to': 'All', 'subject': 'Dupe test', 'text': 'the same words\nin two lines'})
+    check('a line older than 15 days no longer counts: the message is posted', d4[0] == 201 and json.loads(d4[2]).get('posted') is True, d4[2])
     # profiles: user, qwk, node, utility
     r = tool('profiles')
     check('mkapitoken profiles: the four profiles with what they start with and need', r.returncode == 0 and all(x + ':' in r.stdout for x in ('user', 'qwk', 'node', 'utility')) and 'needs -u' in r.stdout and 'needs -f' in r.stdout, r.stdout)

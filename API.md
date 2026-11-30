@@ -302,7 +302,14 @@ as a message typed at the BBS would.
 Without the scope a `from` is `403` and nothing is posted.  The scope lets the token write in the name of any user (the sysop's too), so give it to few programs and only with `-f` (the addresses it may come from).
 The log line says both names: `api: action: message 58 posted in area 1 as Gateway Bot by the user of the token Mark May (token gw)`.
 
-`201 {"posted": true, "area": 1, "number": 57, "from": "Mark May", "to": "All", "private": false}`; the number is the one to read it back with (`GET /v1/messages/1/57`).  Every post is a line in the log
+`201 {"posted": true, "area": 1, "number": 57, "from": "Mark May", "to": "All", "private": false}`; the number is the one to read it back with (`GET /v1/messages/1/57`).
+
+**Dupe check.**  The same message again is not posted again: the area, the sender, the recipient, the subject, private or not, and the text (the case of the names and blanks at the ends of lines do not count)
+make a key, kept 15 days in `apidupe.dat` in the BBS directory (mode 600, locked while a request checks and posts, so two at the same moment are not both posted).  The answer for a duplicate is
+**`200 {"posted": false, "duplicate": true, "area": 1, "number": 57}`** with the number of the message that is there, so a client that retries or a gateway that sees its own message come back can treat it as done.
+Another text, subject, recipient, area or sender is a new message.  The check is **on** for every token except those of the `utility` profile (a program that posts "Daily status: all green" every day would
+be refused); `mkapitoken add ... --dupes on|off` decides for one token, and `mkapitoken list` says what it is.  It is not the dupe check of the tosser (which looks at MSGIDs of packets) and not the
+`Idempotency-Key` (which is for the retry of one request): a message that is posted by a different token with the same content is a duplicate too.  Every post is a line in the log
 (`api: action: message 57 posted in area 1 as Mark May (token poster)`).  **A post is not idempotent**: if the answer is lost, look at the area before you send it again.
 
 ```

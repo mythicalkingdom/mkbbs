@@ -7,7 +7,7 @@ Program MKApiTokenTool;
      mkapitoken: the tokens of the JSON API (apitokens.json in the BBS directory, mode 600).
 
        mkapitoken [-c config dir] add ID -s scope,scope [-e yyyy-mm-dd] [-f address,net] [-u "User Name"] [-n note] [-q]
-       mkapitoken [-c config dir] add ID --profile user|qwk|node|utility [-s more,scopes] [-x scopes,to,leave,out] [-f ...] [-u ...] [--anywhere]
+       mkapitoken [-c config dir] add ID --profile user|qwk|node|utility [-s more,scopes] [-x scopes,to,leave,out] [-f ...] [-u ...] [--anywhere] [--dupes on|off]
        mkapitoken profiles
        mkapitoken [-c config dir] list
        mkapitoken [-c config dir] limits
@@ -25,7 +25,7 @@ Uses SysUtils, Classes, BaseUnix, Unix,
 
 Var
   Tokens: TApiTokens;
-  Cmd, Id, Scopes, Expires, From_, User, Note, FN, UseFn, Err, ConfDir, Profile, Without: String;
+  Cmd, Id, Scopes, Expires, From_, User, Note, FN, UseFn, Err, ConfDir, Profile, Without, Dupes: String;
   Quiet, Anywhere: Boolean;
 
 
@@ -179,6 +179,7 @@ Procedure DoAdd;
   Tk.Note := Note;
   Tk.User := User;
   Tk.Profile := Profile;
+  Tk.Dupes := Dupes;
   SetLength(Tokens, Length(Tokens) + 1);
   Tokens[High(Tokens)] := Tk;
   Save;
@@ -210,6 +211,8 @@ Procedure DoList;
       WriteLn('    from ', StringReplace(Trim(Tokens[i].From_.Text), LineEnding, ', ', [rfReplaceAll]));
     If Tokens[i].User <> '' Then
       WriteLn('    acts for the user ', Tokens[i].User);
+    If Tokens[i].Scopes.IndexOf('messages:post') >= 0 Then
+      WriteLn('    posted messages are checked for duplicates: ', Copy('no', 1, 2 * Ord(Not DupesOn(Tokens[i]))), Copy('yes', 1, 3 * Ord(DupesOn(Tokens[i]))));
     If Tokens[i].Note <> '' Then
       WriteLn('    ', Tokens[i].Note);
     If LastUse(UseFn, Tokens[i].Id, W, A) Then
@@ -350,6 +353,13 @@ While i <= ParamCount Do
     End
   Else If A = '--anywhere' Then
     Anywhere := True
+  Else If A = '--dupes' Then
+    Begin
+    Inc(i);
+    Dupes := LowerCase(ParamStr(i));
+    If (Dupes <> 'on') And (Dupes <> 'off') Then
+      Die('--dupes is on or off');
+    End
   Else If A = '-q' Then
     Quiet := True
   Else

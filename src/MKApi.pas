@@ -803,11 +803,14 @@ Procedure Route;
       ErrorAnswer(400, 'the body is JSON: {"to": "All", "subject": "...", "text": "...", "private": false}')
     Else
       Begin
-      O := ApiPostMessage(StrToIntDef(Copy(P, 14, 12), 0), Tokens[TokIdx].User, HasScope(Tokens[TokIdx], 'messages:sender'), N, Code, Err);
+      O := ApiPostMessage(StrToIntDef(Copy(P, 14, 12), 0), Tokens[TokIdx].User, HasScope(Tokens[TokIdx], 'messages:sender'), DupesOn(Tokens[TokIdx]), N, Code, Err);
       If O = Nil Then
         ErrorAnswer(Code, Err)
       Else
         Begin
+        If Not O.Get('posted', True) Then
+          Log('action: a message of the same content is there already (number ' + IntToStr(O.Get('number', 0)) + ' in area ' + Copy(P, 14, 12) + '): not posted again (token ' + TokenId + ')')
+        Else
         Log('action: message ' + IntToStr(O.Get('number', 0)) + ' posted in area ' + Copy(P, 14, 12) + ' as ' + O.Get('from', '') + Copy(' by the user of the token ' + Tokens[TokIdx].User, 1, 60 * Ord(O.Get('from', '') <> Tokens[TokIdx].User)) + ' (token ' + TokenId + ')');
         Answer(Code, O.AsJSON + #10);
         O.Free;
