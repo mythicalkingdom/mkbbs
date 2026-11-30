@@ -45,6 +45,31 @@ mkapitoken [-c config dir] list | revoke ID | rotate ID [-q]
 * `-u "User Name"` names a BBS user **by name**.  It is stored for later (callers using the API as themselves); in version 1 such a token has no endpoint of its own, only the scopes it lists.  The `self:...`
   scopes are for these tokens only and have no endpoint yet.
 
+### Scopes with a parameter
+
+A scope can be made narrower: after the scope comes `=` and the values it is for, joined with `+`.  A value is a number (an area, an event, a node), a range of numbers (`7-9`) or a word (a link address, a field name).
+A scope without a parameter is for every value.
+
+| scope | the values | example |
+|---|---|---|
+| `events:run` | event numbers | `events:run=3+5` |
+| `nodes:kick` | node numbers | `nodes:kick=1-4` |
+| `messages`, `messages:private`, `messages:post` | message areas | `messages=1+4,messages:post=4` |
+| `files`, `files:download`, `files:upload` | file areas | `files=2,files:upload=2` |
+| `mailer:poll` | link addresses; `{"all": true}` needs a token that is not limited to links | `mailer:poll=2:250/1+2:250/2` |
+| `mailer:control` | the commands `rescan`, `reload`, `hold`, `free` | `mailer:control=hold+free` |
+| `users:edit` | the fields: `level flags flagon flagoff city elapsed credit` | `users:edit=city+credit` |
+| `announce` | node numbers; an announcement to every node needs a token that is not limited to nodes | `announce=3` |
+
+```
+mkapitoken add watcher --profile utility -s nodes,nodes:kick=1-4,events:run=3 -f 10.0.0.5
+```
+
+A request for another value is `403 not allowed for <value>` (a good token, so the login guard does not count it).  For the reading scopes the lists of areas show only the areas of the parameter
+(`messages=1` and `files=2` give `/v1/areas/messages` and `/v1/areas/files` one area each).  `/v1` shows the scopes as they are written.
+
+**Toss, scan, hatch.**  There is no endpoint for each of these: they are **events** of the BBS (`mkconfig` > Events, a command or a mailer action).  `events:run=<n>` lets a program run the one event that does it.
+
 ### Limits of a token
 
 Each token can have limits on what it does; a request over a limit is **`429`** with `Retry-After` (seconds to the end of the hour or day) and `{"error": "the limit of this token is reached: ..."}`.  A limit of 0 is no limit.
@@ -120,8 +145,11 @@ mkapitoken profiles                                                             
 | `messages:sender` | with `messages:post`: the request may set the sender (`"from"`) |
 | `files:upload` | **action:** `PUT /v1/areas/files/<area>/<name>` (below); the token must name a user (`-u`) |
 | `files:download` | `GET /v1/areas/files/<area>/<name>`: the file itself (below); named, not part of `*` |
+| `users:edit` | **action:** `POST /v1/users/<name>`: change a user (below) |
+| `mailer:control` | **action:** `POST /v1/mailer/rescan`, `reload`, `hold`, `free` (below) |
+| `announce` | **action:** `POST /v1/announce`: a message to the callers of the nodes (below) |
 
-**The scope `*` is every scope that reads; it never includes `events:run`, `mailer:poll`, `nodes:kick`, `messages:post`, `messages:sender`, `files:upload`, `files:download` or `qwk:reply`.**  A token that may act has to name those scopes, so a dashboard token that was made with `*` cannot hang up a caller.
+**The scope `*` is every scope that reads; it never includes `events:run`, `mailer:poll`, `nodes:kick`, `messages:post`, `messages:sender`, `files:upload`, `files:download`, `qwk:reply`, `users:edit`, `mailer:control` or `announce`.**  A token that may act has to name those scopes, so a dashboard token that was made with `*` cannot hang up a caller.
 
 A request with no token, a token that is not known, expired or used from the wrong address gets **401**, a token without the scope **403**.  The answer never says which check failed.  Both count for the **login guard**
 of `mklisten` (`MKLISTEN.md`): five of them from one address within ten minutes block the address for an hour (the machine itself, `127.0.0.1`, is never blocked unless you change `allow`).
@@ -373,10 +401,22 @@ It goes through **the same checks as a caller's upload** (`UPLOADS.md`), one pol
 
 A token for these should be made with the least it needs: `mkapitoken add ops -s nodes,nodes:kick -f 10.0.0.0/8`.
 
+## More tasks for trusted programs
+
+All of these are actions: named scopes (not in `*`), every one counts for `actions_hour`, takes an `Idempotency-Key`, and leaves a line in the log with the token id.
+
+* **`POST /v1/announce`** (`announce`): `{"text": "The BBS goes down in 5 minutes", "node": 0}` puts a message of the sysop before the callers of every node (`node` 0 or none) or one node: they see it at the
+  next key wait (what `mkchatctl announce` does).  200 characters at most (`400`); UTF-8 text.  `{"sent": true, "node": 0}`.
+* **`POST /v1/users/<name>`** (`users:edit`): `{"level": 50, "flagon": 5, "flagoff": 7, "city": "Dayton", "elapsed": 0, "credit": 100}` (any of these; `flags` sets all 32 flags as a number).  The name is the
+  user's name, not a number.  It is what the scripts of the sysop can do with a user, and **never the password**.  A user who is on a node now is `409` (the change would be lost when the call ends); a user
+  that is not there `404`; a field that is not one, or a value out of range, `400` and nothing changes.  `{"user": "Mark May", "changed": ["city", "flagon"]}`.  With `users:edit=city` only the city can be changed.
+* **`POST /v1/mailer/rescan`, `/reload`, `/hold`, `/free`** (`mailer:control`): the commands of the mailer that `mkmon` has keys for: look at the outbound again, read the settings again, hold a link
+  (`{"link": "2:250/1"}`) until it is freed (or a restart), free it.  The answer is what the mailer says; `503` when there is no mailer.  `mailer:poll` (calling a link now) is the scope of its own.
+
 ## Idempotency keys
 
 A request that acts can be **sent again safely** when its answer was lost.  Send the header `Idempotency-Key: <key>` (1 to 64 characters of `A-Z a-z 0-9 . _ : -`; a random UUID is fine) with
-`POST /v1/messages/<area>`, `PUT /v1/areas/files/<area>/<name>`, `POST /v1/events/<n>/run`, `POST /v1/mailer/poll` and `POST /v1/nodes/<n>/kick`:
+`POST /v1/messages/<area>`, `PUT /v1/areas/files/<area>/<name>`, `POST /v1/events/<n>/run`, `POST /v1/mailer/poll`, `POST /v1/nodes/<n>/kick` and the tasks above:
 
 | the same key again... | answer |
 |---|---|

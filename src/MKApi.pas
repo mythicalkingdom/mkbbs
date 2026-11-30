@@ -23,11 +23,11 @@ Program MKApi;
      The answers are built in MKApiData from the files and the socket the BBS has (node files, useron.bbs, events.info, the mailer's control socket, stats/*.tsv, the bases, the user file).
 }
 
-Uses SysUtils, Classes, BaseUnix, DateUtils, fpjson, jsonparser, MKPwd, MKApiAct, MKApiIdem, MKApiLimit, MKUpCfg, MKUpCore,
+Uses SysUtils, Classes, BaseUnix, DateUtils, fpjson, jsonparser, MKPwd, MKApiAct, MKApiIdem, MKApiLimit, MKApiScope, MKUpCfg, MKUpCore,
   MKGlobT, MKCfgAbs, MKRCfgMK, MKCfgNew, MKRCfgRA, MKCfgQB, MKCfgSB, MKComAbs, MKSess, MKApiTok, MKApiData, MKApiMetrics, MKQwkApi;
 
 Const
-  Paths: Array[0..21] Of String = ('/v1', '/v1/status', '/v1/metrics', '/v1/nodes', '/v1/events', '/v1/mailer', '/v1/stats', '/v1/calls', '/v1/areas/messages', '/v1/areas/files', '/v1/areas/files/{area}', '/v1/messages/{area}', '/v1/messages/{area}/{number}', '/v1/qwk', '/v1/qwk/packet', '/v1/qwk/packet/{id}/ack', '/v1/qwk/reply', '/v1/users', '/v1/events/{n}/run', '/v1/mailer/poll', '/v1/nodes/{n}/kick', '/v1/areas/files/{area}/{name}');
+  Paths: Array[0..24] Of String = ('/v1', '/v1/status', '/v1/metrics', '/v1/nodes', '/v1/events', '/v1/mailer', '/v1/stats', '/v1/calls', '/v1/areas/messages', '/v1/areas/files', '/v1/areas/files/{area}', '/v1/messages/{area}', '/v1/messages/{area}/{number}', '/v1/qwk', '/v1/qwk/packet', '/v1/qwk/packet/{id}/ack', '/v1/qwk/reply', '/v1/users', '/v1/events/{n}/run', '/v1/mailer/poll', '/v1/nodes/{n}/kick', '/v1/areas/files/{area}/{name}', '/v1/users/{name}', '/v1/announce', '/v1/mailer/{rescan|reload|hold|free}');
   MaxHead = 8192;
   MaxLine = 2048;
   ReadSecs = 10;
@@ -277,6 +277,18 @@ Procedure Need(Const Scope: String);
   End;
 
 
+Procedure NeedFor(Const Scope, Value: String);
+  {the scope at all, and for this value (an area, an event, a node, a link, a field): a scope with a parameter (events:run=3+5) is for those values only.  A refusal for the value is a plain 403: the token is a good one}
+  Begin
+  Need(Scope);
+  If Not ScopeAllows(Tokens[TokIdx], Scope, Value) Then
+    Begin
+    ErrorAnswer(403, 'not allowed for ' + Value);
+    Finish(0);
+    End;
+  End;
+
+
 Procedure Send(O: TJSONObject);
   Begin
   Answer(200, O.AsJSON + #10);
@@ -374,6 +386,25 @@ Function RuleFor(Const P: String; Var R: TRule): Boolean;
   Result := True;
   R.Methods := 'GET HEAD';
   R.MaxBody := 0;
+  If P = '/v1/announce' Then
+    Begin
+    R.Methods := 'POST';
+    R.MaxBody := 3000;
+    Exit;
+    End;
+  If (P = '/v1/mailer/rescan') Or (P = '/v1/mailer/reload') Or (P = '/v1/mailer/hold') Or (P = '/v1/mailer/free') Then
+    Begin
+    R.Methods := 'POST';
+    R.MaxBody := 1000;
+    Exit;
+    End;
+  If (Copy(P, 1, 10) = '/v1/users/') And (Pos('/', Copy(P, 11, 100)) = 0) Then
+    Begin
+    R.Methods := 'GET HEAD POST';
+    If Method = 'POST' Then
+      R.MaxBody := 3000;
+    Exit;
+    End;
   If (Copy(P, 1, 16) = '/v1/areas/files/') And (Pos('/', Copy(P, 17, 200)) > 0) Then
     Begin
     R.Methods := 'GET HEAD PUT';
@@ -645,6 +676,38 @@ Procedure RequestGate;
   End;
 
 
+Function BodyJson(Const Hint: String): TJSONObject;
+  {the body of the request as a JSON object (non-ASCII text made safe, see MKApiAct); 400 and the end of the request when it is not one}
+  Var
+    Raw: String;
+    Fs2: TFileStream;
+    D: TJSONData;
+
+  Begin
+  Raw := '';
+  If (BodyFile <> '') And (ReqIn > 0) Then
+    Begin
+    Fs2 := TFileStream.Create(BodyFile, fmOpenRead);
+    SetLength(Raw, Fs2.Size);
+    Fs2.ReadBuffer(Raw[1], Fs2.Size);
+    Fs2.Free;
+    End;
+  D := Nil;
+  Try
+    D := GetJSON(JsonSafe(Raw));
+  Except
+    D := Nil;
+  End;
+  If (D = Nil) Or (D.JSONType <> jtObject) Then
+    Begin
+    D.Free;
+    ErrorAnswer(400, 'the body is JSON: ' + Hint);
+    Finish(0);
+    End;
+  Result := TJSONObject(D);
+  End;
+
+
 Procedure IdemGate(Const BbsDir: String);
   {a request that acts, after its scope was checked: with an Idempotency-Key it is done once.  The same key and request again: the first answer; the same key with another request: 422; the first one
    not ended: 409.  No header: nothing changes}
@@ -723,6 +786,7 @@ Procedure Route;
       End;
     ApiSetViewer(ViewName, ViewSec);
     End;
+  ApiSetOnly(ScopeRestriction(Tokens[TokIdx], 'messages'), ScopeRestriction(Tokens[TokIdx], 'files'));
   If P = '/v1' Then
     Begin
     O := TJSONObject.Create;
@@ -802,7 +866,7 @@ Procedure Route;
     End
   Else If (Copy(P, 1, 16) = '/v1/areas/files/') And (Pos('/', Copy(P, 17, 200)) = 0) Then
     Begin
-    Need('files');
+    NeedFor('files', Copy(P, 17, 10));
     O := ApiFileList(StrToIntDef(Copy(P, 17, 10), 0), Query);
     If O = Nil Then
       ErrorAnswer(404, 'no such file area')
@@ -814,7 +878,7 @@ Procedure Route;
     i := Pos('/', Copy(P, 17, 200));
     If Method <> 'PUT' Then
       Begin
-      Need('files:download');
+      NeedFor('files:download', Copy(P, 17, i - 1));
       If Not ApiFileDownload(StrToIntDef(Copy(P, 17, i - 1), 0), UrlDecode(Copy(P, 17 + i, 200)), Tokens[TokIdx].User, FPath, FShown, Blob, Code, Err) Then
         ErrorAnswer(Code, Err)
       Else
@@ -833,7 +897,7 @@ Procedure Route;
       End
     Else
       Begin
-    Need('files:upload');
+    NeedFor('files:upload', Copy(P, 17, i - 1));
     IdemGate(BbsDir);
     LimitCheck('upload_files_day', 1);
     LimitCheck('upload_bytes_day', ReqIn);
@@ -864,7 +928,7 @@ Procedure Route;
     End
   Else If (Copy(P, 1, 13) = '/v1/messages/') And (Method = 'POST') Then
     Begin
-    Need('messages:post');
+    NeedFor('messages:post', Copy(P, 14, 12));
     IdemGate(BbsDir);
     LimitCheck('posts_day', 1);
     Name := '';
@@ -904,13 +968,18 @@ Procedure Route;
     End
   Else If Copy(P, 1, 13) = '/v1/messages/' Then
     Begin
-    Need('messages');
     Name := Copy(P, 14, 40);                {<area> or <area>/<number>}
     i := Pos('/', Name);
     If i = 0 Then
-      O := ApiMsgList(StrToIntDef(Name, 0), Query, HasScope(Tokens[TokIdx], 'messages:private'), Err)
+      Begin
+      NeedFor('messages', Name);
+      O := ApiMsgList(StrToIntDef(Name, 0), Query, ScopeAllows(Tokens[TokIdx], 'messages:private', Name), Err);
+      End
     Else
-      O := ApiMsg(StrToIntDef(Copy(Name, 1, i - 1), 0), StrToIntDef(Copy(Name, i + 1, 12), 0), HasScope(Tokens[TokIdx], 'messages:private'), Err);
+      Begin
+      NeedFor('messages', Copy(Name, 1, i - 1));
+      O := ApiMsg(StrToIntDef(Copy(Name, 1, i - 1), 0), StrToIntDef(Copy(Name, i + 1, 12), 0), ScopeAllows(Tokens[TokIdx], 'messages:private', Copy(Name, 1, i - 1)), Err);
+      End;
     If O = Nil Then
       ErrorAnswer(404, Err)
     Else
@@ -956,10 +1025,10 @@ Procedure Route;
     End
   Else If (Copy(P, 1, 11) = '/v1/events/') And (Copy(P, Length(P) - 3, 4) = '/run') Then
     Begin
-    Need('events:run');
+    Name := Copy(P, 12, Length(P) - 15);
+    NeedFor('events:run', Name);
     IdemGate(BbsDir);
     LimitCheck('actions_hour', 1);
-    Name := Copy(P, 12, Length(P) - 15);
     i := StrToIntDef(Name, 0);
     O := ApiRunEvent(RunDir, i, Code, Err);
     If O = Nil Then
@@ -974,7 +1043,7 @@ Procedure Route;
     End
   Else If (Copy(P, 1, 10) = '/v1/nodes/') And (Copy(P, Length(P) - 4, 5) = '/kick') Then
     Begin
-    Need('nodes:kick');
+    NeedFor('nodes:kick', Copy(P, 11, Length(P) - 15));
     IdemGate(BbsDir);
     LimitCheck('actions_hour', 1);
     i := StrToIntDef(Copy(P, 11, Length(P) - 15), 0);
@@ -992,8 +1061,6 @@ Procedure Route;
   Else If P = '/v1/mailer/poll' Then
     Begin
     Need('mailer:poll');
-    IdemGate(BbsDir);
-    LimitCheck('actions_hour', 1);
     Name := '';
     If (BodyFile <> '') And (ReqIn > 0) Then
       Begin
@@ -1008,19 +1075,25 @@ Procedure Route;
       N := Nil;
     End;
     If (N = Nil) Or Not (N Is TJSONObject) Then
-      ErrorAnswer(400, 'the body is JSON: {"link": "1:110/290"} or {"all": true}')
+      Begin
+      ErrorAnswer(400, 'the body is JSON: {"link": "1:110/290"} or {"all": true}');
+      Finish(0);
+      End;
+    If N.Get('all', False) Then
+      NeedFor('mailer:poll', '*')               {every link: only a token that is not limited to some links}
+    Else
+      NeedFor('mailer:poll', N.Get('link', ''));
+    IdemGate(BbsDir);
+    LimitCheck('actions_hour', 1);
+    O := ApiPollLink(RunDir, N.Get('link', ''), N.Get('all', False), Code, Err);
+    If O = Nil Then
+      ErrorAnswer(Code, Err)
     Else
       Begin
-      O := ApiPollLink(RunDir, N.Get('link', ''), N.Get('all', False), Code, Err);
-      If O = Nil Then
-        ErrorAnswer(Code, Err)
-      Else
-        Begin
-        Log('action: poll ' + Copy(N.Get('link', '*'), 1, 40) + ' (asked for by token ' + TokenId + ')');
-        LimitCount('actions_hour', 1);
-        Answer(Code, O.AsJSON + #10);
-        O.Free;
-        End;
+      Log('action: poll ' + Copy(N.Get('link', '*'), 1, 40) + ' (asked for by token ' + TokenId + ')');
+      LimitCount('actions_hour', 1);
+      Answer(Code, O.AsJSON + #10);
+      O.Free;
       End;
     N.Free;
     End
@@ -1081,6 +1154,75 @@ Procedure Route;
       End
     Else
       ErrorAnswer(404, 'not found');
+    End
+  Else If (Copy(P, 1, 10) = '/v1/users/') And (Method = 'POST') Then
+    Begin
+    Need('users:edit');
+    N := BodyJson('{"level": 50, "flagon": 5, "city": "Dayton"} (fields: level flags flagon flagoff city elapsed credit)');
+    IdemGate(BbsDir);
+    LimitCheck('actions_hour', 1);
+    O := ApiUserEdit(RunDir, BbsDir, UrlDecode(Copy(P, 11, 200)), N, Tokens[TokIdx], Name, Code, Err);
+    If O = Nil Then
+      ErrorAnswer(Code, Err)
+    Else
+      Begin
+      Log('action: the user ' + UrlDecode(Copy(P, 11, 200)) + ' was changed (' + Name + ') (asked for by token ' + TokenId + ')');
+      LimitCount('actions_hour', 1);
+      Answer(Code, O.AsJSON + #10);
+      O.Free;
+      End;
+    N.Free;
+    End
+  Else If P = '/v1/announce' Then
+    Begin
+    Need('announce');
+    N := BodyJson('{"text": "The BBS goes down in 5 minutes", "node": 0}');
+    If N.Get('node', 0) = 0 Then
+      NeedFor('announce', '*')
+    Else
+      NeedFor('announce', IntToStr(N.Get('node', 0)));
+    IdemGate(BbsDir);
+    LimitCheck('actions_hour', 1);
+    O := ApiAnnounce(RunDir, N, Code, Err);
+    If O = Nil Then
+      ErrorAnswer(Code, Err)
+    Else
+      Begin
+      Log('action: an announcement to ' + Copy('every node', 1, 10 * Ord(N.Get('node', 0) = 0)) + Copy('node ' + IntToStr(N.Get('node', 0)), 1, 20 * Ord(N.Get('node', 0) <> 0)) + ' (asked for by token ' + TokenId + ')');
+      LimitCount('actions_hour', 1);
+      Answer(Code, O.AsJSON + #10);
+      O.Free;
+      End;
+    N.Free;
+    End
+  Else If (P = '/v1/mailer/rescan') Or (P = '/v1/mailer/reload') Or (P = '/v1/mailer/hold') Or (P = '/v1/mailer/free') Then
+    Begin
+    Need('mailer:control');
+    Name := Copy(P, 12, 20);
+    NeedFor('mailer:control', Name);
+    If (Name = 'hold') Or (Name = 'free') Then
+      N := BodyJson('{"link": "1:110/290"}')
+    Else
+      N := Nil;
+    IdemGate(BbsDir);
+    LimitCheck('actions_hour', 1);
+    If N <> Nil Then
+      O := ApiMailerVerb(RunDir, Name, N.Get('link', ''), Code, Err)
+    Else
+      O := ApiMailerVerb(RunDir, Name, '', Code, Err);
+    If O = Nil Then
+      ErrorAnswer(Code, Err)
+    Else
+      Begin
+      If N <> Nil Then
+        Log('action: mailer ' + Name + ' ' + Copy(N.Get('link', ''), 1, 40) + ' (asked for by token ' + TokenId + ')')
+      Else
+        Log('action: mailer ' + Name + ' (asked for by token ' + TokenId + ')');
+      LimitCount('actions_hour', 1);
+      Answer(Code, O.AsJSON + #10);
+      O.Free;
+      End;
+    N.Free;
     End
   Else If P = '/v1/users' Then
     Begin

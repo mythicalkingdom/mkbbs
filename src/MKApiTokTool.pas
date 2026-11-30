@@ -22,7 +22,7 @@ Program MKApiTokenTool;
 }
 
 Uses SysUtils, Classes, BaseUnix, Unix,
-  MKGlobT, MKCfgAbs, MKRCfgMK, MKCfgNew, MKRCfgRA, MKCfgQB, MKCfgSB, MKApiTok, MKApiLimit;
+  MKGlobT, MKCfgAbs, MKRCfgMK, MKCfgNew, MKRCfgRA, MKCfgQB, MKCfgSB, MKApiTok, MKApiLimit, MKApiScope;
 
 Var
   Tokens: TApiTokens;
@@ -97,6 +97,18 @@ Procedure Show(Const Id, Tok: String);
     WriteLn;
     WriteLn('use it as   Authorization: Bearer <token>');
     End;
+  End;
+
+
+Function HasBase(L: TStrings; Const Base: String): Boolean;
+  Var
+    i: Integer;
+
+  Begin
+  Result := False;
+  For i := 0 To L.Count - 1 Do
+    If ScopeBase(L[i]) = Base Then
+      Result := True;
   End;
 
 
@@ -183,24 +195,24 @@ Procedure DoAdd;
         Tk.Scopes.Delete(i);
     Split(Scopes, Tk.Scopes);
     For i := 0 To Tk.Scopes.Count - 1 Do
-      If Not ProfileAllows(Profile, Tk.Scopes[i]) Then
+      If Not ProfileAllows(Profile, ScopeBase(Tk.Scopes[i])) Then
         Die('the scope ' + Tk.Scopes[i] + ' is not for the profile ' + Profile + ' (a ' + Profile + ' token: ' + ProfileText(Profile) + ')');
     End
   Else
     Split(Scopes, Tk.Scopes);
   If Tk.Scopes.Count = 0 Then
-    Die('-s: name the scopes (metrics status nodes events mailer stats calls areas files messages users users:private qwk events:run mailer:poll nodes:kick messages:post messages:sender files:upload files:download *)');
+    Die('-s: name the scopes (metrics status nodes events mailer stats calls areas files messages users users:private qwk events:run mailer:poll mailer:control nodes:kick messages:post messages:sender files:upload files:download users:edit announce *)');
   For i := 0 To Tk.Scopes.Count - 1 Do
     Begin
     If Not ScopeKnown(Tk.Scopes[i]) Then
-      Die('unknown scope ' + Tk.Scopes[i]);
+      Die('unknown scope, or a parameter that does not fit it: ' + Tk.Scopes[i] + ' (parameters: events:run=3+5, nodes:kick=1-4, messages:post=1+4+7-9, files:upload=2, mailer:poll=2:250/1, users:edit=level+flagon ...)');
     If (Copy(Tk.Scopes[i], 1, 5) = 'self:') And (User = '') Then
       Die('the scope ' + Tk.Scopes[i] + ' is for a token that names a user (-u)');
-    If (Tk.Scopes[i] = 'messages:sender') And (Tk.Scopes.IndexOf('messages:post') < 0) Then
+    If (ScopeBase(Tk.Scopes[i]) = 'messages:sender') And (Not HasBase(Tk.Scopes, 'messages:post')) Then
       Die('the scope messages:sender goes with messages:post (it sets the sender of the messages that token posts)');
-    If (Tk.Scopes[i] = 'files:upload') And (User = '') Then
+    If (ScopeBase(Tk.Scopes[i]) = 'files:upload') And (User = '') Then
       Die('the scope files:upload is for a token that names the user who uploads (-u "User Name"): the file is credited to him and his access decides where');
-    If (Tk.Scopes[i] = 'messages:post') And (User = '') Then
+    If (ScopeBase(Tk.Scopes[i]) = 'messages:post') And (User = '') Then
       Die('the scope messages:post is for a token that names the user who posts (-u "User Name")');
     If (Copy(Tk.Scopes[i], 1, 3) = 'qwk') And (User = '') Then
       Die('the scope ' + Tk.Scopes[i] + ' is for a token that names the user of a QWK node (-u "Name"); the user must have the QWK Node flag');
@@ -265,7 +277,7 @@ Procedure DoList;
       WriteLn('    limits: ', LimitLine(Tokens[i]));
     If Tokens[i].User <> '' Then
       WriteLn('    acts for the user ', Tokens[i].User);
-    If Tokens[i].Scopes.IndexOf('messages:post') >= 0 Then
+    If HasBase(Tokens[i].Scopes, 'messages:post') Then
       WriteLn('    posted messages are checked for duplicates: ', Copy('no', 1, 2 * Ord(Not DupesOn(Tokens[i]))), Copy('yes', 1, 3 * Ord(DupesOn(Tokens[i]))));
     If Tokens[i].Note <> '' Then
       WriteLn('    ', Tokens[i].Note);

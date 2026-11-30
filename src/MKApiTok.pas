@@ -57,16 +57,18 @@ Function AddrAllowed(Const Addr: String; L: TStringList): Boolean;
 Function FindByToken(Const T: TApiTokens; Const Tok: String): Integer;       {-1: none (the comparison takes the same time for every entry)}
 Function TokenExpired(Const Tk: TApiToken; Today: TDateTime): Boolean;
 Function HasScope(Const Tk: TApiToken; Const Scope: String): Boolean;
+Function ScopeAllows(Const Tk: TApiToken; Const Scope, Value: String): Boolean;
+Function ScopeRestriction(Const Tk: TApiToken; Const Scope: String): String;
 Procedure NoteUse(Const UseFile, Id, Addr: String);
 Function LastUse(Const UseFile, Id: String; Var When_, Addr: String): Boolean;
 
 Implementation
 
-Uses BaseUnix, Unix, DateUtils, fpjson, jsonparser, MKPwd;
+Uses BaseUnix, Unix, DateUtils, fpjson, jsonparser, MKPwd, MKApiScope;
 
 Const
   B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
-  Known: Array[0..22] Of String = ('files:download', 'files:upload', 'messages:sender', 'messages:post', 'events:run', 'mailer:poll', 'nodes:kick', 'metrics', 'status', 'nodes', 'events', 'mailer', 'stats', 'calls', 'areas', 'files', 'messages', 'messages:private', 'users', 'users:private', 'qwk', 'qwk:reply', '*');
+  Known: Array[0..25] Of String = ('users:edit', 'mailer:control', 'announce', 'files:download', 'files:upload', 'messages:sender', 'messages:post', 'events:run', 'mailer:poll', 'nodes:kick', 'metrics', 'status', 'nodes', 'events', 'mailer', 'stats', 'calls', 'areas', 'files', 'messages', 'messages:private', 'users', 'users:private', 'qwk', 'qwk:reply', '*');
 
 
 Function TokenFileName(Dir: String): String;
@@ -238,17 +240,26 @@ Function ProfileNeedsFrom(Const Name: String): Boolean;
   End;
 
 
+Const
+  ParamScopes = ',events:run,nodes:kick,messages:post,messages,messages:private,files,files:upload,files:download,mailer:poll,mailer:control,users:edit,announce,';
+  ActionScopes = ',events:run,mailer:poll,mailer:control,nodes:kick,messages:post,messages:sender,files:upload,files:download,qwk:reply,users:edit,announce,';
+
+
 Function ScopeKnown(Const S: String): Boolean;
   Var
     i: Integer;
+    B: String;
 
   Begin
-  Result := Copy(S, 1, 5) = 'self:';
+  B := ScopeBase(S);
+  Result := Copy(B, 1, 5) = 'self:';
   For i := 0 To High(Known) Do
-    If Known[i] = S Then
+    If Known[i] = B Then
       Result := True;
-  If Result And (Copy(S, 1, 5) = 'self:') And (Length(S) = 5) Then
+  If Result And (Copy(B, 1, 5) = 'self:') And (Length(B) = 5) Then
     Result := False;
+  If Result And (Pos('=', S) > 0) Then                 {a parameter: only for the scopes that have values (areas, events, nodes, links, fields)}
+    Result := (Pos(',' + B + ',', ParamScopes) > 0) And ParamValid(ScopeParam(S));
   End;
 
 
@@ -644,11 +655,62 @@ Function TokenExpired(Const Tk: TApiToken; Today: TDateTime): Boolean;
 
 
 Function HasScope(Const Tk: TApiToken; Const Scope: String): Boolean;
-  {the scopes that act (events:run, mailer:poll, nodes:kick, messages:post, messages:sender, files:upload, files:download, qwk:reply) are never part of *: they have to be named}
+  {the token has the scope, with a parameter or without (ScopeAllows says for which value).  The scopes that act (ActionScopes) are never part of *: they have to be named}
+  Var
+    i: Integer;
+
   Begin
+  Result := False;
   If (Tk.Profile <> '') And (Not ProfileAllows(Tk.Profile, Scope)) Then
-    Exit(False);                                    {what the profile does not allow does not work, whatever the token file says}
-  Result := (Tk.Scopes.IndexOf(Scope) >= 0) Or ((Tk.Scopes.IndexOf('*') >= 0) And (Scope <> 'events:run') And (Scope <> 'mailer:poll') And (Scope <> 'nodes:kick') And (Scope <> 'messages:post') And (Scope <> 'messages:sender') And (Scope <> 'files:upload') And (Scope <> 'files:download') And (Scope <> 'qwk:reply'));
+    Exit;                                           {what the profile does not allow does not work, whatever the token file says}
+  For i := 0 To Tk.Scopes.Count - 1 Do
+    If ScopeBase(Tk.Scopes[i]) = Scope Then
+      Exit(True);
+  If (Tk.Scopes.IndexOf('*') >= 0) And (Pos(',' + Scope + ',', ActionScopes) = 0) Then
+    Result := True;
+  End;
+
+
+Function ScopeAllows(Const Tk: TApiToken; Const Scope, Value: String): Boolean;
+  {the scope works for this value (an area, an event, a node, a link address, a field): without a parameter for every value}
+  Var
+    i: Integer;
+
+  Begin
+  Result := False;
+  If Not HasScope(Tk, Scope) Then
+    Exit;
+  For i := 0 To Tk.Scopes.Count - 1 Do
+    If ScopeBase(Tk.Scopes[i]) = Scope Then
+      Begin
+      If Pos('=', Tk.Scopes[i]) = 0 Then
+        Exit(True);
+      If ParamMatch(ScopeParam(Tk.Scopes[i]), Value) Then
+        Exit(True);
+      End;
+  If (Tk.Scopes.IndexOf('*') >= 0) And (Pos(',' + Scope + ',', ActionScopes) = 0) Then
+    Result := True;
+  End;
+
+
+Function ScopeRestriction(Const Tk: TApiToken; Const Scope: String): String;
+  {'' when the scope is for every value (or the token has none of it); else the values, joined with +}
+  Var
+    i: Integer;
+
+  Begin
+  Result := '';
+  If (Tk.Scopes.IndexOf('*') >= 0) And (Pos(',' + Scope + ',', ActionScopes) = 0) Then
+    Exit;
+  For i := 0 To Tk.Scopes.Count - 1 Do
+    If ScopeBase(Tk.Scopes[i]) = Scope Then
+      Begin
+      If Pos('=', Tk.Scopes[i]) = 0 Then
+        Exit('');
+      If Result <> '' Then
+        Result := Result + '+';
+      Result := Result + ScopeParam(Tk.Scopes[i]);
+      End;
   End;
 
 

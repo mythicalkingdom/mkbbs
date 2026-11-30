@@ -716,6 +716,71 @@ try:
     check('a 429 is not kept for an Idempotency-Key (the same request goes through when the limit is raised); a replay is not counted again', k1[0] == 201 and k2[0] == 429 and k3[0] == 201 and 'Idempotent-Replayed' not in k3[1] and k4[0] == 201 and 'Idempotent-Replayed: true' in k4[1] and re.search(r'posts_day: 2 of 5', tool('usage', 'lim-idem').stdout), (k1[0], k2[0], k3[0], k4[0], tool('usage', 'lim-idem').stdout))
     check('the profile defaults: a user profile token has its limits (requests_hour 600 ...), a utility has none; list says them',
           'requests_hour: ' in tool('usage', 'pr-u2').stdout and 'of 600' in tool('usage', 'pr-u2').stdout and 'limits: requests_hour 600' in tool('list').stdout and 'of no limit' in tool('usage', 'pr-x3').stdout)
+    # scopes with a parameter: events:run=1+3, messages:post=<areas>, ...
+    check('a parameter only where a scope has values; and well made: refused otherwise', tool('add', 'sp-bad1', '-s', 'status=1').returncode == 1 and tool('add', 'sp-bad2', '-s', 'events:run=').returncode == 1 and tool('add', 'sp-bad3', '-s', 'events:run=1++3').returncode == 1
+          and tool('add', 'sp-ok', '-s', 'events:run=1+3,nodes:kick=1-4,messages:post=%d+7-9' % MA, '-u', 'Mark May', '-q').returncode == 0 and 'events:run=1+3' in tool('list').stdout)
+    spe = tool('add', 'sp-ev', '-s', 'events:run=1', '-q').stdout.strip()
+    check('events:run=1: event 1 yes, event 2 no (403 for the value; a good token is not counted as a bad one)', post('/v1/events/1/run', spe)[0] == 202 and post('/v1/events/2/run', spe)[0] == 403 and get('/v1/status', spe)[0] == 403)
+    spm = tool('add', 'sp-post', '-s', 'messages:post=%d' % MA, '-u', 'Mark May', '--dupes', 'off', '-q').stdout.strip()
+    check('messages:post=<area>: that area yes, another no', postmsg(MA, spm, {'subject': 'Param post', 'text': 'in the area it may'})[0] == 201 and postmsg(MB, spm, {'to': 'Mark May', 'subject': 'Param post', 'text': 'in another'})[0] == 403)
+    spr = tool('add', 'sp-read', '-s', 'areas,messages=%d,files=%d' % (MA, FA), '-q').stdout.strip()
+    check('messages=<area> and files=<area>: the lists of areas have only those, the others are 403', names(get('/v1/areas/messages', spr)) == [MA] and fn(get('/v1/areas/files', spr)) == [FA] and get('/v1/messages/%d' % MA, spr)[0] == 200 and get('/v1/messages/%d' % MB, spr)[0] == 403
+          and get('/v1/areas/files/%d' % FA, spr)[0] == 200 and get('/v1/areas/files/%d' % FC, spr)[0] == 403)
+    spf = tool('add', 'sp-files', '-s', 'files:download=%d,files:upload=%d' % (FA, FA), '-u', 'Mark May', '-q').stdout.strip()
+    check('files:download=<area>, files:upload=<area>: the area yes, another 403', get('/v1/areas/files/%d/alpha.zip' % FA, spf)[0] == 200 and get('/v1/areas/files/%d/nodl.zip' % FC, spf)[0] == 403 and putfile(FA, 'param.txt', b'p', spf)[0] == 201 and putfile(FC, 'param.txt', b'p', spf)[0] == 403)
+    spk = tool('add', 'sp-poll', '-s', 'mailer:poll=2:123/1', '-q').stdout.strip()
+    check('mailer:poll=<link>: that link passes the scope (503: no mailer here), another link and "all" are 403', post('/v1/mailer/poll', spk, '{"link": "2:123/1"}')[0] == 503 and post('/v1/mailer/poll', spk, '{"link": "2:123/9"}')[0] == 403 and post('/v1/mailer/poll', spk, '{"all": true}')[0] == 403)
+    check('/v1 shows the scopes as they are (with the parameter)', 'events:run=1' in json.loads(get('/v1', spe)[2])['scopes'])
+    # announce: a message to the callers of the nodes
+    an = tool('add', 'an-all', '-s', 'announce', '-q').stdout.strip()
+    an3 = tool('add', 'an-3', '-s', 'announce=3', '-q').stdout.strip()
+    sm = run + '/sysopmsg.log'
+    st, _, body = post('/v1/announce', an, '{"text": "The BBS goes down in 5 minutes \u00e9", "node": 0}')
+    log_ = open(sm, encoding='latin-1').read() if os.path.exists(sm) else ''
+    check('POST /v1/announce: every node, the message in sysopmsg.log (the DOS character set), the node 0', st == 200 and json.loads(body) == {'sent': True, 'node': 0} and 'The BBS goes down in 5 minutes \x82\t0' in log_, (st, body, log_[-200:]))
+    st, _, body = post('/v1/announce', an3, '{"text": "For node 3", "node": 3}')
+    check('announce=3: node 3 yes; every node (node 0 or none) and another node: 403', st == 200 and 'For node 3\t3' in open(sm, encoding='latin-1').read() and post('/v1/announce', an3, '{"text": "x"}')[0] == 403 and post('/v1/announce', an3, '{"text": "x", "node": 4}')[0] == 403)
+    check('an announcement without text, with a long text or a node that is no node: 400; the scope is named: * does not have it', post('/v1/announce', an, '{"node": 1}')[0] == 400 and post('/v1/announce', an, json.dumps({'text': 'x' * 201}))[0] == 400 and post('/v1/announce', an, '{"text": "x", "node": 300}')[0] == 400 and post('/v1/announce', allq, '{"text": "x"}')[0] == 403)
+    # users:edit
+    ue = tool('add', 'ue-all', '-s', 'users:edit', '-q').stdout.strip()
+    ue2 = tool('add', 'ue-city', '-s', 'users:edit=city', '-q').stdout.strip()
+    st, _, body = post('/v1/users/Mark%20May', ue, '{"city": "Testville", "flagon": 20, "credit": 7}')
+    jc = json.loads(body) if st == 200 else {}
+    check('POST /v1/users/<name>: the fields are changed (city, a flag, credit), the answer says which', st == 200 and jc.get('user') == 'Mark May' and jc.get('changed') == ['flagon', 'city', 'credit'] or (st == 200 and sorted(jc.get('changed', [])) == ['city', 'credit', 'flagon']), (st, body))
+    check('... and the user list shows it', json.loads(get('/v1/users/Mark%20May', allq)[2]).get('city') == 'Testville')
+    post('/v1/users/Mark%20May', ue, '{"flagoff": 20}')
+    check('users:edit=city: the city yes, any other field 403; a field that is not one, a value out of range, a number as the name, a user that is not there: 400/404',
+          post('/v1/users/Mark%20May', ue2, '{"city": "Elsewhere"}')[0] == 200 and post('/v1/users/Mark%20May', ue2, '{"credit": 1}')[0] == 403 and post('/v1/users/Mark%20May', ue, '{"password": "x"}')[0] == 400
+          and post('/v1/users/Mark%20May', ue, '{"level": 70000}')[0] == 400 and post('/v1/users/0', ue, '{"city": "x"}')[0] == 400 and post('/v1/users/Nobody%20Here', ue, '{"city": "x"}')[0] == 404 and post('/v1/users/Mark%20May', allq, '{"city": "x"}')[0] == 403)
+    # mailer:control: the commands of the mailer that the monitor has keys for
+    got2 = []
+    sockp2 = run + '/mailer.sock'
+    srv2 = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    srv2.bind(sockp2); srv2.listen(4); srv2.settimeout(20)
+    def serve4(lsock):
+        try:
+            while True:
+                c, _ = lsock.accept()
+                try:
+                    c.settimeout(2)
+                    cmd = c.recv(200).decode().strip()
+                    got2.append(cmd)
+                    c.sendall(b'STATE 1\nEND\n')
+                    c.sendall(('ACK done: %s\n' % cmd).encode())
+                    time.sleep(0.2)
+                except OSError:
+                    pass
+                c.close()
+        except OSError:
+            pass
+    threading.Thread(target=serve4, args=(srv2,), daemon=True).start()
+    mc = tool('add', 'mc-all', '-s', 'mailer:control', '-q').stdout.strip()
+    mc2 = tool('add', 'mc-hold', '-s', 'mailer:control=hold+free', '-q').stdout.strip()
+    r1 = post('/v1/mailer/rescan', mc); r2 = post('/v1/mailer/reload', mc); r3 = post('/v1/mailer/hold', mc, '{"link": "2:123/1"}'); r4 = post('/v1/mailer/free', mc2, '{"link": "2:123/1"}')
+    check('POST /v1/mailer/rescan, reload, hold, free: the command goes to the control socket, the answer of the mailer comes back', r1[0] == 200 and r2[0] == 200 and r3[0] == 200 and r4[0] == 200 and got2 == ['RESCAN', 'RELOAD', 'HOLD 2:123/1', 'FREE 2:123/1'], (r1[0], r2[0], r3[0], r4[0], got2))
+    check('mailer:control=hold+free: rescan is 403; hold with no link or a bad one 400; an unknown command 404; * does not have the scope', post('/v1/mailer/rescan', mc2)[0] == 403 and post('/v1/mailer/hold', mc, '{}')[0] == 400 and post('/v1/mailer/hold', mc, '{"link": "x y"}')[0] == 400
+          and post('/v1/mailer/restart', mc)[0] in (404, 405) and post('/v1/mailer/rescan', allq)[0] == 403)
+    srv2.close(); os.remove(sockp2)
     ur2 = tool('add', 'userread2', '-s', 'messages,messages:private', '-u', 'Mark May', '-q').stdout.strip()
     ut2 = tool('add', 'utilread2', '-s', 'messages,messages:private', '-q').stdout.strip()
     own = json.loads(get('/v1/messages/%d' % MA, ur2)[2])['messages']

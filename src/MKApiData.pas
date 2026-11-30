@@ -21,6 +21,9 @@ Procedure ApiSetViewer(Const Name: String; Const Sec: SecType);
   {the token names a user: from now on the areas, files and messages that these functions give are those that user may see (read access of a message area, view access of a file area, private messages
    only the user's own).  Without it (a token that names no user: a trusted utility) everything is given}
 
+Procedure ApiSetOnly(Const MsgAreas, FileAreas: String);
+  {the token's scopes messages= and files= name areas: the lists of areas have only those ('' = all)}
+
 Function ApiMsgAreas: TJSONObject;
 Function ApiFileAreas: TJSONObject;
 Function ApiFileList(Area: Integer; Const Query: String): TJSONObject;     {Nil: no such file area}
@@ -32,7 +35,7 @@ Function ApiUser(Const Name, Query: String): TJSONObject;                 {Nil: 
 Implementation
 
 Uses BaseUnix, Unix, Sockets, DateUtils, StrUtils,
-  MKCfgAbs, MKMsgAbs, MKOpen, MKName, MKCp437, MKFile, MKFileList, MKFileIdx;
+  MKCfgAbs, MKMsgAbs, MKOpen, MKName, MKCp437, MKFile, MKFileList, MKFileIdx, MKApiScope;
 
 Type
   UserOnRec = Packed Record            {as UserOnType in Struct.MK}
@@ -51,6 +54,17 @@ Var
 
 Const
   DayNames: Array[0..6] Of String = ('sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat');
+
+
+Var
+  MsgOnly, FileOnly: String;
+
+
+Procedure ApiSetOnly(Const MsgAreas, FileAreas: String);
+  Begin
+  MsgOnly := MsgAreas;
+  FileOnly := FileAreas;
+  End;
 
 
 Procedure ApiSetViewer(Const Name: String; Const Sec: SecType);
@@ -860,7 +874,7 @@ Function ApiMsgAreas: TJSONObject;
   Result := TJSONObject.Create;
   Arr := TJSONArray.Create;
   For i := 1 To Config^.GetMaxMsgAreas Do
-    If (Config^.GetMsgName(i) <> '') And ((Not ViewerOn) Or Config^.MsgReadAccess(i, ViewerSec)) Then
+    If (Config^.GetMsgName(i) <> '') And ((Not ViewerOn) Or Config^.MsgReadAccess(i, ViewerSec)) And ((MsgOnly = '') Or ParamMatch(MsgOnly, IntToStr(i))) Then
       Begin
       O := TJSONObject.Create;
       O.Add('number', i);
@@ -935,7 +949,7 @@ Function ApiFileAreas: TJSONObject;
   Result := TJSONObject.Create;
   Arr := TJSONArray.Create;
   For i := 1 To Config^.GetMaxFileAreas Do
-    If (Config^.GetFileAreaName(i) <> '') And ((Not ViewerOn) Or Config^.FileViewAccess(i, ViewerSec)) Then
+    If (Config^.GetFileAreaName(i) <> '') And ((Not ViewerOn) Or Config^.FileViewAccess(i, ViewerSec)) And ((FileOnly = '') Or ParamMatch(FileOnly, IntToStr(i))) Then
       Begin
       O := TJSONObject.Create;
       O.Add('number', i);

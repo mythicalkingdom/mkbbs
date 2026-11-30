@@ -5,13 +5,22 @@ Unit MKApiAct;   {What the JSON API can do (API.md "Actions"): run an event now,
 
 Interface
 
-Uses fpjson, MKGlobT;
+Uses fpjson, MKGlobT, MKApiTok;
 
 Function ApiRunEvent(Const RunDir: String; N: Integer; Var Code: Integer; Var Err: String): TJSONObject;
   {asks mklisten to run the event now (events.cmd, as mkmon does); 202.  Nil: Code and Err say why (404 no such event, 503 the scheduler does not run)}
 
 Function ApiPollLink(Const RunDir, Link: String; All: Boolean; Var Code: Integer; Var Err: String): TJSONObject;
   {POLL <address> or POLL * on the control socket of the mailer; what the mailer answers is in the result.  Nil: Code and Err}
+
+Function ApiMailerVerb(Const RunDir, Verb, Link: String; Var Code: Integer; Var Err: String): TJSONObject;
+  {rescan, reload (no link), hold, free (a link): the commands of the mailer that the sysop monitor has keys for}
+
+Function ApiAnnounce(Const RunDir: String; Req: TJSONObject; Var Code: Integer; Var Err: String): TJSONObject;
+  {a message of the sysop to the callers of every node (Node 0) or of one: they see it at their next key wait}
+
+Function ApiUserEdit(Const RunDir, BbsDir, Name: String; Req: TJSONObject; Const Tk: TApiToken; Var Fields: String; Var Code: Integer; Var Err: String): TJSONObject;
+  {changes of a user: level, flags, flagon, flagoff, city, elapsed, credit (as the scripts of the sysop have them; never the password); Fields lists what was in the request}
 
 Function ApiKickNode(Const RunDir, BbsDir: String; N: Integer; Var Code: Integer; Var Err: String; Var Who: String): TJSONObject;
   {hangs up the caller of a node (the 'K' of the monitor); Who is the name that was on it.  Nil: Code and Err}
@@ -34,7 +43,7 @@ Function ApiPostMessage(Area: Integer; Const UserName: String; CanSetSender, Che
 
 Implementation
 
-Uses SysUtils, Classes, BaseUnix, Unix, Sockets, MKCfgAbs, MKName, MKCp437, MKDoor, MKFile, MKString, MKApiDupe, MKDupe, Crc32, MKFileIdx, MKFileList, MKApiData, MKHostW;
+Uses SysUtils, Classes, BaseUnix, Unix, Sockets, MKChatCore, MKCfgAbs, MKName, MKCp437, MKDoor, MKFile, MKString, MKUpCore, MKApiDupe, MKDupe, Crc32, MKFileIdx, MKFileList, MKApiData, MKHostW;
 
 
 Function ApiRunEvent(Const RunDir: String; N: Integer; Var Code: Integer; Var Err: String): TJSONObject;
@@ -111,11 +120,12 @@ Function ValidLink(Const S: String): Boolean;
   End;
 
 
-Function ApiPollLink(Const RunDir, Link: String; All: Boolean; Var Code: Integer; Var Err: String): TJSONObject;
+Function MailerCmd(Const RunDir, Cmd: String; Var Code: Integer; Var Err: String): TJSONObject;
+  {one command line to the control socket of the mailer, and its ACK or ERR line}
   Var
     Sock: LongInt;
     A: TUnixSockAddr;
-    Path, Cmd, Buf, Line, Reply: String;
+    Path, Buf, Line, Reply: String;
     Raw: Array[0..4095] Of Char;
     N, p: Integer;
     Fds: TPollFd;
@@ -123,13 +133,6 @@ Function ApiPollLink(Const RunDir, Link: String; All: Boolean; Var Code: Integer
 
   Begin
   Result := Nil;
-  If Not All Then
-    If Not ValidLink(Link) Then
-      Begin
-      Code := 400;
-      Err := 'the link is an address like 1:110/290';
-      Exit;
-      End;
   Path := RunDir + '/mailer.sock';
   Sock := -1;
   If (RunDir <> '') And (Length(Path) <= 100) Then
@@ -153,11 +156,8 @@ Function ApiPollLink(Const RunDir, Link: String; All: Boolean; Var Code: Integer
     Err := 'the mailer is not running';
     Exit;
     End;
-  If All Then
-    Cmd := 'POLL *'#10
-  Else
-    Cmd := 'POLL ' + Link + #10;
-  fpSend(Sock, @Cmd[1], Length(Cmd), MSG_NOSIGNAL);
+  Line := Cmd + #10;
+  fpSend(Sock, @Line[1], Length(Line), MSG_NOSIGNAL);
   Buf := '';
   Reply := '';
   Start := Now;
@@ -205,6 +205,46 @@ Function ApiPollLink(Const RunDir, Link: String; All: Boolean; Var Code: Integer
   Result.Add('ok', True);
   Result.Add('reply', Trim(Copy(Reply, 5, 300)));
   Code := 200;
+  End;
+
+
+Function ApiPollLink(Const RunDir, Link: String; All: Boolean; Var Code: Integer; Var Err: String): TJSONObject;
+  Begin
+  Result := Nil;
+  If Not All Then
+    If Not ValidLink(Link) Then
+      Begin
+      Code := 400;
+      Err := 'the link is an address like 1:110/290';
+      Exit;
+      End;
+  If All Then
+    Result := MailerCmd(RunDir, 'POLL *', Code, Err)
+  Else
+    Result := MailerCmd(RunDir, 'POLL ' + Link, Code, Err);
+  End;
+
+
+Function ApiMailerVerb(Const RunDir, Verb, Link: String; Var Code: Integer; Var Err: String): TJSONObject;
+  Begin
+  Result := Nil;
+  If (Verb = 'rescan') Or (Verb = 'reload') Then
+    Result := MailerCmd(RunDir, UpperCase(Verb), Code, Err)
+  Else If (Verb = 'hold') Or (Verb = 'free') Then
+    Begin
+    If Not ValidLink(Link) Then
+      Begin
+      Code := 400;
+      Err := 'the link is an address like 1:110/290';
+      Exit;
+      End;
+    Result := MailerCmd(RunDir, UpperCase(Verb) + ' ' + Link, Code, Err);
+    End
+  Else
+    Begin
+    Code := 404;
+    Err := 'no such command (rescan, reload, hold, free)';
+    End;
   End;
 
 
@@ -916,6 +956,195 @@ Procedure ApiDownloadDone(Size: Int64);
     User.WriteUser;
     DlUser := False;
     End;
+  End;
+
+
+
+Function ApiAnnounce(Const RunDir: String; Req: TJSONObject; Var Code: Integer; Var Err: String): TJSONObject;
+  Var
+    T, C: String;
+    i, Node: Integer;
+
+  Begin
+  Result := Nil;
+  T := '';
+  Node := Req.Get('node', 0);
+  C := ToCp437(JText(Req, 'text', ''));
+  For i := 1 To Length(C) Do
+    If (C[i] >= ' ') And (C[i] <> #127) Then
+      T := T + C[i];
+  T := Trim(T);
+  If T = '' Then
+    Begin
+    Code := 400;
+    Err := '"text" is the message to the callers';
+    Exit;
+    End;
+  If Length(T) > 200 Then
+    Begin
+    Code := 400;
+    Err := 'the message is 200 characters at most';
+    Exit;
+    End;
+  If (Node < 0) Or (Node > 255) Then
+    Begin
+    Code := 400;
+    Err := '"node" is a node number, or 0 (or none) for every node';
+    Exit;
+    End;
+  If (RunDir = '') Or Not DirectoryExists(RunDir) Then
+    Begin
+    Code := 503;
+    Err := 'the run directory is not there';
+    Exit;
+    End;
+  SysMsgSend(RunDir, T, Node);
+  Result := TJSONObject.Create;
+  Result.Add('sent', True);
+  Result.Add('node', Node);
+  Code := 200;
+  End;
+
+
+Function ApiUserEdit(Const RunDir, BbsDir, Name: String; Req: TJSONObject; Const Tk: TApiToken; Var Fields: String; Var Code: Integer; Var Err: String): TJSONObject;
+  Const
+    FieldNames: Array[0..6] Of String = ('level', 'flags', 'flagon', 'flagoff', 'city', 'elapsed', 'credit');
+
+  Var
+    i, k: Integer;
+    D: TJSONData;
+    V, Shown, E2: String;
+    N: Int64;
+    OnLine: TStringList;
+    Nodes: TJSONObject;
+    Arr: TJSONArray;
+    Done: TJSONArray;
+    Known: Boolean;
+    Vals: Array[0..6] Of String;
+
+  Begin
+  Result := Nil;
+  Fields := '';
+  If (Name = '') Or (StrToIntDef(Name, -1) >= 0) Then
+    Begin
+    Code := 400;
+    Err := 'the user is a name, not a number';
+    Exit;
+    End;
+  For i := 0 To Req.Count - 1 Do
+    Begin
+    Known := False;
+    For k := 0 To High(FieldNames) Do
+      If FieldNames[k] = Req.Names[i] Then
+        Known := True;
+    If Not Known Then
+      Begin
+      Code := 400;
+      Err := 'unknown field ' + Req.Names[i] + ' (level flags flagon flagoff city elapsed credit)';
+      Exit;
+      End;
+    End;
+  For k := 0 To High(FieldNames) Do
+    Begin
+    Vals[k] := '';
+    D := Req.Find(FieldNames[k]);
+    If D = Nil Then
+      Continue;
+    Fields := Fields + FieldNames[k] + ' ';
+    If Not ScopeAllows(Tk, 'users:edit', FieldNames[k]) Then
+      Begin
+      Code := 403;
+      Err := 'the token may not change ' + FieldNames[k];
+      Exit;
+      End;
+    If FieldNames[k] = 'city' Then
+      Begin
+      If D.JSONType <> jtString Then
+        Begin
+        Code := 400;
+        Err := 'city is text';
+        Exit;
+        End;
+      V := Trim(ToCp437(D.AsString));
+      If Length(V) > 25 Then
+        Begin
+        Code := 400;
+        Err := 'city is 25 characters at most';
+        Exit;
+        End;
+      Vals[k] := V;
+      End
+    Else
+      Begin
+      If D.JSONType <> jtNumber Then
+        Begin
+        Code := 400;
+        Err := FieldNames[k] + ' is a number';
+        Exit;
+        End;
+      N := D.AsInt64;
+      If ((FieldNames[k] = 'level') Or (FieldNames[k] = 'elapsed')) And ((N < 0) Or (N > 65535)) Then
+        Begin
+        Code := 400;
+        Err := FieldNames[k] + ' is 0 to 65535';
+        Exit;
+        End;
+      If ((FieldNames[k] = 'flagon') Or (FieldNames[k] = 'flagoff')) And ((N < 1) Or (N > 32)) Then
+        Begin
+        Code := 400;
+        Err := FieldNames[k] + ' is a flag number from 1 to 32';
+        Exit;
+        End;
+      Vals[k] := IntToStr(N);
+      End;
+    End;
+  Fields := Trim(Fields);
+  If Fields = '' Then
+    Begin
+    Code := 400;
+    Err := 'the body names what to change: level, flags, flagon, flagoff, city, elapsed, credit';
+    Exit;
+    End;
+  OnLine := TStringList.Create;
+  Nodes := ApiNodes(RunDir, BbsDir);
+  Try
+    Arr := TJSONArray(Nodes.Find('nodes'));
+    If Arr <> Nil Then
+      For i := 0 To Arr.Count - 1 Do
+        OnLine.Add(LowerCase(DosFromUtf8(TJSONObject(Arr[i]).Get('user', ''))));
+  Finally
+    Nodes.Free;
+  End;
+  Done := TJSONArray.Create;
+  Try
+    Shown := '';
+    For k := 0 To High(FieldNames) Do
+      If Vals[k] <> '' Then
+        Begin
+        If Not HwUserSet(Name, FieldNames[k], Vals[k], OnLine, Shown, E2) Then
+          Begin
+          If Pos('no such user', E2) > 0 Then
+            Code := 404
+          Else If Pos('on line', E2) > 0 Then
+            Code := 409
+          Else
+            Code := 400;
+          Err := E2;
+          If Done.Count > 0 Then
+            Err := Err + ' (already changed: ' + Done.AsJSON + ')';
+          Exit;
+          End;
+        Done.Add(FieldNames[k]);
+        End;
+    Result := TJSONObject.Create;
+    Result.Add('user', ToUtf(Shown));
+    Result.Add('changed', Done);
+    Done := Nil;
+    Code := 200;
+  Finally
+    Done.Free;
+    OnLine.Free;
+  End;
   End;
 
 
