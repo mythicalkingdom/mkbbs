@@ -1,7 +1,7 @@
 # The JSON API
 
-A read only API for the sysop's scripts, dashboards and monitoring: what the BBS is doing now (nodes, events, the mailer), what it did (calls, statistics) and what it has (areas, files, users).
-Version 1 **only reads**: `GET` and `HEAD`; nothing can be changed through it.  The design and its reasons are in `API-PLAN.md`.
+An API for the sysop's scripts, dashboards and monitoring: what the BBS is doing now (nodes, events, the mailer), what it did (calls, statistics) and what it has (areas, files, users).
+It **reads** with `GET` and `HEAD`; the only things it changes are three actions that the sysop monitor has keys for (run an event now, call a link now, hang up a node) and the QWK packet exchange of a node.  Every action needs its own scope, which `*` does not include.  The design and its reasons are in `API-PLAN.md`.
 
 ```
  your script ──HTTPS──▶ mklisten (port of the type "api") ──▶ mkapi (one process for each request) ──▶ the BBS files
@@ -64,6 +64,11 @@ mkapitoken [-c config dir] list | revoke ID | rotate ID [-q]
 | `users:private` | reserved: nothing in version 1 gives phone numbers or addresses |
 | `qwk` | the QWK packet of a node and its acknowledgement (below); the token must name the user of a QWK node (`-u "User"`) |
 | `qwk:reply` | uploading a reply packet (`PUT /v1/qwk/reply`, below); the token must name the user of a QWK node |
+| `events:run` | **action:** `POST /v1/events/<n>/run` (below) |
+| `mailer:poll` | **action:** `POST /v1/mailer/poll` (below) |
+| `nodes:kick` | **action:** `POST /v1/nodes/<n>/kick` (below) |
+
+**The scope `*` is every scope that reads; it never includes `events:run`, `mailer:poll` or `nodes:kick`.**  A token that may act has to name those scopes, so a dashboard token that was made with `*` cannot hang up a caller.
 
 A request with no token, a token that is not known, expired or used from the wrong address gets **401**, a token without the scope **403**.  The answer never says which check failed.  Both count for the **login guard**
 of `mklisten` (`MKLISTEN.md`): five of them from one address within ten minutes block the address for an hour (the machine itself, `127.0.0.1`, is never blocked unless you change `allow`).
@@ -217,7 +222,24 @@ the node gets what `mk -Q` would give it: the areas of its **offline mail** (wha
 * The token file only has hashes, but it names who may call and from where: it is in the BBS directory, so a backup of that directory holds it; keep such copies private.  Give each program its own token with the least scope it needs.
 * Tokens do not expire unless you set `-e`; rotate the ones of people who leave.
 
+## Actions
+
+What the sysop monitor does with a key, for a script.  Each is a `POST` with the scope of its own; each leaves a line in the `mklisten` log with the token id (`api: action: node 3 (Mark May) was hung up (asked for by token ops)`).
+
+| request | scope | what it does |
+|---|---|---|
+| `POST /v1/events/<n>/run` | `events:run` | runs event `n` now, as the `R` key of `mkmon` does (the request goes to `mklisten` in `events.cmd`).  `202 {"queued": true, "event": 1}`.  `404` no such event, `503` the scheduler is not running (`events.info` is missing or older than 15 seconds).  No body |
+| `POST /v1/mailer/poll` | `mailer:poll` | calls a link now (the mailer ignores its retry wait and a hold).  The body is JSON: `{"link": "1:110/290"}`, or `{"all": true}` for every link that has mail waiting.  `200 {"ok": true, "reply": "..."}` with what the mailer answered; `404` the address is not a link, `409` the mailer refused (nothing waits), `400` bad body, `503` no mailer, `504` it did not answer |
+| `POST /v1/nodes/<n>/kick` | `nodes:kick` | hangs up the caller on node `n` (the `K` of `mkmon`).  `200 {"kicked": true, "node": 3, "user": "Mark May"}`; `404` no caller on that node, `502` the node did not answer.  No body |
+
+```
+curl -X POST -H "Authorization: Bearer $TOKEN" https://bbs.example.org:2341/v1/events/2/run
+curl -X POST -H "Authorization: Bearer $TOKEN" -d '{"link": "1:110/290"}' https://bbs.example.org:2341/v1/mailer/poll
+```
+
+A token for these should be made with the least it needs: `mkapitoken add ops -s nodes,nodes:kick -f 10.0.0.0/8`.
+
 ## Not in version 1
 
-Any write (running an event, polling a link, disconnecting a node), the `self:` calls of a caller who acts as himself, and BBS-to-BBS calls.  The token file already has the `user` field for the callers
+The `self:` calls of a caller who acts as himself, and BBS-to-BBS calls.  The token file already has the `user` field for the callers
 who come later, and the plan is in `API-PLAN.md`.

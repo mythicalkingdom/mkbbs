@@ -23,11 +23,11 @@ Program MKApi;
      The answers are built in MKApiData from the files and the socket the BBS has (node files, useron.bbs, events.info, the mailer's control socket, stats/*.tsv, the bases, the user file).
 }
 
-Uses SysUtils, Classes, BaseUnix, DateUtils, fpjson, MKPwd,
+Uses SysUtils, Classes, BaseUnix, DateUtils, fpjson, jsonparser, MKPwd, MKApiAct,
   MKGlobT, MKCfgAbs, MKRCfgMK, MKCfgNew, MKRCfgRA, MKCfgQB, MKCfgSB, MKComAbs, MKSess, MKApiTok, MKApiData, MKApiMetrics, MKQwkApi;
 
 Const
-  Paths: Array[0..17] Of String = ('/v1', '/v1/status', '/v1/metrics', '/v1/nodes', '/v1/events', '/v1/mailer', '/v1/stats', '/v1/calls', '/v1/areas/messages', '/v1/areas/files', '/v1/areas/files/{area}', '/v1/messages/{area}', '/v1/messages/{area}/{number}', '/v1/qwk', '/v1/qwk/packet', '/v1/qwk/packet/{id}/ack', '/v1/qwk/reply', '/v1/users');
+  Paths: Array[0..20] Of String = ('/v1', '/v1/status', '/v1/metrics', '/v1/nodes', '/v1/events', '/v1/mailer', '/v1/stats', '/v1/calls', '/v1/areas/messages', '/v1/areas/files', '/v1/areas/files/{area}', '/v1/messages/{area}', '/v1/messages/{area}/{number}', '/v1/qwk', '/v1/qwk/packet', '/v1/qwk/packet/{id}/ack', '/v1/qwk/reply', '/v1/users', '/v1/events/{n}/run', '/v1/mailer/poll', '/v1/nodes/{n}/kick');
   MaxHead = 8192;
   MaxLine = 2048;
   ReadSecs = 10;
@@ -355,6 +355,22 @@ Function RuleFor(Const P: String; Var R: TRule): Boolean;
     Exit;
   If (P = '/v1/qwk') Or (P = '/v1/qwk/packet') Then
     Exit;
+  If (Copy(P, 1, 11) = '/v1/events/') And (Copy(P, Length(P) - 3, 4) = '/run') Then
+    Begin
+    R.Methods := 'POST';
+    Exit;
+    End;
+  If (Copy(P, 1, 10) = '/v1/nodes/') And (Copy(P, Length(P) - 4, 5) = '/kick') Then
+    Begin
+    R.Methods := 'POST';
+    Exit;
+    End;
+  If P = '/v1/mailer/poll' Then
+    Begin
+    R.Methods := 'POST';
+    R.MaxBody := 1000;
+    Exit;
+    End;
   If P = '/v1/qwk/reply' Then
     Begin
     QwkLimits(MaxP, MaxR, Keep);
@@ -681,6 +697,67 @@ Procedure Route;
       AnswerFile(200, 'application/octet-stream', BlobName);
       DeleteFile(BlobName);
       End;
+    End
+  Else If (Copy(P, 1, 11) = '/v1/events/') And (Copy(P, Length(P) - 3, 4) = '/run') Then
+    Begin
+    Need('events:run');
+    Name := Copy(P, 12, Length(P) - 15);
+    i := StrToIntDef(Name, 0);
+    O := ApiRunEvent(RunDir, i, Code, Err);
+    If O = Nil Then
+      ErrorAnswer(Code, Err)
+    Else
+      Begin
+      Log('action: event ' + IntToStr(i) + ' is run now (asked for by token ' + TokenId + ')');
+      Answer(Code, O.AsJSON + #10);
+      O.Free;
+      End;
+    End
+  Else If (Copy(P, 1, 10) = '/v1/nodes/') And (Copy(P, Length(P) - 4, 5) = '/kick') Then
+    Begin
+    Need('nodes:kick');
+    i := StrToIntDef(Copy(P, 11, Length(P) - 15), 0);
+    O := ApiKickNode(RunDir, BbsDir, i, Code, Err, Name);
+    If O = Nil Then
+      ErrorAnswer(Code, Err)
+    Else
+      Begin
+      Log('action: node ' + IntToStr(i) + ' (' + Name + ') was hung up (asked for by token ' + TokenId + ')');
+      Answer(Code, O.AsJSON + #10);
+      O.Free;
+      End;
+    End
+  Else If P = '/v1/mailer/poll' Then
+    Begin
+    Need('mailer:poll');
+    Name := '';
+    If (BodyFile <> '') And (ReqIn > 0) Then
+      Begin
+      Fs := TFileStream.Create(BodyFile, fmOpenRead);
+      SetLength(Name, Fs.Size);
+      Fs.ReadBuffer(Name[1], Fs.Size);
+      Fs.Free;
+      End;
+    Try
+      N := TJSONObject(GetJSON(Name));
+    Except
+      N := Nil;
+    End;
+    If (N = Nil) Or Not (N Is TJSONObject) Then
+      ErrorAnswer(400, 'the body is JSON: {"link": "1:110/290"} or {"all": true}')
+    Else
+      Begin
+      O := ApiPollLink(RunDir, N.Get('link', ''), N.Get('all', False), Code, Err);
+      If O = Nil Then
+        ErrorAnswer(Code, Err)
+      Else
+        Begin
+        Log('action: poll ' + Copy(N.Get('link', '*'), 1, 40) + ' (asked for by token ' + TokenId + ')');
+        Answer(Code, O.AsJSON + #10);
+        O.Free;
+        End;
+      End;
+    N.Free;
     End
   Else If Copy(P, 1, 7) = '/v1/qwk' Then
     Begin

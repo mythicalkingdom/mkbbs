@@ -221,14 +221,14 @@ try:
     sockp = run + '/mailer.sock'
     srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     srv.bind(sockp); srv.listen(2); srv.settimeout(10)
-    def serve():
+    def serve(lsock):
         try:
             while True:
-                c, _ = srv.accept()
+                c, _ = lsock.accept()
                 c.sendall(frame.encode()); time.sleep(0.3); c.close()
         except OSError:
             pass
-    threading.Thread(target=serve, daemon=True).start()
+    threading.Thread(target=serve, args=(srv,), daemon=True).start()
     st, _, body = get('/v1/mailer', allq)
     j = json.loads(body)
     check('/v1/mailer: the frame of the mailer as JSON (me, statistics, links, sessions); nothing is sent to it', st == 200 and j['running'] and j['me']['address'] == '2:123/456' and j['statistics']['calls'] == 5 and j['statistics']['bytes_received'] == 2000
@@ -236,6 +236,90 @@ try:
     srv.close(); os.remove(sockp)
     st, _, body = get('/v1/mailer', allq)
     check('/v1/mailer without a mailer: {"running": false}', st == 200 and json.loads(body) == {'running': False}, body)
+    # actions: run an event, call a link, hang up a node (scopes events:run, mailer:poll, nodes:kick; never part of *)
+    acttok = tool('add', 'act', '-s', 'events:run,mailer:poll,nodes:kick', '-q').stdout.strip()
+    def post(path, token, body=None):
+        h = 'POST %s HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer %s\r\n' % (path, token)
+        if body is not None:
+            b = body.encode()
+            h += 'Content-Type: application/json\r\nContent-Length: %d\r\n\r\n' % len(b)
+            return http(h.encode() + b)
+        return http(h + 'Content-Length: 0\r\n\r\n')
+    st, _, body = post('/v1/events/1/run', allq)
+    check('the scope * does not hold the scopes that act: 403', st == 403 and not os.path.exists(run + '/events.cmd'), (st, body))
+    st, _, body = post('/v1/events/1/run', acttok)
+    check('POST /v1/events/1/run: 202 queued, and "RUN 1" is in events.cmd for mklisten', st == 202 and json.loads(body) == {'queued': True, 'event': 1} and open(run + '/events.cmd').read() == 'RUN 1\n', (st, body))
+    os.remove(run + '/events.cmd')
+    check('an event that is not there: 404; a GET on that path: 405; a body where none is wanted: 400', post('/v1/events/9/run', acttok)[0] == 404 and get('/v1/events/1/run', acttok)[0] == 405 and post('/v1/events/1/run', acttok, '{}')[0] == 400)
+    old = os.stat(run + '/events.info').st_mtime
+    os.utime(run + '/events.info', (old - 60, old - 60))
+    st, _, body = post('/v1/events/1/run', acttok)
+    check('an old events.info (the scheduler is not running): 503, nothing is written', st == 503 and not os.path.exists(run + '/events.cmd'), (st, body))
+    os.utime(run + '/events.info', None)
+    # the mailer: commands on the control socket
+    got = []
+    sockp = run + '/mailer.sock'
+    srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    srv.bind(sockp); srv.listen(4); srv.settimeout(10)
+    def serve2(lsock):
+        try:
+            while True:
+                c, _ = lsock.accept()
+                try:
+                    c.sendall(b'STATE 1\nEND\n')
+                    c.settimeout(2)
+                    try:
+                        cmd = c.recv(200).decode().strip()
+                    except socket.timeout:
+                        cmd = ''
+                    got.append(cmd)
+                    if cmd == 'POLL *':
+                        c.sendall(b'ACK 1 link(s) will be called\n')
+                    elif cmd == 'POLL 2:123/1':
+                        c.sendall(b'ACK 2:123/1 will be called\n')
+                    elif cmd.startswith('POLL '):
+                        c.sendall(('ERR %s is not a link\n' % cmd[5:]).encode())
+                    time.sleep(0.2)
+                except OSError:
+                    pass
+                c.close()
+        except OSError:
+            pass
+    threading.Thread(target=serve2, args=(srv,), daemon=True).start()
+    st, _, body = post('/v1/mailer/poll', acttok, '{"link": "2:123/1"}')
+    check('POST /v1/mailer/poll {"link"}: POLL <address> on the control socket, the answer of the mailer', st == 200 and json.loads(body) == {'ok': True, 'reply': '2:123/1 will be called'} and got[-1] == 'POLL 2:123/1', (st, body, got))
+    st, _, body = post('/v1/mailer/poll', acttok, '{"all": true}')
+    check('{"all": true}: POLL *', st == 200 and got[-1] == 'POLL *' and 'will be called' in json.loads(body)['reply'], (st, body, got))
+    st, _, body = post('/v1/mailer/poll', acttok, '{"link": "9:9/9"}')
+    check('a link that is not one: 404 with the words of the mailer', st == 404 and 'is not a link' in json.loads(body)['error'], (st, body, got))
+    n_before = len(got)
+    check('a body that is not JSON, or a link with a line feed in it: 400, nothing is sent', post('/v1/mailer/poll', acttok, 'poll everything')[0] == 400 and post('/v1/mailer/poll', acttok, '{"link": "1:2/3\\nHOLD 2:123/1"}')[0] == 400 and len(got) == n_before, got)
+    check('mailer:poll is not in *: 403', post('/v1/mailer/poll', allq, '{"all": true}')[0] == 403)
+    srv.close(); os.remove(sockp)
+    st, _, body = post('/v1/mailer/poll', acttok, '{"all": true}')
+    check('without a mailer: 503', st == 503, (st, body))
+    # hang up a node: the snoop socket of the node answers ESC _ text ESC \
+    snp = run + '/node2.snoop'
+    srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    srv.bind(snp); srv.listen(2); srv.settimeout(10)
+    kicked = []
+    def serve3(lsock):
+        try:
+            while True:
+                c, _ = lsock.accept()
+                kicked.append(c.recv(10))
+                c.sendall(b'\x1b_Caller hung up\x1b\\')
+                c.close()
+        except OSError:
+            pass
+    threading.Thread(target=serve3, args=(srv,), daemon=True).start()
+    st, _, body = post('/v1/nodes/2/kick', acttok)
+    check('POST /v1/nodes/2/kick: the K goes to the node, the answer names the caller', st == 200 and json.loads(body) == {'kicked': True, 'node': 2, 'user': 'Test Caller'} and kicked == [b'K'], (st, body, kicked))
+    check('a node with no caller: 404; the scope is needed (not in *): 403; GET: 405', post('/v1/nodes/7/kick', acttok)[0] == 404 and post('/v1/nodes/2/kick', allq)[0] == 403 and get('/v1/nodes/2/kick', acttok)[0] == 405 and len(kicked) == 1)
+    srv.close(); os.remove(snp)
+    st, _, body = post('/v1/nodes/2/kick', acttok)
+    check('a node that does not answer: 502, nothing is claimed', st == 502, (st, body))
+    check('/v1 lists the three paths', all(x in json.loads(get('/v1', acttok)[2])['paths'] for x in ('/v1/events/{n}/run', '/v1/mailer/poll', '/v1/nodes/{n}/kick')))
     # statistics and calls: lines in stats/
     os.makedirs(ra + '/stats', exist_ok=True)
     t0 = 1795000000

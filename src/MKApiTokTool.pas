@@ -115,7 +115,7 @@ Procedure DoAdd;
   Tk.From_ := TStringList.Create;
   Split(Scopes, Tk.Scopes);
   If Tk.Scopes.Count = 0 Then
-    Die('-s: name the scopes (metrics status nodes events mailer stats calls areas users users:private *)');
+    Die('-s: name the scopes (metrics status nodes events mailer stats calls areas files messages users users:private qwk events:run mailer:poll nodes:kick *)');
   For i := 0 To Tk.Scopes.Count - 1 Do
     Begin
     If Not ScopeKnown(Tk.Scopes[i]) Then
