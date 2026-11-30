@@ -23,7 +23,7 @@ Program MKApi;
      The answers are built in MKApiData from the files and the socket the BBS has (node files, useron.bbs, events.info, the mailer's control socket, stats/*.tsv, the bases, the user file).
 }
 
-Uses SysUtils, Classes, BaseUnix, DateUtils, fpjson, jsonparser, MKPwd, MKApiAct, MKApiIdem, MKUpCfg, MKUpCore,
+Uses SysUtils, Classes, BaseUnix, DateUtils, fpjson, jsonparser, MKPwd, MKApiAct, MKApiIdem, MKApiLimit, MKUpCfg, MKUpCore,
   MKGlobT, MKCfgAbs, MKRCfgMK, MKCfgNew, MKRCfgRA, MKCfgQB, MKCfgSB, MKComAbs, MKSess, MKApiTok, MKApiData, MKApiMetrics, MKQwkApi;
 
 Const
@@ -574,6 +574,77 @@ Procedure PrepareBody(Const P: String);
   End;
 
 
+Function LimitDir: String;
+  Begin
+  Result := Config^.GetBbsPath;
+  If (Result <> '') And (Result[Length(Result)] <> '/') Then
+    Result := Result + '/';
+  End;
+
+
+Procedure LimitRefuse(Const Name: String; Lim: Int64);
+  Begin
+  ErrorAnswer(429, 'the limit of this token is reached: ' + StringReplace(Name, '_', ' ', [rfReplaceAll]) + ' ' + IntToStr(Lim) + ' (mkapitoken usage)', 'Retry-After: ' + IntToStr(SecondsToReset(Name)) + #13#10);
+  Finish(0);
+  End;
+
+
+Procedure LimitCheck(Const Name: String; Need: Int64);
+  {the token has room for Need more of this (its limit: 0 = none): else 429 and the end of the request}
+  Var
+    Lim: Int64;
+    Fd: LongInt;
+    U: TUsage;
+
+  Begin
+  Lim := LimitOf(Tokens[TokIdx], Name);
+  If Lim <= 0 Then
+    Exit;
+  If Not UsageOpen(LimitDir, TokenId, Fd, U) Then
+    Exit;
+  UsageClose(Fd);
+  If UsageValue(U, Name) + Need > Lim Then
+    LimitRefuse(Name, Lim);
+  End;
+
+
+Procedure LimitCount(Const Name: String; Delta: Int64);
+  {what was done is counted for the token}
+  Var
+    Fd: LongInt;
+    U: TUsage;
+
+  Begin
+  If Not UsageOpen(LimitDir, TokenId, Fd, U) Then
+    Exit;
+  UsageAdd(U, Name, Delta);
+  UsageSave(Fd, U);
+  UsageClose(Fd);
+  End;
+
+
+Procedure RequestGate;
+  {every request of a token counts for requests_hour; over the limit it is refused (and not counted)}
+  Var
+    Lim: Int64;
+    Fd: LongInt;
+    U: TUsage;
+
+  Begin
+  If Not UsageOpen(LimitDir, TokenId, Fd, U) Then
+    Exit;
+  Lim := LimitOf(Tokens[TokIdx], 'requests_hour');
+  If (Lim > 0) And (U.Requests >= Lim) Then
+    Begin
+    UsageClose(Fd);
+    LimitRefuse('requests_hour', Lim);
+    End;
+  Inc(U.Requests);
+  UsageSave(Fd, U);
+  UsageClose(Fd);
+  End;
+
+
 Procedure IdemGate(Const BbsDir: String);
   {a request that acts, after its scope was checked: with an Idempotency-Key it is done once.  The same key and request again: the first answer; the same key with another request: 422; the first one
    not ended: 409.  No header: nothing changes}
@@ -749,16 +820,23 @@ Procedure Route;
       Else
         Begin
         If Method = 'GET' Then
+          LimitCheck('download_bytes_day', Blob);
+        If Method = 'GET' Then
           Log('action: file ' + FShown + ' (' + IntToStr(Blob) + ' bytes) downloaded from area ' + Copy(P, 17, i - 1) + Copy(' as ' + Tokens[TokIdx].User, 1, 100 * Ord(Tokens[TokIdx].User <> '')) + ' (token ' + TokenId + ')');
         AnswerFile(200, 'application/octet-stream', FPath, 'Content-Disposition: attachment; filename="' + StringReplace(FShown, '"', '_', [rfReplaceAll]) + '"'#13#10);
         If Method = 'GET' Then
+          Begin
           ApiDownloadDone(Blob);
+          LimitCount('download_bytes_day', Blob);
+          End;
         End;
       End
     Else
       Begin
     Need('files:upload');
     IdemGate(BbsDir);
+    LimitCheck('upload_files_day', 1);
+    LimitCheck('upload_bytes_day', ReqIn);
     Desc := TStringList.Create;
     If (BodyFile = '') Or (ReqIn <= 0) Then
       ErrorAnswer(400, 'the body is the file')
@@ -766,6 +844,8 @@ Procedure Route;
       ErrorAnswer(Code, Err)
     Else
       Begin
+      LimitCount('upload_files_day', 1);
+      LimitCount('upload_bytes_day', Blob);
       Log('action: file ' + Name + ' (' + IntToStr(Blob) + ' bytes) uploaded to area ' + Copy(P, 17, i - 1) + ' as ' + Tokens[TokIdx].User + ' (token ' + TokenId + ')');
       O := TJSONObject.Create;
       O.Add('stored', True);
@@ -786,6 +866,7 @@ Procedure Route;
     Begin
     Need('messages:post');
     IdemGate(BbsDir);
+    LimitCheck('posts_day', 1);
     Name := '';
     If (BodyFile <> '') And (ReqIn > 0) Then
       Begin
@@ -811,7 +892,10 @@ Procedure Route;
         If Not O.Get('posted', True) Then
           Log('action: a message of the same content is there already (number ' + IntToStr(O.Get('number', 0)) + ' in area ' + Copy(P, 14, 12) + '): not posted again (token ' + TokenId + ')')
         Else
+        Begin
+        LimitCount('posts_day', 1);
         Log('action: message ' + IntToStr(O.Get('number', 0)) + ' posted in area ' + Copy(P, 14, 12) + ' as ' + O.Get('from', '') + Copy(' by the user of the token ' + Tokens[TokIdx].User, 1, 60 * Ord(O.Get('from', '') <> Tokens[TokIdx].User)) + ' (token ' + TokenId + ')');
+        End;
         Answer(Code, O.AsJSON + #10);
         O.Free;
         End;
@@ -874,6 +958,7 @@ Procedure Route;
     Begin
     Need('events:run');
     IdemGate(BbsDir);
+    LimitCheck('actions_hour', 1);
     Name := Copy(P, 12, Length(P) - 15);
     i := StrToIntDef(Name, 0);
     O := ApiRunEvent(RunDir, i, Code, Err);
@@ -882,6 +967,7 @@ Procedure Route;
     Else
       Begin
       Log('action: event ' + IntToStr(i) + ' is run now (asked for by token ' + TokenId + ')');
+      LimitCount('actions_hour', 1);
       Answer(Code, O.AsJSON + #10);
       O.Free;
       End;
@@ -890,6 +976,7 @@ Procedure Route;
     Begin
     Need('nodes:kick');
     IdemGate(BbsDir);
+    LimitCheck('actions_hour', 1);
     i := StrToIntDef(Copy(P, 11, Length(P) - 15), 0);
     O := ApiKickNode(RunDir, BbsDir, i, Code, Err, Name);
     If O = Nil Then
@@ -897,6 +984,7 @@ Procedure Route;
     Else
       Begin
       Log('action: node ' + IntToStr(i) + ' (' + Name + ') was hung up (asked for by token ' + TokenId + ')');
+      LimitCount('actions_hour', 1);
       Answer(Code, O.AsJSON + #10);
       O.Free;
       End;
@@ -905,6 +993,7 @@ Procedure Route;
     Begin
     Need('mailer:poll');
     IdemGate(BbsDir);
+    LimitCheck('actions_hour', 1);
     Name := '';
     If (BodyFile <> '') And (ReqIn > 0) Then
       Begin
@@ -928,6 +1017,7 @@ Procedure Route;
       Else
         Begin
         Log('action: poll ' + Copy(N.Get('link', '*'), 1, 40) + ' (asked for by token ' + TokenId + ')');
+        LimitCount('actions_hour', 1);
         Answer(Code, O.AsJSON + #10);
         O.Free;
         End;
@@ -1037,6 +1127,7 @@ Procedure Authenticate;
     End;
   NoteUse(UseFile, Tk.Id, Addr);
   End;
+
 
 
 Procedure Setup;
@@ -1172,6 +1263,7 @@ If T <> '' Then
   End;
 Auth := HeaderValue(Head, 'Authorization');
 Authenticate;
+RequestGate;
 T := Path;
 If (Length(T) > 1) And (T[Length(T)] = '/') Then
   Delete(T, Length(T), 1);

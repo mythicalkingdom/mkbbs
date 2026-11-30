@@ -674,6 +674,48 @@ try:
             t_['scopes'] += ['events:run', 'nodes', '*']
     json.dump(tf_, open(ra + '/apitokens.json', 'w'))
     check('a scope that was written into the token file by hand but is not in the profile does nothing', post('/v1/events/1/run', pru)[0] == 403 and get('/v1/nodes', pru)[0] == 403 and get('/v1/status', pru)[0] == 403)
+    # qwk:reply is not part of *
+    check('the scope * does not hold qwk:reply either: 403', http('PUT /v1/qwk/reply HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer %s\r\nContent-Length: 4\r\n\r\nabcd' % allq)[0] == 403)
+    # limits of a token
+    r = tool('add', 'lim-bad', '-s', 'status', '--limits', 'speed=5')
+    r2 = tool('add', 'lim-bad2', '-s', 'status', '--limits', 'posts_day=-1')
+    check('--limits: a name that is no limit, or a number that is no number: refused', r.returncode == 1 and 'is not a limit' in r.stderr and r2.returncode == 1)
+    lt = tool('add', 'lim-posts', '-s', 'messages:post,status', '-u', 'Mark May', '--limits', 'posts_day=2', '-q').stdout.strip()
+    a1 = postmsg(MA, lt, {'subject': 'Limit 1', 'text': 'one'}); a2 = postmsg(MA, lt, {'subject': 'Limit 2', 'text': 'two'}); a3 = postmsg(MA, lt, {'subject': 'Limit 3', 'text': 'three'})
+    check('posts_day=2: the third post of the day is 429 with Retry-After (seconds to midnight), nothing posted; other requests still work', a1[0] == 201 and a2[0] == 201 and a3[0] == 429 and re.search(r'Retry-After: \d+', a3[1]) and 'limit of this token' in json.loads(a3[2])['error'] and get('/v1/status', lt)[0] == 200, (a1[0], a2[0], a3[0], a3[1][-120:]))
+    d_ = postmsg(MA, lt, {'subject': 'Limit 1', 'text': 'one'})
+    check('the limit is checked before the dupe check: once it is reached even a repeat of a message is 429', d_[0] == 429)
+    lt2 = tool('add', 'lim-req', '-s', 'status', '--limits', 'requests_hour=3', '-q').stdout.strip()
+    rs = [get('/v1/status', lt2)[0] for _ in range(5)]
+    check('requests_hour=3: the fourth request is 429 (a refused request is not counted)', rs == [200, 200, 200, 429, 429], rs)
+    r = tool('limit', 'lim-req', 'requests_hour=0')
+    check('mkapitoken limit ID name=0 takes the limit away at once (no restart)', r.returncode == 0 and get('/v1/status', lt2)[0] == 200, r.stderr)
+    us = tool('usage', 'lim-posts').stdout
+    check('mkapitoken usage: what the token has used and its limits', re.search(r'posts_day: 2 of 2', us) and 'requests_hour: ' in us and 'no limit' in us, us)
+    lf = ra + '/apilimits/lim-posts.cnt'
+    check('the counters are private (mode 600, the folder 700)', os.path.exists(lf) and oct(os.stat(lf).st_mode & 0o777) == '0o600' and oct(os.stat(ra + '/apilimits').st_mode & 0o777) == '0o700')
+    lu = tool('add', 'lim-up', '-s', 'files:upload,files:download,status', '-u', 'Mark May', '--limits', 'upload_files_day=1,upload_bytes_day=200,download_bytes_day=150', '-q').stdout.strip()
+    u1 = putfile(FA, 'lim1.txt', b'a' * 60, lu); u2 = putfile(FA, 'lim2.txt', b'b' * 60, lu)
+    check('upload_files_day=1: the second file is 429', u1[0] == 201 and u2[0] == 429 and not os.path.exists(fdir + 'lim2.txt'), (u1[0], u2[0]))
+    tool('limit', 'lim-up', 'upload_files_day=0')
+    u3 = putfile(FA, 'lim3.txt', b'c' * 150, lu)
+    check('upload_bytes_day=200: 60 + 150 bytes is over: 429', u3[0] == 429 and not os.path.exists(fdir + 'lim3.txt'), (u3[0], u3[2]))
+    d1_ = get('/v1/areas/files/%d/alpha.zip' % FA, lu); d2_ = get('/v1/areas/files/%d/alpha.zip' % FA, lu); h3_ = get('/v1/areas/files/%d/alpha.zip' % FA, lu, method='HEAD')
+    check('download_bytes_day=150: the first download (100) is fine, the second (200 in all) is 429; HEAD sends nothing and counts nothing', d1_[0] == 200 and d2_[0] == 429 and h3_[0] == 200, (d1_[0], d2_[0], h3_[0]))
+    la = tool('add', 'lim-act', '-s', 'events:run', '--limits', 'actions_hour=1', '-f', '127.0.0.1', '-q').stdout.strip()
+    ev1 = post('/v1/events/1/run', la); ev2 = post('/v1/events/1/run', la)
+    check('actions_hour=1: the second action of the hour is 429', ev1[0] == 202 and ev2[0] == 429, (ev1[0], ev2[0]))
+    # a request that is refused for a limit is not kept by the Idempotency-Key: it can be sent again when there is room
+    tool('add', 'lim-idem', '-s', 'messages:post', '-u', 'Mark May', '--limits', 'posts_day=1', '-q')
+    li = json.load(open(ra + '/apitokens.json'))
+    lit = tool('rotate', 'lim-idem', '-q').stdout.strip()
+    k1 = postk(MA, lit, {'subject': 'Idem limit 1', 'text': 'first'}, 'lim-key-1'); k2 = postk(MA, lit, {'subject': 'Idem limit 2', 'text': 'second'}, 'lim-key-2')
+    tool('limit', 'lim-idem', 'posts_day=5')
+    k3 = postk(MA, lit, {'subject': 'Idem limit 2', 'text': 'second'}, 'lim-key-2')
+    k4 = postk(MA, lit, {'subject': 'Idem limit 1', 'text': 'first'}, 'lim-key-1')
+    check('a 429 is not kept for an Idempotency-Key (the same request goes through when the limit is raised); a replay is not counted again', k1[0] == 201 and k2[0] == 429 and k3[0] == 201 and 'Idempotent-Replayed' not in k3[1] and k4[0] == 201 and 'Idempotent-Replayed: true' in k4[1] and re.search(r'posts_day: 2 of 5', tool('usage', 'lim-idem').stdout), (k1[0], k2[0], k3[0], k4[0], tool('usage', 'lim-idem').stdout))
+    check('the profile defaults: a user profile token has its limits (requests_hour 600 ...), a utility has none; list says them',
+          'requests_hour: ' in tool('usage', 'pr-u2').stdout and 'of 600' in tool('usage', 'pr-u2').stdout and 'limits: requests_hour 600' in tool('list').stdout and 'of no limit' in tool('usage', 'pr-x3').stdout)
     ur2 = tool('add', 'userread2', '-s', 'messages,messages:private', '-u', 'Mark May', '-q').stdout.strip()
     ut2 = tool('add', 'utilread2', '-s', 'messages,messages:private', '-q').stdout.strip()
     own = json.loads(get('/v1/messages/%d' % MA, ur2)[2])['messages']

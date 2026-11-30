@@ -19,6 +19,7 @@ Type
   TApiToken = Record
     Id, Hash, Created, Expires, Note, User, Profile, Dupes: String;       {Dupes: '' (the profile decides), 'on' or 'off'}
     Scopes, From_: TStringList;
+    Limits: TStringList;                {name=number of the limits this token has of its own (the rest: the defaults of its profile)}
     End;
 
   TApiTokens = Array Of TApiToken;
@@ -35,6 +36,12 @@ Function SaveTokens(FN: String; Const T: TApiTokens; Var Err: String): Boolean;
 Procedure FreeTokens(Var T: TApiTokens);
 Function NewTokenText: String;
 Function HashToken(Const Tok: String): String;
+Const
+  LimitNames: Array[0..5] Of String = ('requests_hour', 'actions_hour', 'posts_day', 'upload_files_day', 'upload_bytes_day', 'download_bytes_day');
+
+Function LimitKnown(Const Name: String): Boolean;
+Function LimitDefault(Const Profile, Name: String): Int64;      {0 = no limit}
+Function LimitOf(Const Tk: TApiToken; Const Name: String): Int64;   {what the token has of its own, else the default of its profile; 0 = no limit}
 Function DupesOn(Const Tk: TApiToken): Boolean;     {the messages of the token are checked against the ones posted before (utility profile: off unless the token says on)}
 Function ProfileKnown(Const Name: String): Boolean;
 Function ProfileList: String;                                {the names, separated by blanks}
@@ -98,6 +105,56 @@ Function ProfileIndex(Const Name: String): Integer;
   For i := 0 To High(ProfileNames) Do
     If ProfileNames[i] = Name Then
       Result := i;
+  End;
+
+
+Function LimitKnown(Const Name: String): Boolean;
+  Var
+    i: Integer;
+
+  Begin
+  Result := False;
+  For i := 0 To High(LimitNames) Do
+    If LimitNames[i] = Name Then
+      Result := True;
+  End;
+
+
+Function LimitDefault(Const Profile, Name: String): Int64;
+  {the defaults of the profiles (a token without a profile, and a utility, has none)}
+  Begin
+  Result := 0;
+  If Profile = 'user' Then
+    Begin
+    If Name = 'requests_hour' Then Result := 600
+    Else If Name = 'actions_hour' Then Result := 60
+    Else If Name = 'posts_day' Then Result := 50
+    Else If Name = 'upload_files_day' Then Result := 20
+    Else If Name = 'upload_bytes_day' Then Result := 104857600
+    Else If Name = 'download_bytes_day' Then Result := 524288000;
+    End
+  Else If Profile = 'node' Then
+    Begin
+    If Name = 'requests_hour' Then Result := 3000
+    Else If Name = 'actions_hour' Then Result := 600
+    Else If Name = 'posts_day' Then Result := 5000
+    Else If Name = 'upload_files_day' Then Result := 200
+    Else If Name = 'upload_bytes_day' Then Result := 1073741824
+    Else If Name = 'download_bytes_day' Then Result := 2147483648;
+    End
+  Else If Profile = 'qwk' Then
+    Begin
+    If Name = 'requests_hour' Then Result := 600;
+    End;
+  End;
+
+
+Function LimitOf(Const Tk: TApiToken; Const Name: String): Int64;
+  Begin
+  If (Tk.Limits <> Nil) And (Tk.Limits.IndexOfName(Name) >= 0) Then
+    Result := StrToInt64Def(Tk.Limits.Values[Name], 0)
+  Else
+    Result := LimitDefault(Tk.Profile, Name);
   End;
 
 
@@ -369,6 +426,7 @@ Procedure FreeTokens(Var T: TApiTokens);
     Begin
     T[i].Scopes.Free;
     T[i].From_.Free;
+    T[i].Limits.Free;
     End;
   SetLength(T, 0);
   End;
@@ -395,7 +453,7 @@ Function LoadTokens(FN: String; Var T: TApiTokens; Var Err: String): Boolean;
     D: TJSONData;
     Root, O: TJSONObject;
     A: TJSONData;
-    i: Integer;
+    i, j: Integer;
     Tk: TApiToken;
 
   Begin
@@ -454,6 +512,10 @@ Function LoadTokens(FN: String; Var T: TApiTokens; Var Err: String): Boolean;
       Tk.Dupes := O.Get('dupes', '');
       Tk.Scopes := StrList(O, 'scopes');
       Tk.From_ := StrList(O, 'from');
+      Tk.Limits := TStringList.Create;
+      If (O.Find('limits') <> Nil) And (O.Find('limits').JSONType = jtObject) Then
+        For j := 0 To TJSONObject(O.Find('limits')).Count - 1 Do
+          Tk.Limits.Add(TJSONObject(O.Find('limits')).Names[j] + '=' + TJSONObject(O.Find('limits')).Items[j].AsString);
       SetLength(T, Length(T) + 1);
       T[High(T)] := Tk;
       End;
@@ -500,6 +562,12 @@ Function SaveTokens(FN: String; Const T: TApiTokens; Var Err: String): Boolean;
       O.Add('profile', T[i].Profile);
     If T[i].Dupes <> '' Then
       O.Add('dupes', T[i].Dupes);
+    If (T[i].Limits <> Nil) And (T[i].Limits.Count > 0) Then
+      Begin
+      O.Add('limits', TJSONObject.Create);
+      For j := 0 To T[i].Limits.Count - 1 Do
+        TJSONObject(O.Find('limits')).Add(T[i].Limits.Names[j], StrToInt64Def(T[i].Limits.ValueFromIndex[j], 0));
+      End;
     Arr.Add(O);
     End;
   Txt := Root.FormatJSON([foSingleLineArray, foSkipWhiteSpaceOnlyLeading], 2) + LineEnding;
@@ -576,11 +644,11 @@ Function TokenExpired(Const Tk: TApiToken; Today: TDateTime): Boolean;
 
 
 Function HasScope(Const Tk: TApiToken; Const Scope: String): Boolean;
-  {the scopes that act (events:run, mailer:poll, nodes:kick, messages:post, messages:sender, files:upload, files:download) are never part of *: they have to be named}
+  {the scopes that act (events:run, mailer:poll, nodes:kick, messages:post, messages:sender, files:upload, files:download, qwk:reply) are never part of *: they have to be named}
   Begin
   If (Tk.Profile <> '') And (Not ProfileAllows(Tk.Profile, Scope)) Then
     Exit(False);                                    {what the profile does not allow does not work, whatever the token file says}
-  Result := (Tk.Scopes.IndexOf(Scope) >= 0) Or ((Tk.Scopes.IndexOf('*') >= 0) And (Scope <> 'events:run') And (Scope <> 'mailer:poll') And (Scope <> 'nodes:kick') And (Scope <> 'messages:post') And (Scope <> 'messages:sender') And (Scope <> 'files:upload') And (Scope <> 'files:download'));
+  Result := (Tk.Scopes.IndexOf(Scope) >= 0) Or ((Tk.Scopes.IndexOf('*') >= 0) And (Scope <> 'events:run') And (Scope <> 'mailer:poll') And (Scope <> 'nodes:kick') And (Scope <> 'messages:post') And (Scope <> 'messages:sender') And (Scope <> 'files:upload') And (Scope <> 'files:download') And (Scope <> 'qwk:reply'));
   End;
 
 

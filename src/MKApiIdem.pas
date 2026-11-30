@@ -15,7 +15,7 @@ Unit MKApiIdem;   {Idempotency keys of the JSON API: a request that acts (a post
 
      A key belongs to a token (two tokens may use the same key).  The same key with another request is 422.  The same request again: the stored answer (Idempotent-Replayed: true) when it is done, 409
      when the first one has not ended (it is still running, or it stopped without an answer: nobody knows whether it did its work, so it is not done again; the sysop deletes the record to allow it).  Answers
-     with a status of 500 or more are not kept (the claim is taken away, the request may be tried again).  Records are kept 24 hours and taken away when the token next uses a key.
+     with a status of 500 or more, and 429 (a limit), are not kept (the claim is taken away, the request may be tried again).  Records are kept 24 hours and taken away when the token next uses a key.
 }
 
 Interface
@@ -256,7 +256,7 @@ Procedure IdemEnd(Var St: TIdem; Code: Integer; Const Body, ContentType: String)
   If Not St.Active Then
     Exit;
   St.Active := False;
-  If Code >= 500 Then
+  If (Code >= 500) Or (Code = 429) Then                  {a refusal for a limit is not the answer to keep: the same key may try again later}
     Begin
     DeleteFile(St.FileName);
     Exit;

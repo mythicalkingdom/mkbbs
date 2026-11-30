@@ -7,7 +7,8 @@ Program MKApiTokenTool;
      mkapitoken: the tokens of the JSON API (apitokens.json in the BBS directory, mode 600).
 
        mkapitoken [-c config dir] add ID -s scope,scope [-e yyyy-mm-dd] [-f address,net] [-u "User Name"] [-n note] [-q]
-       mkapitoken [-c config dir] add ID --profile user|qwk|node|utility [-s more,scopes] [-x scopes,to,leave,out] [-f ...] [-u ...] [--anywhere] [--dupes on|off]
+       mkapitoken [-c config dir] add ID --profile user|qwk|node|utility [-s more,scopes] [-x scopes,to,leave,out] [-f ...] [-u ...] [--anywhere] [--dupes on|off] [--limits name=number,...]
+       mkapitoken limit ID name=number,...       mkapitoken usage [ID]
        mkapitoken profiles
        mkapitoken [-c config dir] list
        mkapitoken [-c config dir] limits
@@ -21,11 +22,11 @@ Program MKApiTokenTool;
 }
 
 Uses SysUtils, Classes, BaseUnix, Unix,
-  MKGlobT, MKCfgAbs, MKRCfgMK, MKCfgNew, MKRCfgRA, MKCfgQB, MKCfgSB, MKApiTok;
+  MKGlobT, MKCfgAbs, MKRCfgMK, MKCfgNew, MKRCfgRA, MKCfgQB, MKCfgSB, MKApiTok, MKApiLimit;
 
 Var
   Tokens: TApiTokens;
-  Cmd, Id, Scopes, Expires, From_, User, Note, FN, UseFn, Err, ConfDir, Profile, Without, Dupes: String;
+  Cmd, Id, Scopes, Expires, From_, User, Note, FN, UseFn, Err, ConfDir, Profile, Without, Dupes, LimitSpec: String;
   Quiet, Anywhere: Boolean;
 
 
@@ -99,6 +100,55 @@ Procedure Show(Const Id, Tok: String);
   End;
 
 
+Procedure ParseLimits(Const Spec: String; L: TStringList);
+  {name=number,name=number: the names of LimitNames; 0 = no limit}
+  Var
+    P: TStringList;
+    i: Integer;
+    N, V: String;
+    K: Int64;
+
+  Begin
+  P := TStringList.Create;
+  Try
+    Split(Spec, P);
+    For i := 0 To P.Count - 1 Do
+      Begin
+      N := Copy(P[i], 1, Pos('=', P[i] + '=') - 1);
+      V := Copy(P[i], Pos('=', P[i] + '=') + 1, 30);
+      If Not LimitKnown(N) Then
+        Die('--limits: ' + N + ' is not a limit (' + 'requests_hour actions_hour posts_day upload_files_day upload_bytes_day download_bytes_day' + ')');
+      K := StrToInt64Def(V, -1);
+      If K < 0 Then
+        Die('--limits: ' + N + ' needs a number (0 = no limit)');
+      If L.IndexOfName(N) >= 0 Then
+        L.Delete(L.IndexOfName(N));
+      L.Add(N + '=' + IntToStr(K));
+      End;
+  Finally
+    P.Free;
+  End;
+  End;
+
+
+Function LimitLine(Const Tk: TApiToken): String;
+  Var
+    i: Integer;
+    V: Int64;
+
+  Begin
+  Result := '';
+  For i := 0 To High(LimitNames) Do
+    Begin
+    V := LimitOf(Tk, LimitNames[i]);
+    If V > 0 Then
+      Result := Result + LimitNames[i] + ' ' + IntToStr(V) + Copy(' (own)', 1, 6 * Ord((Tk.Limits <> Nil) And (Tk.Limits.IndexOfName(LimitNames[i]) >= 0))) + ', ';
+    End;
+  If Result <> '' Then
+    Result := Copy(Result, 1, Length(Result) - 2);
+  End;
+
+
 Procedure DoAdd;
   Var
     Tk: TApiToken;
@@ -116,6 +166,8 @@ Procedure DoAdd;
   Tk.Scopes := TStringList.Create;
   Tk.From_ := TStringList.Create;
   S0 := TStringList.Create;
+  Tk.Limits := TStringList.Create;
+  ParseLimits(LimitSpec, Tk.Limits);
   If Profile <> '' Then
     Begin
     If Not ProfileKnown(Profile) Then
@@ -209,6 +261,8 @@ Procedure DoList;
     WriteLn(' expires ', E);
     If Tokens[i].From_.Count > 0 Then
       WriteLn('    from ', StringReplace(Trim(Tokens[i].From_.Text), LineEnding, ', ', [rfReplaceAll]));
+    If LimitLine(Tokens[i]) <> '' Then
+      WriteLn('    limits: ', LimitLine(Tokens[i]));
     If Tokens[i].User <> '' Then
       WriteLn('    acts for the user ', Tokens[i].User);
     If Tokens[i].Scopes.IndexOf('messages:post') >= 0 Then
@@ -250,6 +304,50 @@ Procedure DoProfiles;
   End;
 
 
+Procedure DoSetLimits;
+  Var
+    k: Integer;
+
+  Begin
+  k := Find(Id);
+  If k < 0 Then
+    Die('no token ' + Id);
+  If LimitSpec = '' Then
+    Die('limit ID name=number,name=number: the limits (0 = no limit; the rest stays as it was); names: requests_hour actions_hour posts_day upload_files_day upload_bytes_day download_bytes_day');
+  If Tokens[k].Limits = Nil Then
+    Tokens[k].Limits := TStringList.Create;
+  ParseLimits(LimitSpec, Tokens[k].Limits);
+  Save;
+  WriteLn('token ', Id, ': limits ', Copy(LimitLine(Tokens[k]), 1, 300), Copy('none', 1, 4 * Ord(LimitLine(Tokens[k]) = '')));
+  End;
+
+
+Procedure DoUsage;
+  Var
+    i, j: Integer;
+    U: TUsage;
+    Lim: Int64;
+    Shown: Boolean;
+
+  Begin
+  Shown := False;
+  For i := 0 To High(Tokens) Do
+    If (Id = '') Or (Tokens[i].Id = Id) Then
+      Begin
+      Shown := True;
+      UsageRead(IncludeTrailingPathDelimiter(Config^.GetBbsPath), Tokens[i].Id, U);
+      WriteLn(Tokens[i].Id, Copy(' (' + Tokens[i].Profile + ')', 1, 40 * Ord(Tokens[i].Profile <> '')), ':');
+      For j := 0 To High(LimitNames) Do
+        Begin
+        Lim := LimitOf(Tokens[i], LimitNames[j]);
+        WriteLn('    ', LimitNames[j], ': ', UsageValue(U, LimitNames[j]), ' of ', Copy('no limit', 1, 8 * Ord(Lim = 0)), Copy(IntToStr(Lim), 1, 20 * Ord(Lim > 0)));
+        End;
+      End;
+  If Not Shown Then
+    Die('no token ' + Id);
+  End;
+
+
 Procedure DoLimits;
   Var
     P, R, K: Int64;
@@ -270,6 +368,7 @@ Procedure DoRevoke;
     Die('no token ' + Id);
   Tokens[k].Scopes.Free;
   Tokens[k].From_.Free;
+  Tokens[k].Limits.Free;
   For i := k To High(Tokens) - 1 Do
     Tokens[i] := Tokens[i + 1];
   SetLength(Tokens, Length(Tokens) - 1);
@@ -351,6 +450,11 @@ While i <= ParamCount Do
     Inc(i);
     Without := ParamStr(i);
     End
+  Else If A = '--limits' Then
+    Begin
+    Inc(i);
+    LimitSpec := ParamStr(i);
+    End
   Else If A = '--anywhere' Then
     Anywhere := True
   Else If A = '--dupes' Then
@@ -374,10 +478,12 @@ If Rest.Count = 0 Then
 Cmd := LowerCase(Rest[0]);
 If Rest.Count > 1 Then
   Id := Rest[1];
-If ((Cmd = 'add') Or (Cmd = 'revoke') Or (Cmd = 'rotate')) And (Id = '') Then
+If (Cmd = 'limit') And (Rest.Count > 2) Then
+  LimitSpec := Rest[2];
+If ((Cmd = 'add') Or (Cmd = 'revoke') Or (Cmd = 'rotate') Or (Cmd = 'limit')) And (Id = '') Then
   Die(Cmd + ' needs the id of the token');
-If (Cmd <> 'add') And (Cmd <> 'list') And (Cmd <> 'revoke') And (Cmd <> 'rotate') And (Cmd <> 'limits') And (Cmd <> 'profiles') Then
-  Die('unknown command ' + Cmd + ' (add, list, revoke, rotate, limits, profiles)');
+If (Cmd <> 'add') And (Cmd <> 'list') And (Cmd <> 'revoke') And (Cmd <> 'rotate') And (Cmd <> 'limits') And (Cmd <> 'profiles') And (Cmd <> 'limit') And (Cmd <> 'usage') Then
+  Die('unknown command ' + Cmd + ' (add, list, revoke, rotate, limits, profiles, limit, usage)');
 If Cmd = 'profiles' Then
   Begin
   DoProfiles;
@@ -441,6 +547,8 @@ If Not LoadTokens(FN, Tokens, Err) Then
 If Cmd = 'add' Then DoAdd
 Else If Cmd = 'list' Then DoList
 Else If Cmd = 'limits' Then DoLimits
+Else If Cmd = 'limit' Then DoSetLimits
+Else If Cmd = 'usage' Then DoUsage
 Else If Cmd = 'revoke' Then DoRevoke
 Else DoRotate;
 End.

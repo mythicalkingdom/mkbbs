@@ -45,6 +45,31 @@ mkapitoken [-c config dir] list | revoke ID | rotate ID [-q]
 * `-u "User Name"` names a BBS user **by name**.  It is stored for later (callers using the API as themselves); in version 1 such a token has no endpoint of its own, only the scopes it lists.  The `self:...`
   scopes are for these tokens only and have no endpoint yet.
 
+### Limits of a token
+
+Each token can have limits on what it does; a request over a limit is **`429`** with `Retry-After` (seconds to the end of the hour or day) and `{"error": "the limit of this token is reached: ..."}`.  A limit of 0 is no limit.
+
+| limit | counts | window |
+|---|---|---|
+| `requests_hour` | every request of the token | the clock hour |
+| `actions_hour` | events run, links polled, nodes kicked | the clock hour |
+| `posts_day` | messages posted (a duplicate is not a post) | the day (midnight to midnight, local time) |
+| `upload_files_day`, `upload_bytes_day` | files uploaded and their bytes | the day |
+| `download_bytes_day` | bytes of files downloaded (`HEAD` is not counted) | the day |
+
+The profiles have defaults: **`user`** 600 requests an hour, 60 actions, 50 posts, 20 files and 100 MB uploaded and 500 MB downloaded a day; **`node`** 3000 requests, 600 actions, 5000 posts, 200 files, 1 GB up and 2 GB
+down; **`qwk`** 600 requests an hour (the QWK packets have their own limits); **`utility`** and tokens without a profile have none.  A limit that is set for the token wins over the default:
+
+```
+mkapitoken add anna --profile user -u "Anna Smith" --limits posts_day=10,upload_bytes_day=0   (at most 10 posts a day, no limit on upload bytes)
+mkapitoken limit anna posts_day=20          change a limit of a token that is there (at once, no restart; 0 = no limit)
+mkapitoken usage [anna]                      what the token has used in this hour and day, and its limits
+```
+
+The counters are in `apilimits/<id>.cnt` (mode 600), changed under a lock.  A request over a limit is refused before it acts and is not counted; what was done is counted when it was done.  A 429 is not kept for an
+`Idempotency-Key` (the same request goes through when there is room), and a replay of a kept answer does not count as a post again (it still counts as a request).  The limits are fixed windows (a
+client can use a full allowance on each side of midnight).
+
 ### Profiles
 
 A token is made for one kind of client.  `--profile` gives it the scopes of that kind, checks what it needs, and keeps it from getting more than the kind should have:
@@ -87,7 +112,7 @@ mkapitoken profiles                                                             
 | `users` | `/v1/users`, `/v1/users/<name>` |
 | `users:private` | reserved: nothing in version 1 gives phone numbers or addresses |
 | `qwk` | the QWK packet of a node and its acknowledgement (below); the token must name the user of a QWK node (`-u "User"`) |
-| `qwk:reply` | uploading a reply packet (`PUT /v1/qwk/reply`, below); the token must name the user of a QWK node |
+| `qwk:reply` | uploading a reply packet (`PUT /v1/qwk/reply`, below); the token must name the user of a QWK node; named, not part of `*` (it writes) |
 | `events:run` | **action:** `POST /v1/events/<n>/run` (below) |
 | `mailer:poll` | **action:** `POST /v1/mailer/poll` (below) |
 | `nodes:kick` | **action:** `POST /v1/nodes/<n>/kick` (below) |
@@ -96,7 +121,7 @@ mkapitoken profiles                                                             
 | `files:upload` | **action:** `PUT /v1/areas/files/<area>/<name>` (below); the token must name a user (`-u`) |
 | `files:download` | `GET /v1/areas/files/<area>/<name>`: the file itself (below); named, not part of `*` |
 
-**The scope `*` is every scope that reads; it never includes `events:run`, `mailer:poll`, `nodes:kick`, `messages:post`, `messages:sender`, `files:upload` or `files:download`.**  A token that may act has to name those scopes, so a dashboard token that was made with `*` cannot hang up a caller.
+**The scope `*` is every scope that reads; it never includes `events:run`, `mailer:poll`, `nodes:kick`, `messages:post`, `messages:sender`, `files:upload`, `files:download` or `qwk:reply`.**  A token that may act has to name those scopes, so a dashboard token that was made with `*` cannot hang up a caller.
 
 A request with no token, a token that is not known, expired or used from the wrong address gets **401**, a token without the scope **403**.  The answer never says which check failed.  Both count for the **login guard**
 of `mklisten` (`MKLISTEN.md`): five of them from one address within ten minutes block the address for an hour (the machine itself, `127.0.0.1`, is never blocked unless you change `allow`).
