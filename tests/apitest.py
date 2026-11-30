@@ -338,6 +338,11 @@ try:
     srv.close(); os.remove(snp)
     st, _, body = post('/v1/nodes/2/kick', acttok)
     check('a node that does not answer: 502, nothing is claimed', st == 502, (st, body))
+    def kickk(n, token, key):
+        return http('POST /v1/nodes/%d/kick HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer %s\r\nIdempotency-Key: %s\r\nContent-Length: 0\r\n\r\n' % (n, token, key))
+    k1 = kickk(2, acttok, 'kick-1'); k2 = kickk(2, acttok, 'kick-1')
+    import glob
+    check('an answer of 500 or more is not kept: the same key may try again (the second is a new try, not a replay), no record is left', k1[0] == 502 and k2[0] == 502 and 'Idempotent-Replayed' not in k2[1] and not glob.glob(ra + '/apiidem/act/*.idm'), (k1[0], k2[0], glob.glob(ra + '/apiidem/act/*')))
     check('/v1 lists the three paths', all(x in json.loads(get('/v1', acttok)[2])['paths'] for x in ('/v1/events/{n}/run', '/v1/mailer/poll', '/v1/nodes/{n}/kick')))
     # statistics and calls: lines in stats/
     os.makedirs(ra + '/stats', exist_ok=True)
@@ -446,6 +451,15 @@ try:
     st, _, body = putfile(FA, 'good.txt', b'fine', upt, '?description=Fine')
     check('a file that passes the test and the scanner is accepted', st == 201 and os.path.exists(fdir + 'good.txt'), (st, body))
     os.remove(ra + '/uploads.cfg')
+    def putk(area, name, data, token, key):
+        h = 'PUT /v1/areas/files/%s/%s HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer %s\r\nIdempotency-Key: %s\r\nContent-Length: %d\r\n\r\n' % (area, name, token, key, len(data))
+        return http(h.encode() + data)
+    s1, _, c1 = putk(FA, 'once.txt', b'content once', upt, 'u-1')
+    s2, h2, c2 = putk(FA, 'once.txt', b'content once', upt, 'u-1')
+    s3, _, c3 = putk(FA, 'once.txt', b'other content', upt, 'u-1')
+    s4 = putfile(FA, 'once.txt', b'content once', upt)[0]
+    check('an upload with a key twice: the first answer again (not 409), the file is there once; other content with the key: 422; without the key the name is taken: 409', s1 == 201 and s2 == 201 and c1 == c2 and 'Idempotent-Replayed: true' in h2 and s3 == 422 and s4 == 409
+          and open(fdir + 'once.txt', 'rb').read() == b'content once', (s1, s2, s3, s4))
     # reading as the user of the token: the areas he may see, his own private messages, downloads
     ur = tool('add', 'userread', '-s', 'messages,messages:private,files,areas,files:download', '-u', 'Mark May', '-q').stdout.strip()
     ut_ = tool('add', 'utilread', '-s', 'messages,messages:private,files,areas,files:download', '-q').stdout.strip()
@@ -531,6 +545,72 @@ try:
     st, _, body = postmsg(MA, pf, {'from': 'mark may', 'subject': 'As a user', 'text': 'z'})
     check('a user of the BBS (any case) is the sender with that user\'s own name', st == 201 and json.loads(body)['from'] == 'Mark May', (st, body))
     check('a sender over 35 characters: 400; without "from" the token\'s user posts as before', postmsg(MA, pf, {'from': 'x' * 36, 'subject': 'x', 'text': 'y'})[0] == 400 and json.loads(postmsg(MA, pf, {'subject': 'x', 'text': 'y'})[2])['from'] == 'Mark May')
+    # the Idempotency-Key: an action is done once
+    import hashlib
+    def postk(area, token, obj, key):
+        b = json.dumps(obj).encode()
+        return http(('POST /v1/messages/%s HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer %s\r\nContent-Type: application/json\r\nIdempotency-Key: %s\r\nContent-Length: %d\r\n\r\n' % (area, token, key, len(b))).encode() + b)
+    cnt = lambda: json.loads(get('/v1/messages/%d?limit=500' % MA, tm)[2])['count']
+    n0 = cnt()
+    st1, h1, b1 = postk(MA, pt, {'subject': 'Once', 'text': 'only one of these'}, 'k-once-1')
+    st2, h2, b2 = postk(MA, pt, {'subject': 'Once', 'text': 'only one of these'}, 'k-once-1')
+    check('the same Idempotency-Key and request again: the first answer (Idempotent-Replayed: true), the message is posted once', st1 == 201 and st2 == 201 and b1 == b2 and 'Idempotent-Replayed: true' in h2 and 'Idempotent-Replayed' not in h1 and cnt() == n0 + 1, (st1, st2, b1, b2, cnt() - n0))
+    st3, _, b3 = postk(MA, pt, {'subject': 'Another', 'text': 'not the same request'}, 'k-once-1')
+    check('the same key with another request: 422, nothing posted', st3 == 422 and 'different request' in json.loads(b3)['error'] and cnt() == n0 + 1, (st3, b3))
+    postk(MA, pt, {'subject': 'Twice', 'text': 'no key: two messages'}, 'k-a')
+    n1 = cnt()
+    postmsg(MA, pt, {'subject': 'Twice', 'text': 'no key: two messages'}); postmsg(MA, pt, {'subject': 'Twice', 'text': 'no key: two messages'})
+    check('without a key every request acts (as before)', cnt() == n1 + 2)
+    st4, _, b4 = postk(MA, pf, {'subject': 'Once', 'text': 'only one of these'}, 'k-once-1')
+    check('a key belongs to a token: another token with the same key posts', st4 == 201 and json.loads(b4)['number'] != json.loads(b1)['number'])
+    st5, _, b5 = postk(MA, pt, {'text': 'no subject'}, 'k-bad-1')
+    st6, h6, b6 = postk(MA, pt, {'text': 'no subject'}, 'k-bad-1')
+    check('an answer of 4xx is kept too (the same request gets the same refusal)', st5 == 400 and st6 == 400 and b5 == b6 and 'Idempotent-Replayed: true' in h6)
+    check('a key that is not 1 to 64 characters of A-Z a-z 0-9 . _ : -: 400', postk(MA, pt, {'subject': 'x', 'text': 'y'}, 'a b')[0] == 400 and postk(MA, pt, {'subject': 'x', 'text': 'y'}, 'k' * 65)[0] == 400)
+    # a record that was started and not finished: 409 (nobody knows whether the first request did its work)
+    body_ = json.dumps({'subject': 'Stuck', 'text': 'stuck'}).encode()
+    pr = hashlib.sha256(('POST /v1/messages/%d?\n%s' % (MA, hashlib.sha256(body_).hexdigest())).encode()).hexdigest()
+    kd = ra + '/apiidem/poster/'
+    os.makedirs(kd, exist_ok=True)
+    open(kd + hashlib.sha256(b'k-stuck').hexdigest()[:32] + '.idm', 'w').write('started\n%s\n%d\n' % (pr, int(time.time())))
+    n2 = cnt()
+    st7, _, b7 = postk(MA, pt, {'subject': 'Stuck', 'text': 'stuck'}, 'k-stuck')
+    check('a request whose first try did not end: 409, not done again', st7 == 409 and cnt() == n2, (st7, b7))
+    recs = os.listdir(kd)
+    old = time.time() - 25 * 3600
+    for r_ in recs:
+        os.utime(kd + r_, (old, old))
+    postk(MA, pt, {'subject': 'Fresh', 'text': 'purge'}, 'k-fresh')
+    check('records older than 24 hours are taken away when the token uses a key again', not any(r_ for r_ in os.listdir(kd) if os.path.getmtime(kd + r_) < time.time() - 24 * 3600))
+    check('the record files are private (mode 600, the folder 700)', all(oct(os.stat(kd + r_).st_mode & 0o777) == '0o600' for r_ in os.listdir(kd)) and oct(os.stat(ra + '/apiidem').st_mode & 0o777) == '0o700')
+    # profiles: user, qwk, node, utility
+    r = tool('profiles')
+    check('mkapitoken profiles: the four profiles with what they start with and need', r.returncode == 0 and all(x + ':' in r.stdout for x in ('user', 'qwk', 'node', 'utility')) and 'needs -u' in r.stdout and 'needs -f' in r.stdout, r.stdout)
+    r = tool('add', 'pr-u1', '--profile', 'user', '-q')
+    check('profile user without -u: refused', r.returncode == 1 and '-u' in r.stderr, r.stderr)
+    r = tool('add', 'pr-u2', '--profile', 'user', '-u', 'Mark May', '-q')
+    pru = r.stdout.strip()
+    check('profile user with -u: made, with the scopes of the profile, and list says the profile', r.returncode == 0 and 'profile user' in tool('list').stdout and 'messages:post' in tool('list').stdout and 'files:download' in tool('list').stdout, r.stderr)
+    check('a scope the profile does not allow (an action, *, qwk) is refused', tool('add', 'pr-u3', '--profile', 'user', '-u', 'Mark May', '-s', 'events:run').returncode == 1 and tool('add', 'pr-u4', '--profile', 'user', '-u', 'Mark May', '-s', '*').returncode == 1
+          and tool('add', 'pr-u5', '--profile', 'user', '-u', 'Mark May', '-s', 'messages:sender').returncode == 1)
+    r = tool('add', 'pr-u6', '--profile', 'user', '-u', 'Mark May', '-x', 'files:upload,messages:post', '-q')
+    check('-x leaves scopes of the profile out', r.returncode == 0 and 'pr-u6: profile user, scopes areas,messages,messages:private,files,files:download ' in tool('list').stdout, tool('list').stdout[-400:])
+    check('profile qwk and node need the addresses (-f) or --anywhere; utility needs -s too', tool('add', 'pr-q1', '--profile', 'qwk', '-u', 'Mark May').returncode == 1 and tool('add', 'pr-n1', '--profile', 'node', '-u', 'Mark May').returncode == 1
+          and tool('add', 'pr-q2', '--profile', 'qwk', '-u', 'Mark May', '-f', '203.0.113.0/24', '-q').returncode == 0 and tool('add', 'pr-n2', '--profile', 'node', '-u', 'Mark May', '--anywhere', '-q').returncode == 0
+          and tool('add', 'pr-x1', '--profile', 'utility', '-f', '127.0.0.1').returncode == 1 and tool('add', 'pr-x2', '--profile', 'utility', '-s', 'status').returncode == 1)
+    r = tool('add', 'pr-x3', '--profile', 'utility', '-s', 'status,events:run,*', '-f', '127.0.0.1', '-q')
+    check('a utility takes any scope, the actions and * too', r.returncode == 0)
+    check('an unknown profile: refused', tool('add', 'pr-z', '--profile', 'wizard', '-s', 'status').returncode == 1)
+    # what a user token can do, and what the profile keeps it from even if the token file says otherwise
+    check('a user profile token reads as the user and posts and uploads: it works', get('/v1/areas/messages', pru)[0] == 200 and postmsg(MA, pru, {'subject': 'Profile post', 'text': 'from a user profile'})[0] == 201 and putfile(FA, 'profile.txt', b'by profile', pru)[0] == 201
+          and get('/v1/areas/files/%d/profile.txt' % FA, pru)[2] == b'by profile')
+    check('a user profile token has no node scopes: /v1/nodes is 403', get('/v1/nodes', pru)[0] == 403)
+    tf_ = json.load(open(ra + '/apitokens.json'))
+    for t_ in tf_['tokens']:
+        if t_['id'] == 'pr-u2':
+            t_['scopes'] += ['events:run', 'nodes', '*']
+    json.dump(tf_, open(ra + '/apitokens.json', 'w'))
+    check('a scope that was written into the token file by hand but is not in the profile does nothing', post('/v1/events/1/run', pru)[0] == 403 and get('/v1/nodes', pru)[0] == 403 and get('/v1/status', pru)[0] == 403)
     ur2 = tool('add', 'userread2', '-s', 'messages,messages:private', '-u', 'Mark May', '-q').stdout.strip()
     ut2 = tool('add', 'utilread2', '-s', 'messages,messages:private', '-q').stdout.strip()
     own = json.loads(get('/v1/messages/%d' % MA, ur2)[2])['messages']

@@ -69,6 +69,18 @@ Function  ExtUsersOldSize: Word;                       {the size of the old reco
 Function  ExtUsersNewSize: Word;
 
 
+Type
+  Sha256Ctx = Record
+    H: Array[0..7] Of LongWord;
+    Buf: Array[0..63] Of Byte;
+    BufLen: LongInt;
+    Total: LongInt;                      {bytes so far: the length is right up to 512 MB}
+    End;
+
+Procedure Sha256Init(Var C: Sha256Ctx);
+Procedure Sha256Update(Var C: Sha256Ctx; Data: Pointer; N: LongInt);
+Procedure Sha256Final(Var C: Sha256Ctx; Var Dig: Sha256Digest);
+
 Implementation
 
 
@@ -91,13 +103,6 @@ Const
 
 
 Type
-  Sha256Ctx = Record
-    H: Array[0..7] Of LongWord;
-    Buf: Array[0..63] Of Byte;
-    BufLen: LongInt;
-    Total: LongInt;                      {bytes so far (passwords and salts are short)}
-    End;
-
   ByteArr = Array[0..65534] Of Byte;
   ByteArrPtr = ^ByteArr;
 

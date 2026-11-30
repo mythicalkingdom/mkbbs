@@ -7,6 +7,8 @@ Program MKApiTokenTool;
      mkapitoken: the tokens of the JSON API (apitokens.json in the BBS directory, mode 600).
 
        mkapitoken [-c config dir] add ID -s scope,scope [-e yyyy-mm-dd] [-f address,net] [-u "User Name"] [-n note] [-q]
+       mkapitoken [-c config dir] add ID --profile user|qwk|node|utility [-s more,scopes] [-x scopes,to,leave,out] [-f ...] [-u ...] [--anywhere]
+       mkapitoken profiles
        mkapitoken [-c config dir] list
        mkapitoken [-c config dir] limits
        mkapitoken [-c config dir] revoke ID
@@ -23,8 +25,8 @@ Uses SysUtils, Classes, BaseUnix, Unix,
 
 Var
   Tokens: TApiTokens;
-  Cmd, Id, Scopes, Expires, From_, User, Note, FN, UseFn, Err, ConfDir: String;
-  Quiet: Boolean;
+  Cmd, Id, Scopes, Expires, From_, User, Note, FN, UseFn, Err, ConfDir, Profile, Without: String;
+  Quiet, Anywhere: Boolean;
 
 
 Procedure Die(S: String);
@@ -100,7 +102,7 @@ Procedure Show(Const Id, Tok: String);
 Procedure DoAdd;
   Var
     Tk: TApiToken;
-    S: TStringList;
+    S, S0: TStringList;
     i, k: Integer;
     D: TDateTime;
     FS: TFormatSettings;
@@ -113,7 +115,27 @@ Procedure DoAdd;
     Die('a token with the id ' + Id + ' is there already (rotate or revoke it)');
   Tk.Scopes := TStringList.Create;
   Tk.From_ := TStringList.Create;
-  Split(Scopes, Tk.Scopes);
+  S0 := TStringList.Create;
+  If Profile <> '' Then
+    Begin
+    If Not ProfileKnown(Profile) Then
+      Die('unknown profile ' + Profile + ' (' + ProfileList + ')');
+    If ProfileNeedsUser(Profile) And (User = '') Then
+      Die('the profile ' + Profile + ' names a BBS user (-u "User Name"): ' + ProfileText(Profile));
+    If ProfileNeedsFrom(Profile) And (From_ = '') And (Not Anywhere) Then
+      Die('the profile ' + Profile + ' names the addresses it comes from (-f 10.0.0.5,192.168.0.0/24), or --anywhere says that it may come from anywhere');
+    Split(ProfileDefaults(Profile), Tk.Scopes);                        {what the profile starts with, then what -s adds, less what -x takes away}
+    Split(Without, S0);
+    For i := Tk.Scopes.Count - 1 Downto 0 Do
+      If S0.IndexOf(Tk.Scopes[i]) >= 0 Then
+        Tk.Scopes.Delete(i);
+    Split(Scopes, Tk.Scopes);
+    For i := 0 To Tk.Scopes.Count - 1 Do
+      If Not ProfileAllows(Profile, Tk.Scopes[i]) Then
+        Die('the scope ' + Tk.Scopes[i] + ' is not for the profile ' + Profile + ' (a ' + Profile + ' token: ' + ProfileText(Profile) + ')');
+    End
+  Else
+    Split(Scopes, Tk.Scopes);
   If Tk.Scopes.Count = 0 Then
     Die('-s: name the scopes (metrics status nodes events mailer stats calls areas files messages users users:private qwk events:run mailer:poll nodes:kick messages:post messages:sender files:upload files:download *)');
   For i := 0 To Tk.Scopes.Count - 1 Do
@@ -156,6 +178,7 @@ Procedure DoAdd;
   Tk.Expires := Expires;
   Tk.Note := Note;
   Tk.User := User;
+  Tk.Profile := Profile;
   SetLength(Tokens, Length(Tokens) + 1);
   Tokens[High(Tokens)] := Tk;
   Save;
@@ -181,7 +204,7 @@ Procedure DoList;
       E := 'no end'
     Else If TokenExpired(Tokens[i], Now) Then
       E := E + ' (EXPIRED)';
-    Write(Tokens[i].Id, ': scopes ', StringReplace(Trim(Tokens[i].Scopes.Text), LineEnding, ',', [rfReplaceAll]));
+    Write(Tokens[i].Id, ': ', Copy('profile ' + Tokens[i].Profile + ', ', 1, 100 * Ord(Tokens[i].Profile <> '')), 'scopes ', StringReplace(Trim(Tokens[i].Scopes.Text), LineEnding, ',', [rfReplaceAll]));
     WriteLn(' expires ', E);
     If Tokens[i].From_.Count > 0 Then
       WriteLn('    from ', StringReplace(Trim(Tokens[i].From_.Text), LineEnding, ', ', [rfReplaceAll]));
@@ -194,6 +217,33 @@ Procedure DoList;
     Else
       WriteLn('    never used');
     End;
+  End;
+
+
+Procedure DoProfiles;
+  Var
+    L: TStringList;
+    i: Integer;
+
+  Begin
+  L := TStringList.Create;
+  L.Delimiter := ' ';
+  L.DelimitedText := ProfileList;
+  For i := 0 To L.Count - 1 Do
+    Begin
+    WriteLn(L[i], ': ', ProfileText(L[i]));
+    If ProfileDefaults(L[i]) <> '' Then
+      WriteLn('    starts with the scopes ', ProfileDefaults(L[i]))
+    Else
+      WriteLn('    no scopes of its own: -s names them (the actions too; * is every scope that reads)');
+    If ProfileNeedsUser(L[i]) Then
+      WriteLn('    needs -u "User Name"');
+    If ProfileNeedsFrom(L[i]) Then
+      WriteLn('    needs -f addresses (or --anywhere)');
+    End;
+  WriteLn;
+  WriteLn('mkapitoken add ID --profile NAME [-s more,scopes] [-x scopes,to,leave,out] ...   A token without a profile has the scopes that -s names, whatever they are.');
+  L.Free;
   End;
 
 
@@ -252,6 +302,7 @@ Var
 
 Begin
 Quiet := False;
+Anywhere := False;
 Rest := TStringList.Create;
 i := 1;
 While i <= ParamCount Do
@@ -287,6 +338,18 @@ While i <= ParamCount Do
     Inc(i);
     Note := ParamStr(i);
     End
+  Else If (A = '-p') Or (A = '--profile') Then
+    Begin
+    Inc(i);
+    Profile := LowerCase(ParamStr(i));
+    End
+  Else If A = '-x' Then
+    Begin
+    Inc(i);
+    Without := ParamStr(i);
+    End
+  Else If A = '--anywhere' Then
+    Anywhere := True
   Else If A = '-q' Then
     Quiet := True
   Else
@@ -303,8 +366,13 @@ If Rest.Count > 1 Then
   Id := Rest[1];
 If ((Cmd = 'add') Or (Cmd = 'revoke') Or (Cmd = 'rotate')) And (Id = '') Then
   Die(Cmd + ' needs the id of the token');
-If (Cmd <> 'add') And (Cmd <> 'list') And (Cmd <> 'revoke') And (Cmd <> 'rotate') And (Cmd <> 'limits') Then
-  Die('unknown command ' + Cmd + ' (add, list, revoke, rotate, limits)');
+If (Cmd <> 'add') And (Cmd <> 'list') And (Cmd <> 'revoke') And (Cmd <> 'rotate') And (Cmd <> 'limits') And (Cmd <> 'profiles') Then
+  Die('unknown command ' + Cmd + ' (add, list, revoke, rotate, limits, profiles)');
+If Cmd = 'profiles' Then
+  Begin
+  DoProfiles;
+  Halt(0);
+  End;
 If (ConfDir <> '') And (GetEnvironmentVariable('MK') <> ConfDir) Then
   Begin                                    {started again with MK set: the environment of this process is read once}
   SetLength(PArgv, ParamCount + 2);

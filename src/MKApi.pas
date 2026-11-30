@@ -23,7 +23,7 @@ Program MKApi;
      The answers are built in MKApiData from the files and the socket the BBS has (node files, useron.bbs, events.info, the mailer's control socket, stats/*.tsv, the bases, the user file).
 }
 
-Uses SysUtils, Classes, BaseUnix, DateUtils, fpjson, jsonparser, MKPwd, MKApiAct, MKUpCfg, MKUpCore,
+Uses SysUtils, Classes, BaseUnix, DateUtils, fpjson, jsonparser, MKPwd, MKApiAct, MKApiIdem, MKUpCfg, MKUpCore,
   MKGlobT, MKCfgAbs, MKRCfgMK, MKCfgNew, MKRCfgRA, MKCfgQB, MKCfgSB, MKComAbs, MKSess, MKApiTok, MKApiData, MKApiMetrics, MKQwkApi;
 
 Const
@@ -99,6 +99,11 @@ Function Reason(Code: Integer): String;
   End;
 
 
+Var
+  IdemSt: TIdem;                      {the claim of an Idempotency-Key that this request holds: the answer is kept when it is given}
+  IdemNote: String = '';
+
+
 Procedure LogRequest(Code: Integer);
   {the one line of every request: who, from where, what, the answer, the bytes of the body that came and of the answer that went}
   Var
@@ -108,7 +113,7 @@ Procedure LogRequest(Code: Integer);
   S := Copy('-' + TokenId, 1 + Ord(TokenId <> ''), 40) + ' ' + Addr + ' ' + Method + ' ' + Copy(Target, 1, 100) + ' ' + IntToStr(Code);
   If ReqIn > 0 Then
     S := S + ' in=' + IntToStr(ReqIn);
-  S := S + ' out=' + IntToStr(RespOut);
+  S := S + ' out=' + IntToStr(RespOut) + IdemNote;
   Log(S);
   End;
 
@@ -132,6 +137,7 @@ Procedure Answer(Code: Integer; Body: String; Extra: String = ''; ContentType: S
   Com^.FlushOut;
   RespOut := Length(Body);
   LogRequest(Code);
+  IdemEnd(IdemSt, Code, Body, ContentType);
   End;
 
 
@@ -568,6 +574,46 @@ Procedure PrepareBody(Const P: String);
   End;
 
 
+Procedure IdemGate(Const BbsDir: String);
+  {a request that acts, after its scope was checked: with an Idempotency-Key it is done once.  The same key and request again: the first answer; the same key with another request: 422; the first one
+   not ended: 409.  No header: nothing changes}
+  Var
+    Key, RBody, RType: String;
+    Code: Integer;
+
+  Begin
+  Key := HeaderValue(Head_, 'Idempotency-Key');
+  If Key = '' Then
+    Exit;
+  If Not IdemKeyValid(Key) Then
+    Begin
+    ErrorAnswer(400, 'the Idempotency-Key is 1 to 64 characters of A-Z a-z 0-9 . _ : -');
+    Finish(0);
+    End;
+  Case IdemBegin(BbsDir, TokenId, Key, Method, Path, Query, BodyFile, IdemSt, Code, RBody, RType) Of
+    irProceed: IdemNote := ' idem=new';
+    irReplay:
+      Begin
+      IdemNote := ' idem=replay';
+      Answer(Code, RBody, 'Idempotent-Replayed: true'#13#10, RType);
+      Finish(0);
+      End;
+    irMismatch:
+      Begin
+      IdemNote := ' idem=mismatch';
+      ErrorAnswer(422, 'this Idempotency-Key was used for a different request');
+      Finish(0);
+      End;
+    irPending:
+      Begin
+      IdemNote := ' idem=pending';
+      ErrorAnswer(409, 'an earlier request with this Idempotency-Key has not ended: it is running, or it stopped without an answer (it is not done again; the sysop can delete its record in apiidem/)');
+      Finish(0);
+      End;
+    End;
+  End;
+
+
 Procedure Route;
   Var
     O, N: TJSONObject;
@@ -712,6 +758,7 @@ Procedure Route;
     Else
       Begin
     Need('files:upload');
+    IdemGate(BbsDir);
     Desc := TStringList.Create;
     If (BodyFile = '') Or (ReqIn <= 0) Then
       ErrorAnswer(400, 'the body is the file')
@@ -738,6 +785,7 @@ Procedure Route;
   Else If (Copy(P, 1, 13) = '/v1/messages/') And (Method = 'POST') Then
     Begin
     Need('messages:post');
+    IdemGate(BbsDir);
     Name := '';
     If (BodyFile <> '') And (ReqIn > 0) Then
       Begin
@@ -822,6 +870,7 @@ Procedure Route;
   Else If (Copy(P, 1, 11) = '/v1/events/') And (Copy(P, Length(P) - 3, 4) = '/run') Then
     Begin
     Need('events:run');
+    IdemGate(BbsDir);
     Name := Copy(P, 12, Length(P) - 15);
     i := StrToIntDef(Name, 0);
     O := ApiRunEvent(RunDir, i, Code, Err);
@@ -837,6 +886,7 @@ Procedure Route;
   Else If (Copy(P, 1, 10) = '/v1/nodes/') And (Copy(P, Length(P) - 4, 5) = '/kick') Then
     Begin
     Need('nodes:kick');
+    IdemGate(BbsDir);
     i := StrToIntDef(Copy(P, 11, Length(P) - 15), 0);
     O := ApiKickNode(RunDir, BbsDir, i, Code, Err, Name);
     If O = Nil Then
@@ -851,6 +901,7 @@ Procedure Route;
   Else If P = '/v1/mailer/poll' Then
     Begin
     Need('mailer:poll');
+    IdemGate(BbsDir);
     Name := '';
     If (BodyFile <> '') And (ReqIn > 0) Then
       Begin

@@ -45,6 +45,30 @@ mkapitoken [-c config dir] list | revoke ID | rotate ID [-q]
 * `-u "User Name"` names a BBS user **by name**.  It is stored for later (callers using the API as themselves); in version 1 such a token has no endpoint of its own, only the scopes it lists.  The `self:...`
   scopes are for these tokens only and have no endpoint yet.
 
+### Profiles
+
+A token is made for one kind of client.  `--profile` gives it the scopes of that kind, checks what it needs, and keeps it from getting more than the kind should have:
+
+| profile | for | starts with | needs |
+|---|---|---|---|
+| `user` | a person who reads and posts messages and files as himself | `areas, messages, messages:private, messages:post, files, files:download, files:upload` | `-u "User Name"` |
+| `qwk` | a QWK node | `qwk, qwk:reply` | `-u` (the user of the QWK node), `-f` |
+| `node` | another network node that reads and writes messages and files | `areas, messages, messages:post, messages:sender, files, files:download, files:upload` | `-u` (the user it acts as), `-f` |
+| `utility` | a trusted program of the sysop | nothing: `-s` names what it may do | `-f`, `-s` |
+
+```
+mkapitoken add anna    --profile user    -u "Anna Smith" -n "her reader"
+mkapitoken add hubnode --profile qwk     -u "Hub Node" -f 203.0.113.9
+mkapitoken add ops     --profile utility -s nodes,nodes:kick,events:run -f 10.0.0.5
+mkapitoken add ops2    --profile user    -u "Anna Smith" -x files:upload        (the profile without one scope)
+mkapitoken profiles                                                                (what each one is)
+```
+
+* `-s` **adds** scopes to those of the profile and `-x` takes some away; a scope that the profile does not allow (`*` or an action for a `user`, anything but QWK for a `qwk`) is refused.  A `utility` takes any scope.
+* `-f` (the addresses the token may come from) is required for `qwk`, `node` and `utility`; `--anywhere` says on purpose that it may come from anywhere.
+* The profile is **kept in the token and checked at every request**: a scope that is written into `apitokens.json` by hand but that the profile does not allow does nothing.
+* A token **without a profile** (made before profiles, or `-s` alone) works as before.  `mkapitoken list` shows the profile.
+
 **Scopes** (an endpoint needs its scope; `*` is all of them):
 
 | scope | for |
@@ -309,6 +333,26 @@ It goes through **the same checks as a caller's upload** (`UPLOADS.md`), one pol
 `api: action: file report.zip (12345 bytes) uploaded to area 3 as Mark May (token uploader)`.  What an API upload does **not** do: run the `upload` hook of `extensions.cfg` (it needs a session), and give time back (nobody is on line).
 
 A token for these should be made with the least it needs: `mkapitoken add ops -s nodes,nodes:kick -f 10.0.0.0/8`.
+
+## Idempotency keys
+
+A request that acts can be **sent again safely** when its answer was lost.  Send the header `Idempotency-Key: <key>` (1 to 64 characters of `A-Z a-z 0-9 . _ : -`; a random UUID is fine) with
+`POST /v1/messages/<area>`, `PUT /v1/areas/files/<area>/<name>`, `POST /v1/events/<n>/run`, `POST /v1/mailer/poll` and `POST /v1/nodes/<n>/kick`:
+
+| the same key again... | answer |
+|---|---|
+| with **the same request** (method, path, query, body) after the first one ended | the **first answer** again, with the header `Idempotent-Replayed: true`; nothing is done twice |
+| with **another request** | `422`: a key is for one request |
+| while the first one **has not ended** (it is still running, or it stopped without an answer) | `409`: nobody knows whether it did its work, so it is not done again.  The sysop looks at the result and deletes the record in `apiidem/<token id>/` to allow it |
+| **no header** | as before: every request acts |
+
+The key belongs to the token (two tokens may use the same key).  Answers of `4xx` are kept (the same request gets the same refusal: use a new key for the corrected request); answers of `5xx` are not (the
+request may be tried again with the same key).  Records are files in `apiidem/` in the BBS directory (mode 600), kept 24 hours and taken away when the token next sends a key.  The QWK requests have their own
+ledger and need no key.  A different key with the same content is **not** noticed: that is a different request.
+
+```
+curl -X POST -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: $(uuidgen)" -d '{"subject":"Backup done","text":"all green"}' https://bbs.example.org:2341/v1/messages/3
+```
 
 ## Not in version 1
 

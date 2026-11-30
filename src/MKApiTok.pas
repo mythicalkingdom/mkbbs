@@ -17,7 +17,7 @@ Uses SysUtils, Classes;
 
 Type
   TApiToken = Record
-    Id, Hash, Created, Expires, Note, User: String;
+    Id, Hash, Created, Expires, Note, User, Profile: String;
     Scopes, From_: TStringList;
     End;
 
@@ -35,6 +35,13 @@ Function SaveTokens(FN: String; Const T: TApiTokens; Var Err: String): Boolean;
 Procedure FreeTokens(Var T: TApiTokens);
 Function NewTokenText: String;
 Function HashToken(Const Tok: String): String;
+Function ProfileKnown(Const Name: String): Boolean;
+Function ProfileList: String;                                {the names, separated by blanks}
+Function ProfileText(Const Name: String): String;            {what the profile is for}
+Function ProfileDefaults(Const Name: String): String;        {the scopes it starts with, separated by commas}
+Function ProfileAllows(Const Name, Scope: String): Boolean;  {a token of this profile may have this scope ('' = no profile: anything)}
+Function ProfileNeedsUser(Const Name: String): Boolean;
+Function ProfileNeedsFrom(Const Name: String): Boolean;      {the addresses it comes from have to be named (or --anywhere)}
 Function ScopeKnown(Const S: String): Boolean;
 Function ValidId(Const S: String): Boolean;
 Procedure QwkLimits(Var MaxPacket, MaxReply, KeepDays: Int64);      {from the "qwk" object: max_packet 10 MB, max_reply 5 MB, keep_days 7}
@@ -59,6 +66,107 @@ Function TokenFileName(Dir: String): String;
   If (Dir <> '') And (Dir[Length(Dir)] <> '/') Then
     Dir := Dir + '/';
   Result := Dir + 'apitokens.json';
+  End;
+
+
+Const
+  ProfileNames: Array[0..3] Of String = ('user', 'qwk', 'node', 'utility');
+  ProfileTexts: Array[0..3] Of String = (
+    'a person who reads and posts messages and files as himself (names a BBS user)',
+    'a QWK node: its packets and its reply packets (names the user of the QWK node)',
+    'another network node that reads and writes messages and files (names the user it acts as)',
+    'a trusted program of the sysop: any scope that is named, read only * included');
+  ProfileDef: Array[0..3] Of String = (
+    'areas,messages,messages:private,messages:post,files,files:download,files:upload',
+    'qwk,qwk:reply',
+    'areas,messages,messages:post,messages:sender,files,files:download,files:upload',
+    '');
+  ProfileAllow: Array[0..3] Of String = (
+    ',areas,messages,messages:private,messages:post,files,files:download,files:upload,users,',
+    ',qwk,qwk:reply,',
+    ',areas,messages,messages:private,messages:post,messages:sender,files,files:download,files:upload,',
+    '');
+
+
+Function ProfileIndex(Const Name: String): Integer;
+  Var
+    i: Integer;
+
+  Begin
+  Result := -1;
+  For i := 0 To High(ProfileNames) Do
+    If ProfileNames[i] = Name Then
+      Result := i;
+  End;
+
+
+Function ProfileKnown(Const Name: String): Boolean;
+  Begin
+  Result := ProfileIndex(Name) >= 0;
+  End;
+
+
+Function ProfileList: String;
+  Var
+    i: Integer;
+
+  Begin
+  Result := '';
+  For i := 0 To High(ProfileNames) Do
+    Result := Result + ProfileNames[i] + ' ';
+  Result := Trim(Result);
+  End;
+
+
+Function ProfileText(Const Name: String): String;
+  Var
+    i: Integer;
+
+  Begin
+  i := ProfileIndex(Name);
+  If i < 0 Then
+    Result := ''
+  Else
+    Result := ProfileTexts[i];
+  End;
+
+
+Function ProfileDefaults(Const Name: String): String;
+  Var
+    i: Integer;
+
+  Begin
+  i := ProfileIndex(Name);
+  If i < 0 Then
+    Result := ''
+  Else
+    Result := ProfileDef[i];
+  End;
+
+
+Function ProfileAllows(Const Name, Scope: String): Boolean;
+  Var
+    i: Integer;
+
+  Begin
+  i := ProfileIndex(Name);
+  If i < 0 Then
+    Exit(True);                                     {no profile (a token made before profiles): anything}
+  If ProfileNames[i] = 'utility' Then
+    Exit(True);
+  Result := Pos(',' + Scope + ',', ProfileAllow[i]) > 0;
+  End;
+
+
+Function ProfileNeedsUser(Const Name: String): Boolean;
+  Begin
+  Result := (Name = 'user') Or (Name = 'qwk') Or (Name = 'node');
+  End;
+
+
+Function ProfileNeedsFrom(Const Name: String): Boolean;
+  Begin
+  Result := (Name = 'qwk') Or (Name = 'node') Or (Name = 'utility');
   End;
 
 
@@ -331,6 +439,7 @@ Function LoadTokens(FN: String; Var T: TApiTokens; Var Err: String): Boolean;
       Tk.Expires := O.Get('expires', '');
       Tk.Note := O.Get('note', '');
       Tk.User := O.Get('user', '');
+      Tk.Profile := O.Get('profile', '');
       Tk.Scopes := StrList(O, 'scopes');
       Tk.From_ := StrList(O, 'from');
       SetLength(T, Length(T) + 1);
@@ -375,6 +484,8 @@ Function SaveTokens(FN: String; Const T: TApiTokens; Var Err: String): Boolean;
     O.Add('from', S);
     O.Add('note', T[i].Note);
     O.Add('user', T[i].User);
+    If T[i].Profile <> '' Then
+      O.Add('profile', T[i].Profile);
     Arr.Add(O);
     End;
   Txt := Root.FormatJSON([foSingleLineArray, foSkipWhiteSpaceOnlyLeading], 2) + LineEnding;
@@ -453,6 +564,8 @@ Function TokenExpired(Const Tk: TApiToken; Today: TDateTime): Boolean;
 Function HasScope(Const Tk: TApiToken; Const Scope: String): Boolean;
   {the scopes that act (events:run, mailer:poll, nodes:kick, messages:post, messages:sender, files:upload, files:download) are never part of *: they have to be named}
   Begin
+  If (Tk.Profile <> '') And (Not ProfileAllows(Tk.Profile, Scope)) Then
+    Exit(False);                                    {what the profile does not allow does not work, whatever the token file says}
   Result := (Tk.Scopes.IndexOf(Scope) >= 0) Or ((Tk.Scopes.IndexOf('*') >= 0) And (Scope <> 'events:run') And (Scope <> 'mailer:poll') And (Scope <> 'nodes:kick') And (Scope <> 'messages:post') And (Scope <> 'messages:sender') And (Scope <> 'files:upload') And (Scope <> 'files:download'));
   End;
 
