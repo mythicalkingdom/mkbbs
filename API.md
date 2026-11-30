@@ -42,8 +42,8 @@ mkapitoken [-c config dir] list | revoke ID | rotate ID [-q]
 
 * `-e` the last day the token works (none: no end).  `-f` the addresses it may be used from (`10.0.0.0/8` nets understood; none: anywhere).  `-q` prints only the token, for scripts.
 * `list` shows scopes, expiry, addresses, the last use (time and address) and never a token.  `revoke` and `rotate` act at once, **no restart**: `mkapi` reads the file at every request.
-* `-u "User Name"` names a BBS user **by name**.  It is stored for later (callers using the API as themselves); in version 1 such a token has no endpoint of its own, only the scopes it lists.  The `self:...`
-  scopes are for these tokens only and have no endpoint yet.
+* `-u "User Name"` names a BBS user **by name**: the token acts for that user (it reads as him, posts and uploads as him, and has his own mail: `self:mail`, `self:delete`).  The `self:` scopes are for
+  tokens that name a user.
 
 ### Scopes with a parameter
 
@@ -145,11 +145,13 @@ mkapitoken profiles                                                             
 | `messages:sender` | with `messages:post`: the request may set the sender (`"from"`) |
 | `files:upload` | **action:** `PUT /v1/areas/files/<area>/<name>` (below); the token must name a user (`-u`) |
 | `files:download` | `GET /v1/areas/files/<area>/<name>`: the file itself (below); named, not part of `*` |
+| `self:mail` | the user's own mail: `GET /v1/self/mail`, one message, mark as received (below); the token must name a user; part of the `user` profile |
+| `self:delete` | the user deletes a message of his own mail (below); named, not part of `*` |
 | `users:edit` | **action:** `POST /v1/users/<name>`: change a user (below) |
 | `mailer:control` | **action:** `POST /v1/mailer/rescan`, `reload`, `hold`, `free` (below) |
 | `announce` | **action:** `POST /v1/announce`: a message to the callers of the nodes (below) |
 
-**The scope `*` is every scope that reads; it never includes `events:run`, `mailer:poll`, `nodes:kick`, `messages:post`, `messages:sender`, `files:upload`, `files:download`, `qwk:reply`, `users:edit`, `mailer:control` or `announce`.**  A token that may act has to name those scopes, so a dashboard token that was made with `*` cannot hang up a caller.
+**The scope `*` is every scope that reads; it never includes `events:run`, `mailer:poll`, `nodes:kick`, `messages:post`, `messages:sender`, `files:upload`, `files:download`, `qwk:reply`, `users:edit`, `mailer:control`, `announce` or `self:delete`.**  A token that may act has to name those scopes, so a dashboard token that was made with `*` cannot hang up a caller.
 
 A request with no token, a token that is not known, expired or used from the wrong address gets **401**, a token without the scope **403**.  The answer never says which check failed.  Both count for the **login guard**
 of `mklisten` (`MKLISTEN.md`): five of them from one address within ten minutes block the address for an hour (the machine itself, `127.0.0.1`, is never blocked unless you change `allow`).
@@ -401,6 +403,22 @@ It goes through **the same checks as a caller's upload** (`UPLOADS.md`), one pol
 
 A token for these should be made with the least it needs: `mkapitoken add ops -s nodes,nodes:kick -f 10.0.0.0/8`.
 
+## The user's own mail (`self:mail`, `self:delete`)
+
+For a token that names a user (the profile `user` has `self:mail`).  "Mail" is what the BBS shows at log-on as *your mail*: the messages **addressed to the user**, by his name or his handle, private or not, in every
+message area he may read.  These endpoints work for the token's own user only.
+
+| request | |
+|---|---|
+| `GET /v1/self/mail?unread=1&limit=100&after=3.57` | the mail, by area and number, each header with its `area` and `received`; `unread` is the number of unread messages in all; `next` (`<area>.<number>`) is what to give as `after` for the next page |
+| `GET /v1/self/mail/<area>/<number>` | one message in full (as `GET /v1/messages/...`: header, kludge lines, text), when it is **to him or from him**; anything else is `404` |
+| `POST /v1/self/mail/<area>/<number>/received` | marks a message **to him** as received (the BBS then no longer reports it as new); marking again is fine |
+| `POST /v1/self/mail/<area>/<number>/delete` (`self:delete`) | deletes a message to him or from him |
+
+Sending mail is `POST /v1/messages/<area>` with `"private": true` and `"to"` (scope `messages:post`): it is posted as the user.  Reading does not mark a message as received: the client says so with
+`/received` when the user has read it.  Bases with an index of the mail of a name (Hudson, Squish, Fido `*.msg`, Ezycomm) are asked for it; the others (JAM, Merlin, Synchronet ...) are looked through message by message (up to 200 000
+in an area, 3 000 messages of mail in all).  The POSTs take an `Idempotency-Key` and count for `actions_hour`.
+
 ## More tasks for trusted programs
 
 All of these are actions: named scopes (not in `*`), every one counts for `actions_hour`, takes an `Idempotency-Key`, and leaves a line in the log with the token id.
@@ -435,5 +453,5 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: $(uuidgen)" 
 
 ## Not in version 1
 
-The `self:` calls of a caller who acts as himself, and BBS-to-BBS calls.  The token file already has the `user` field for the callers
+BBS-to-BBS calls, the user's own profile and offline settings (`self:profile`, `self:offline`), and a user making or revoking his own token.  The token file already has the `user` field for the callers
 who come later, and the plan is in `API-PLAN.md`.

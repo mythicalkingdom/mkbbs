@@ -68,7 +68,7 @@ Uses BaseUnix, Unix, DateUtils, fpjson, jsonparser, MKPwd, MKApiScope;
 
 Const
   B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
-  Known: Array[0..25] Of String = ('users:edit', 'mailer:control', 'announce', 'files:download', 'files:upload', 'messages:sender', 'messages:post', 'events:run', 'mailer:poll', 'nodes:kick', 'metrics', 'status', 'nodes', 'events', 'mailer', 'stats', 'calls', 'areas', 'files', 'messages', 'messages:private', 'users', 'users:private', 'qwk', 'qwk:reply', '*');
+  Known: Array[0..27] Of String = ('self:mail', 'self:delete', 'users:edit', 'mailer:control', 'announce', 'files:download', 'files:upload', 'messages:sender', 'messages:post', 'events:run', 'mailer:poll', 'nodes:kick', 'metrics', 'status', 'nodes', 'events', 'mailer', 'stats', 'calls', 'areas', 'files', 'messages', 'messages:private', 'users', 'users:private', 'qwk', 'qwk:reply', '*');
 
 
 Function TokenFileName(Dir: String): String;
@@ -87,12 +87,12 @@ Const
     'another network node that reads and writes messages and files (names the user it acts as)',
     'a trusted program of the sysop: any scope that is named, read only * included');
   ProfileDef: Array[0..3] Of String = (
-    'areas,messages,messages:private,messages:post,files,files:download,files:upload',
+    'areas,messages,messages:private,messages:post,files,files:download,files:upload,self:mail',
     'qwk,qwk:reply',
     'areas,messages,messages:post,messages:sender,files,files:download,files:upload',
     '');
   ProfileAllow: Array[0..3] Of String = (
-    ',areas,messages,messages:private,messages:post,files,files:download,files:upload,users,',
+    ',areas,messages,messages:private,messages:post,files,files:download,files:upload,users,self:mail,self:delete,',
     ',qwk,qwk:reply,',
     ',areas,messages,messages:private,messages:post,messages:sender,files,files:download,files:upload,',
     '');
@@ -242,7 +242,7 @@ Function ProfileNeedsFrom(Const Name: String): Boolean;
 
 Const
   ParamScopes = ',events:run,nodes:kick,messages:post,messages,messages:private,files,files:upload,files:download,mailer:poll,mailer:control,users:edit,announce,';
-  ActionScopes = ',events:run,mailer:poll,mailer:control,nodes:kick,messages:post,messages:sender,files:upload,files:download,qwk:reply,users:edit,announce,';
+  ActionScopes = ',self:delete,events:run,mailer:poll,mailer:control,nodes:kick,messages:post,messages:sender,files:upload,files:download,qwk:reply,users:edit,announce,';
 
 
 Function ScopeKnown(Const S: String): Boolean;
@@ -252,12 +252,10 @@ Function ScopeKnown(Const S: String): Boolean;
 
   Begin
   B := ScopeBase(S);
-  Result := Copy(B, 1, 5) = 'self:';
+  Result := False;
   For i := 0 To High(Known) Do
     If Known[i] = B Then
       Result := True;
-  If Result And (Copy(B, 1, 5) = 'self:') And (Length(B) = 5) Then
-    Result := False;
   If Result And (Pos('=', S) > 0) Then                 {a parameter: only for the scopes that have values (areas, events, nodes, links, fields)}
     Result := (Pos(',' + B + ',', ParamScopes) > 0) And ParamValid(ScopeParam(S));
   End;

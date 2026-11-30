@@ -29,7 +29,7 @@ Function JsonSafe(Const S: String): String;
   {the body of a request with every character outside ASCII (a \uXXXX escape, or UTF-8 as it was sent) written as \u0001 and six hex digits of its code point: the JSON library of this program does not keep
    such characters whatever the code page of the system is, ASCII it keeps.  ApiPostMessage reads them back}
 
-Function ApiViewerLoad(Const UserName: String; Var Sec: SecType; Var Shown: String; Var Code: Integer; Var Err: String): Boolean;
+Function ApiViewerLoad(Const UserName: String; Var Sec: SecType; Var Shown, Handle: String; Var Code: Integer; Var Err: String): Boolean;
   {the user that a read token names: his security (what he may see) and his name as the BBS has it.  False (403): the user is not there or is deleted: a token of a user does not read as a stranger}
 
 Function ApiFileDownload(Area: Integer; Const Name, UserName: String; Var Path, Shown: String; Var Size: Int64; Var Code: Integer; Var Err: String): Boolean;
@@ -849,13 +849,14 @@ Function LoadDoorUser(Const UserName: String; Var Code: Integer; Var Err: String
   End;
 
 
-Function ApiViewerLoad(Const UserName: String; Var Sec: SecType; Var Shown: String; Var Code: Integer; Var Err: String): Boolean;
+Function ApiViewerLoad(Const UserName: String; Var Sec: SecType; Var Shown, Handle: String; Var Code: Integer; Var Err: String): Boolean;
   Begin
   Result := LoadDoorUser(UserName, Code, Err);
   If Result Then
     Begin
     User.GetUserSec(Sec);
     Shown := User.GetUserName;
+    Handle := User.GetUserHandle;
     End;
   End;
 

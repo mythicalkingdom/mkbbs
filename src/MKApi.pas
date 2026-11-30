@@ -27,7 +27,7 @@ Uses SysUtils, Classes, BaseUnix, DateUtils, fpjson, jsonparser, MKPwd, MKApiAct
   MKGlobT, MKCfgAbs, MKRCfgMK, MKCfgNew, MKRCfgRA, MKCfgQB, MKCfgSB, MKComAbs, MKSess, MKApiTok, MKApiData, MKApiMetrics, MKQwkApi;
 
 Const
-  Paths: Array[0..24] Of String = ('/v1', '/v1/status', '/v1/metrics', '/v1/nodes', '/v1/events', '/v1/mailer', '/v1/stats', '/v1/calls', '/v1/areas/messages', '/v1/areas/files', '/v1/areas/files/{area}', '/v1/messages/{area}', '/v1/messages/{area}/{number}', '/v1/qwk', '/v1/qwk/packet', '/v1/qwk/packet/{id}/ack', '/v1/qwk/reply', '/v1/users', '/v1/events/{n}/run', '/v1/mailer/poll', '/v1/nodes/{n}/kick', '/v1/areas/files/{area}/{name}', '/v1/users/{name}', '/v1/announce', '/v1/mailer/{rescan|reload|hold|free}');
+  Paths: Array[0..28] Of String = ('/v1', '/v1/status', '/v1/metrics', '/v1/nodes', '/v1/events', '/v1/mailer', '/v1/stats', '/v1/calls', '/v1/areas/messages', '/v1/areas/files', '/v1/areas/files/{area}', '/v1/messages/{area}', '/v1/messages/{area}/{number}', '/v1/qwk', '/v1/qwk/packet', '/v1/qwk/packet/{id}/ack', '/v1/qwk/reply', '/v1/users', '/v1/events/{n}/run', '/v1/mailer/poll', '/v1/nodes/{n}/kick', '/v1/areas/files/{area}/{name}', '/v1/users/{name}', '/v1/announce', '/v1/mailer/{rescan|reload|hold|free}', '/v1/self/mail', '/v1/self/mail/{area}/{number}', '/v1/self/mail/{area}/{number}/received', '/v1/self/mail/{area}/{number}/delete');
   MaxHead = 8192;
   MaxLine = 2048;
   ReadSecs = 10;
@@ -386,6 +386,15 @@ Function RuleFor(Const P: String; Var R: TRule): Boolean;
   Result := True;
   R.Methods := 'GET HEAD';
   R.MaxBody := 0;
+  If P = '/v1/self/mail' Then
+    Exit;
+  If (Copy(P, 1, 14) = '/v1/self/mail/') And (Copy(P, Length(P) - 8, 9) = '/received') Or (Copy(P, 1, 14) = '/v1/self/mail/') And (Copy(P, Length(P) - 6, 7) = '/delete') Then
+    Begin
+    R.Methods := 'POST';
+    Exit;
+    End;
+  If Copy(P, 1, 14) = '/v1/self/mail/' Then
+    Exit;
   If P = '/v1/announce' Then
     Begin
     R.Methods := 'POST';
@@ -764,7 +773,7 @@ Procedure Route;
     Ans: TJSONObject;
     Desc: TStringList;
     ViewSec: SecType;
-    ViewName, FPath, FShown: String;
+    ViewName, ViewHandle, FPath, FShown, Nm2, Err2: String;
 
   Begin
   RunDir := GetEnvironmentVariable('MKRUN');
@@ -775,16 +784,17 @@ Procedure Route;
   If (Length(P) > 1) And (P[Length(P)] = '/') Then
     Delete(P, Length(P), 1);
   Err := '';
-  If (Tokens[TokIdx].User <> '') And ((Method = 'GET') Or (Method = 'HEAD')) And
-     ((P = '/v1/areas/messages') Or (Copy(P, 1, 15) = '/v1/areas/files') Or (Copy(P, 1, 13) = '/v1/messages/')) Then
+  If (Tokens[TokIdx].User <> '') And
+     ((((Method = 'GET') Or (Method = 'HEAD')) And ((P = '/v1/areas/messages') Or (Copy(P, 1, 15) = '/v1/areas/files') Or (Copy(P, 1, 13) = '/v1/messages/'))) Or
+      (Copy(P, 1, 9) = '/v1/self/')) Then
     Begin
     {a token that names a user reads as that user: the areas he may see, his own private messages}
-    If Not ApiViewerLoad(Tokens[TokIdx].User, ViewSec, ViewName, Code, Err) Then
+    If Not ApiViewerLoad(Tokens[TokIdx].User, ViewSec, ViewName, ViewHandle, Code, Err) Then
       Begin
       ErrorAnswer(Code, Err);
       Finish(0);
       End;
-    ApiSetViewer(ViewName, ViewSec);
+    ApiSetViewer(ViewName, ViewHandle, ViewSec);
     End;
   ApiSetOnly(ScopeRestriction(Tokens[TokIdx], 'messages'), ScopeRestriction(Tokens[TokIdx], 'files'));
   If P = '/v1' Then
@@ -1154,6 +1164,68 @@ Procedure Route;
       End
     Else
       ErrorAnswer(404, 'not found');
+    End
+  Else If Copy(P, 1, 13) = '/v1/self/mail' Then
+    Begin
+    If (P = '/v1/self/mail') Then
+      Need('self:mail')
+    Else If Copy(P, Length(P) - 6, 7) = '/delete' Then
+      Need('self:delete')
+    Else
+      Need('self:mail');
+    If Tokens[TokIdx].User = '' Then
+      Begin
+      ErrorAnswer(403, 'the token does not name a user');
+      Finish(0);
+      End;
+    If P = '/v1/self/mail' Then
+      Begin
+      O := ApiMailList(Query, Err);
+      If O = Nil Then
+        ErrorAnswer(400, Err)
+      Else
+        Send(O);
+      End
+    Else
+      Begin
+      Name := Copy(P, 15, 100);                       {<area>/<number> and perhaps /received or /delete}
+      i := Pos('/', Name);
+      Err := Copy(Name, 1, i - 1);
+      Name := Copy(Name, i + 1, 100);
+      Nm2 := '';
+      If Pos('/', Name) > 0 Then
+        Begin
+        Nm2 := Copy(Name, Pos('/', Name) + 1, 20);
+        Name := Copy(Name, 1, Pos('/', Name) - 1);
+        End;
+      If (i = 0) Or (StrToIntDef(Err, 0) < 1) Or (StrToIntDef(Name, 0) < 1) Then
+        ErrorAnswer(404, 'a message is <area>/<number>')
+      Else If Nm2 = '' Then
+        Begin
+        O := ApiMailMsg(StrToIntDef(Err, 0), StrToIntDef(Name, 0), Err2);
+        If O = Nil Then
+          ErrorAnswer(404, Err2)
+        Else
+          Send(O);
+        End
+      Else If (Nm2 = 'received') Or (Nm2 = 'delete') Then
+        Begin
+        IdemGate(BbsDir);
+        LimitCheck('actions_hour', 1);
+        O := ApiMailFlag(StrToIntDef(Err, 0), StrToIntDef(Name, 0), Nm2 = 'delete', Code, Err2);
+        If O = Nil Then
+          ErrorAnswer(Code, Err2)
+        Else
+          Begin
+          Log('action: message ' + Name + ' in area ' + Err + Copy(' marked as received', 1, 20 * Ord(Nm2 = 'received')) + Copy(' deleted', 1, 8 * Ord(Nm2 = 'delete')) + ' by ' + Tokens[TokIdx].User + ' (token ' + TokenId + ')');
+          LimitCount('actions_hour', 1);
+          Answer(Code, O.AsJSON + #10);
+          O.Free;
+          End;
+        End
+      Else
+        ErrorAnswer(404, 'not found');
+      End;
     End
   Else If (Copy(P, 1, 10) = '/v1/users/') And (Method = 'POST') Then
     Begin

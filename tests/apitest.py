@@ -71,6 +71,7 @@ json.dump(cd, open(cj + '/bbsconfig.json', 'w', encoding='utf-8'), ensure_ascii=
 subprocess.run([build + '/mkcfgcvt', '-y', '5', '1'], env=envj, check=True, capture_output=True)
 MID = 'M' + ra + '/api.mer'
 MIDB = 'M' + ra + '/apib.mer'
+MIDC = 'M' + ra + '/apic.mer'
 def put(*a):
     subprocess.run([build + '/msgput'] + [x if isinstance(x, bytes) else x.encode() for x in a], check=True)
 put('add', MID, 'Alice', 'All', 'Hello world', '0', b'line one|second line with \x82cole|', '0', 'MSGID: 1:110/100 abcd1234')
@@ -78,6 +79,10 @@ put('add', MID, 'Bob', 'Carol', 'A secret', '1', 'for your eyes only')
 put('add', MID, 'Carol', 'Alice', 'Re: Hello world', '0', 'a reply', '1')
 put('add', MID, 'Dave', 'All', 'Deleted one', '0', 'gone')
 put('del', MID, '4')
+put('add', MIDC, 'Bob', 'Mark May', 'Mail one', '1', 'private mail for you')
+put('add', MIDC, 'Carol', 'Mark May', 'Mail two', '0', 'public, to you by name')
+put('add', MIDC, 'Bob', 'Dave', 'Not yours', '1', 'for Dave')
+put('add', MIDC, 'Mark May', 'Bob', 'Sent by him', '1', 'he wrote this')
 put('add', MIDB, 'Eve', 'All', 'In the area nobody may read', '0', 'hidden text')
 open(fdirb + 'hidden.zip', 'wb').write(b'h' * 10)
 open(fdirc + 'nodl.zip', 'wb').write(b'n' * 10)
@@ -200,7 +205,7 @@ try:
     st, _, body = get('/v1/status', net)
     check('a token for other addresses: 401 from 127.0.0.1', st == 401)
     st, head, body = get('/v1/status', usr)
-    check('a token that names a user works for the scopes it has (the self: scopes have no endpoint yet)', st == 200)
+    check('a token that names a user works for the scopes it has', st == 200)
     st, head, body = http('POST /v1/status HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer %s\r\nContent-Length: 2\r\n\r\n{}' % tok)
     check('POST: 405 with Allow: GET, HEAD (read only)', st == 405 and 'Allow: GET, HEAD' in head, (st, head))
     st, head, body = http('GET /v1/status HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer %s\r\nContent-Length: 5\r\n\r\nhello' % tok)
@@ -483,6 +488,26 @@ try:
     check('the name in another case finds the file; a name that is not a file of the area (the list, a path, a name that is not there): 404',
           get('/v1/areas/files/%d/ALPHA.ZIP' % FA, ur)[0] == 200 and get('/v1/areas/files/%d/files.bbs' % FA, ur)[0] == 404 and get('/v1/areas/files/%d/..%%2F..%%2Fconfig.mk' % FA, ur)[0] == 404 and get('/v1/areas/files/%d/nothing.zip' % FA, ur)[0] == 404)
     check('a token without files:download: 403; the scope * does not hold it', get('/v1/areas/files/%d/alpha.zip' % FA, tf)[0] == 403 and get('/v1/areas/files/%d/alpha.zip' % FA, allq)[0] == 403)
+    # self:mail: the mail of the user of the token
+    sm1 = tool('add', 'selfmail', '-s', 'self:mail', '-u', 'Mark May', '-q').stdout.strip()
+    sm2 = tool('add', 'selfdel', '-s', 'self:mail,self:delete', '-u', 'Mark May', '-q').stdout.strip()
+    ml = json.loads(get('/v1/self/mail', sm1)[2])
+    mine = [(m_['area'], m_['number'], m_['subject']) for m_ in ml['messages'] if m_['area'] == EC and m_['number'] <= 4]
+    check('GET /v1/self/mail: the messages addressed to the user (private or not, any area he may read), the unread count; not what is for others or from him', mine == [(EC, 1, 'Mail one'), (EC, 2, 'Mail two')] and ml['unread'] >= 2 and ml['count'] >= 2, (mine, ml['unread']))
+    p1 = json.loads(get('/v1/self/mail?limit=1', sm1)[2])
+    p2 = json.loads(get('/v1/self/mail?limit=1&after=%s' % p1['next'], sm1)[2]) if p1['next'] else {}
+    check('paging: limit and next (area.number), after= continues; unread=1 lists the unread ones', p1['count'] == 1 and p1['next'] == '%d.1' % EC and p2.get('messages', [{}])[0].get('number') == 2 and all(not m_['received'] for m_ in json.loads(get('/v1/self/mail?unread=1', sm1)[2])['messages']))
+    check('GET /v1/self/mail/<area>/<number>: the message in full when it is to him or from him (the kludges and text as for a message); a message for someone else is 404', json.loads(get('/v1/self/mail/%d/1' % EC, sm1)[2])['text'].startswith('private mail for you')
+          and get('/v1/self/mail/%d/4' % EC, sm1)[0] == 200 and get('/v1/self/mail/%d/3' % EC, sm1)[0] == 404 and get('/v1/self/mail/%d/99' % EC, sm1)[0] == 404 and get('/v1/self/mail/9999/1', sm1)[0] == 404)
+    r_ = post('/v1/self/mail/%d/1/received' % EC, sm1)
+    ml2 = json.loads(get('/v1/self/mail', sm1)[2])
+    one = [m_ for m_ in ml2['messages'] if m_['area'] == EC and m_['number'] == 1]
+    check('POST .../received marks the message as received (the unread count goes down by one); marking again is fine; a message that is not to him (his own, someone else\'s) is 404',
+          r_[0] == 200 and one and one[0]['received'] is True and ml2['unread'] == ml['unread'] - 1 and post('/v1/self/mail/%d/1/received' % EC, sm1)[0] == 200 and post('/v1/self/mail/%d/4/received' % EC, sm1)[0] == 404 and post('/v1/self/mail/%d/3/received' % EC, sm1)[0] == 404)
+    check('deleting needs self:delete (403 without; not part of *); with it a message to him or from him goes, one for someone else is 404',
+          post('/v1/self/mail/%d/2/delete' % EC, sm1)[0] == 403 and post('/v1/self/mail/%d/2/delete' % EC, allq)[0] == 403 and post('/v1/self/mail/%d/3/delete' % EC, sm2)[0] == 404 and post('/v1/self/mail/%d/2/delete' % EC, sm2)[0] == 200
+          and 2 not in [m_['number'] for m_ in json.loads(get('/v1/self/mail', sm1)[2])['messages'] if m_['area'] == EC] and get('/v1/self/mail/%d/2' % EC, sm1)[0] == 404 and post('/v1/self/mail/%d/4/delete' % EC, sm2)[0] == 200)
+    check('a token that names no user has no mail (403), and self: scopes only exist as self:mail and self:delete', get('/v1/self/mail', allq)[0] == 403 and tool('add', 'self-bad', '-s', 'self:profile', '-u', 'Mark May').returncode == 1)
     gone = tool('add', 'readgone', '-s', 'messages,files,areas,files:download', '-u', 'Nobody Here', '-q').stdout.strip()
     check('a token that names a user who is not there reads nothing (403), it does not fall back to a stranger\'s view', get('/v1/areas/messages', gone)[0] == 403 and get('/v1/areas/files', gone)[0] == 403 and get('/v1/messages/%d' % MA, gone)[0] == 403)
     check('no view access: 404; view and no download access: 403; a utility token downloads from both', get('/v1/areas/files/%d/hidden.zip' % FB, ur)[0] == 404 and get('/v1/areas/files/%d/nodl.zip' % FC, ur)[0] == 403
@@ -657,7 +682,7 @@ try:
     check('a scope the profile does not allow (an action, *, qwk) is refused', tool('add', 'pr-u3', '--profile', 'user', '-u', 'Mark May', '-s', 'events:run').returncode == 1 and tool('add', 'pr-u4', '--profile', 'user', '-u', 'Mark May', '-s', '*').returncode == 1
           and tool('add', 'pr-u5', '--profile', 'user', '-u', 'Mark May', '-s', 'messages:sender').returncode == 1)
     r = tool('add', 'pr-u6', '--profile', 'user', '-u', 'Mark May', '-x', 'files:upload,messages:post', '-q')
-    check('-x leaves scopes of the profile out', r.returncode == 0 and 'pr-u6: profile user, scopes areas,messages,messages:private,files,files:download ' in tool('list').stdout, tool('list').stdout[-400:])
+    check('-x leaves scopes of the profile out', r.returncode == 0 and 'pr-u6: profile user, scopes areas,messages,messages:private,files,files:download,self:mail ' in tool('list').stdout, tool('list').stdout[-400:])
     check('profile qwk and node need the addresses (-f) or --anywhere; utility needs -s too', tool('add', 'pr-q1', '--profile', 'qwk', '-u', 'Mark May').returncode == 1 and tool('add', 'pr-n1', '--profile', 'node', '-u', 'Mark May').returncode == 1
           and tool('add', 'pr-q2', '--profile', 'qwk', '-u', 'Mark May', '-f', '203.0.113.0/24', '-q').returncode == 0 and tool('add', 'pr-n2', '--profile', 'node', '-u', 'Mark May', '--anywhere', '-q').returncode == 0
           and tool('add', 'pr-x1', '--profile', 'utility', '-f', '127.0.0.1').returncode == 1 and tool('add', 'pr-x2', '--profile', 'utility', '-s', 'status').returncode == 1)

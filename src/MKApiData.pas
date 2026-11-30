@@ -17,12 +17,21 @@ Function ApiEvents(Const RunDir: String): TJSONObject;
 Function ApiMailer(Const RunDir: String): TJSONObject;
 Function ApiStats(Const StatDir, Query: String; Var Err: String): TJSONObject;
 Function ApiCalls(Const StatDir, Query: String; Var Err: String): TJSONObject;
-Procedure ApiSetViewer(Const Name: String; Const Sec: SecType);
+Procedure ApiSetViewer(Const Name, Handle: String; Const Sec: SecType);
   {the token names a user: from now on the areas, files and messages that these functions give are those that user may see (read access of a message area, view access of a file area, private messages
    only the user's own).  Without it (a token that names no user: a trusted utility) everything is given}
 
 Procedure ApiSetOnly(Const MsgAreas, FileAreas: String);
   {the token's scopes messages= and files= name areas: the lists of areas have only those ('' = all)}
+
+Function ApiMailList(Const Query: String; Var Err: String): TJSONObject;
+  {the mail of the viewer (a token that names a user): the messages addressed to him (by name or handle) in the areas he may read, private or not, with the number of the unread ones}
+
+Function ApiMailMsg(Area, Num: Integer; Var Err: String): TJSONObject;
+  {one of them (or one he wrote), in full}
+
+Function ApiMailFlag(Area, Num: Integer; Delete: Boolean; Var Code: Integer; Var Err: String): TJSONObject;
+  {marks the message to him as received, or (Delete) deletes a message to him or from him}
 
 Function ApiMsgAreas: TJSONObject;
 Function ApiFileAreas: TJSONObject;
@@ -50,6 +59,8 @@ Type
 Var
   ViewerOn: Boolean = False;
   ViewerName: String = '';
+  ViewerHandle: String = '';
+  MailOnly: Boolean = False;             {ApiMsg: only a message from or to the viewer}
   ViewerSec: SecType;
 
 Const
@@ -67,10 +78,11 @@ Procedure ApiSetOnly(Const MsgAreas, FileAreas: String);
   End;
 
 
-Procedure ApiSetViewer(Const Name: String; Const Sec: SecType);
+Procedure ApiSetViewer(Const Name, Handle: String; Const Sec: SecType);
   Begin
   ViewerOn := True;
   ViewerName := Name;
+  ViewerHandle := Handle;
   ViewerSec := Sec;
   End;
 
@@ -1134,6 +1146,20 @@ Function HeaderJson(M: AbsMsgPtr): TJSONObject;
   End;
 
 
+Function IsMine(M: AbsMsgPtr; ToHim: Boolean): Boolean;
+  {the message is addressed to the viewer (ToHim) or written by him, by his name or his handle}
+  Var
+    N: String;
+
+  Begin
+  If ToHim Then
+    N := UpperCase(Trim(M^.GetTo))
+  Else
+    N := UpperCase(Trim(M^.GetFrom));
+  Result := (N <> '') And ((N = UpperCase(Trim(ViewerName))) Or ((Trim(ViewerHandle) <> '') And (N = UpperCase(Trim(ViewerHandle)))));
+  End;
+
+
 Function ApiMsgList(Area: Integer; Const Query: String; Private_: Boolean; Var Err: String): TJSONObject;
   {the headers of an area: public messages, not deleted (private ones with the scope messages:private), from the number after "after", at most "limit"}
   Var
@@ -1212,7 +1238,7 @@ Function ApiMsg(Area, Num: Integer; Private_: Boolean; Var Err: String): TJSONOb
     Exit;
     End;
   M^.MsgStartUp;
-  If M^.IsDeleted Or Not PrivVisible(M, Private_) Then
+  If M^.IsDeleted Or Not PrivVisible(M, Private_) Or (MailOnly And Not (IsMine(M, True) Or IsMine(M, False))) Then
     Begin
     Err := 'no such message';
     If CloseMsgArea(M) Then;
@@ -1393,5 +1419,202 @@ Function ApiUser(Const Name, Query: String): TJSONObject;
         End;
     End;
   End;
+
+
+{------------------------------------------------------------ the mail of the viewer}
+
+Function ApiMailList(Const Query: String; Var Err: String): TJSONObject;
+  Const
+    MaxMail = 3000;
+
+  Var
+    M: AbsMsgPtr;
+    Items: TStringList;
+    i, k, A, Limit, Got, Unread: Integer;
+    BaseType: Char;
+    HudsonDone, OnlyUnread, Wanted: Boolean;
+    After, Key, Id: String;
+    O: TJSONObject;
+    Arr: TJSONArray;
+    Last: String;
+    More: Boolean;
+    Scanned: LongInt;
+
+  Procedure Take(Area: Integer);
+    Begin
+    If Items.Count >= MaxMail Then
+      Exit;
+    If M^.IsDeleted Or Not IsMine(M, True) Then
+      Exit;
+    If Not Config^.MsgReadAccess(Area, ViewerSec) Then
+      Exit;
+    If Not M^.IsRcvd Then
+      Inc(Unread);
+    If OnlyUnread And M^.IsRcvd Then
+      Exit;
+    O := HeaderJson(M);
+    O.Add('area', Area);
+    Items.AddObject(Format('%.5d.%.10d', [Area, M^.GetMsgNum]), O);
+    End;
+
+  Begin
+  Result := Nil;
+  If Not ViewerOn Then
+    Begin
+    Err := 'the token does not name a user';
+    Exit;
+    End;
+  Limit := IntParam(Query, 'limit', 100, 1, 500);
+  After := QueryParam(Query, 'after');
+  OnlyUnread := QueryParam(Query, 'unread') = '1';
+  Items := TStringList.Create;
+  Items.Sorted := False;
+  Unread := 0;
+  HudsonDone := False;
+  For i := 1 To Config^.GetMaxMsgAreas Do
+    If Config^.GetMsgName(i) <> '' Then
+      Begin
+      BaseType := Config^.GetMsgBaseType(i);
+      Wanted := True;
+      If BaseType = 'H' Then
+        Begin
+        If HudsonDone Then
+          Wanted := False
+        Else
+          HudsonDone := True;
+        End
+      Else
+        Wanted := Config^.MsgReadAccess(i, ViewerSec);
+      If Not Wanted Then
+        Continue;
+      Id := Config^.GetMsgAreaId(i);
+      If (Id = '') Or Not OpenMsgArea(M, Id) Then
+        Continue;
+      If BaseType In ['H', 'E', 'F', 'S'] Then
+        Begin                                      {these have an index of the mail of a name}
+        M^.YoursFirst(ViewerName, ViewerHandle);
+        While M^.YoursFound And (Items.Count < MaxMail) Do
+          Begin
+          M^.MsgStartUp;
+          If BaseType = 'H' Then
+            Take(M^.GetSubArea)
+          Else
+            Take(i);
+          M^.YoursNext;
+          End;
+        End
+      Else
+        Begin                                      {the others are looked through}
+        Scanned := 0;
+        M^.SeekFirst(1);
+        While M^.SeekFound And (Scanned < 200000) And (Items.Count < MaxMail) Do
+          Begin
+          M^.MsgStartUp;
+          Take(i);
+          Inc(Scanned);
+          M^.SeekNext;
+          End;
+        End;
+      If CloseMsgArea(M) Then;
+      End;
+  Items.Sort;
+  Result := TJSONObject.Create;
+  Arr := TJSONArray.Create;
+  Got := 0;
+  Last := '';
+  More := False;
+  For k := 0 To Items.Count - 1 Do
+    Begin
+    A := TJSONObject(Items.Objects[k]).Get('area', 0);
+    Key := IntToStr(A) + '.' + IntToStr(TJSONObject(Items.Objects[k]).Get('number', 0));
+    If (After <> '') And (Items[k] <= Format('%.5d.%.10d', [StrToIntDef(Copy(After, 1, Pos('.', After + '.') - 1), 0), StrToIntDef(Copy(After, Pos('.', After + '.') + 1, 12), 0)])) Then
+      Begin
+      TJSONObject(Items.Objects[k]).Free;
+      Continue;
+      End;
+    If Got >= Limit Then
+      Begin
+      More := True;
+      TJSONObject(Items.Objects[k]).Free;
+      Continue;
+      End;
+    Arr.Add(TJSONObject(Items.Objects[k]));
+    Last := Key;
+    Inc(Got);
+    End;
+  Items.Free;
+  Result.Add('unread', Unread);
+  Result.Add('count', Got);
+  Result.Add('messages', Arr);
+  If More Then
+    Result.Add('next', Last)
+  Else
+    Result.Add('next', TJSONNull.Create);
+  End;
+
+
+Function ApiMailMsg(Area, Num: Integer; Var Err: String): TJSONObject;
+  Begin
+  MailOnly := True;
+  Try
+    Result := ApiMsg(Area, Num, True, Err);
+  Finally
+    MailOnly := False;
+  End;
+  End;
+
+
+Function ApiMailFlag(Area, Num: Integer; Delete: Boolean; Var Code: Integer; Var Err: String): TJSONObject;
+  Var
+    M: AbsMsgPtr;
+
+  Begin
+  Result := Nil;
+  If Not ViewerOn Then
+    Begin
+    Code := 403;
+    Err := 'the token does not name a user';
+    Exit;
+    End;
+  If Not OpenArea(Area, M, Err) Then
+    Begin
+    Code := 404;
+    Exit;
+    End;
+  Try
+    M^.SeekFirst(Num);
+    If (Not M^.SeekFound) Or (M^.GetMsgNum <> Num) Then
+      Begin
+      Code := 404;
+      Err := 'no such message';
+      Exit;
+      End;
+    M^.MsgStartUp;
+    If M^.IsDeleted Or (Not (IsMine(M, True) Or (Delete And IsMine(M, False)))) Then
+      Begin
+      Code := 404;
+      Err := 'no such message';
+      Exit;
+      End;
+    If Delete Then
+      M^.DeleteMsg
+    Else
+      Begin
+      M^.SetRcvd(True);
+      M^.ReWriteHdr;
+      End;
+  Finally
+    If CloseMsgArea(M) Then;
+  End;
+  Result := TJSONObject.Create;
+  Result.Add('area', Area);
+  Result.Add('number', Num);
+  If Delete Then
+    Result.Add('deleted', True)
+  Else
+    Result.Add('received', True);
+  Code := 200;
+  End;
+
 
 End.
