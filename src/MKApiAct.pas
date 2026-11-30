@@ -5,7 +5,7 @@ Unit MKApiAct;   {What the JSON API can do (API.md "Actions"): run an event now,
 
 Interface
 
-Uses fpjson;
+Uses fpjson, MKGlobT;
 
 Function ApiRunEvent(Const RunDir: String; N: Integer; Var Code: Integer; Var Err: String): TJSONObject;
   {asks mklisten to run the event now (events.cmd, as mkmon does); 202.  Nil: Code and Err say why (404 no such event, 503 the scheduler does not run)}
@@ -20,12 +20,21 @@ Function JsonSafe(Const S: String): String;
   {the body of a request with every character outside ASCII (a \uXXXX escape, or UTF-8 as it was sent) written as \u0001 and six hex digits of its code point: the JSON library of this program does not keep
    such characters whatever the code page of the system is, ASCII it keeps.  ApiPostMessage reads them back}
 
+Function ApiViewerLoad(Const UserName: String; Var Sec: SecType; Var Shown: String; Var Code: Integer; Var Err: String): Boolean;
+  {the user that a read token names: his security (what he may see) and his name as the BBS has it.  False (403): the user is not there or is deleted: a token of a user does not read as a stranger}
+
+Function ApiFileDownload(Area: Integer; Const Name, UserName: String; Var Path, Shown: String; Var Size: Int64; Var Code: Integer; Var Err: String): Boolean;
+  {the file of an area for GET: the name has to be one of the files of the area (never a path); a token that names a user needs that user's view and download access and his daily limit (K).  UserName '' = a utility: any area}
+
+Procedure ApiDownloadDone(Size: Int64);
+  {the file was sent to the user of the last ApiFileDownload: counted (download count and K of the day) and the record written}
+
 Function ApiPostMessage(Area: Integer; Const UserName: String; CanSetSender: Boolean; Req: TJSONObject; Var Code: Integer; Var Err: String): TJSONObject;
   {posts a message as the user that the token names, if that user may write in the area; Req: to, subject, text, private, and from (only when CanSetSender: another name, a user of the BBS with the access of that user, or any other name with the access of the token's user).  201 and the number; Nil: Code and Err}
 
 Implementation
 
-Uses SysUtils, Classes, BaseUnix, Unix, Sockets, MKGlobT, MKCfgAbs, MKName, MKCp437, MKApiData, MKHostW;
+Uses SysUtils, Classes, BaseUnix, Unix, Sockets, MKCfgAbs, MKName, MKCp437, MKDoor, MKFile, MKString, MKFileIdx, MKFileList, MKApiData, MKHostW;
 
 
 Function ApiRunEvent(Const RunDir: String; N: Integer; Var Code: Integer; Var Err: String): TJSONObject;
@@ -613,6 +622,149 @@ Function ApiPostMessage(Area: Integer; Const UserName: String; CanSetSender: Boo
   Result.Add('to', ToUtf(To_));
   Result.Add('private', Priv);
   Code := 201;
+  End;
+
+
+Var
+  DlUser: Boolean = False;
+
+
+Function LoadDoorUser(Const UserName: String; Var Code: Integer; Var Err: String): Boolean;
+  Begin
+  Result := False;
+  Code := 403;
+  If UserName = '' Then
+    Begin
+    Err := 'the token does not name a user';
+    Exit;
+    End;
+  User.Init;
+  User.SetUserBbsType(DetectBbsType);
+  User.GetUserPos(UserName);
+  If Not User.UserFound Then
+    Begin
+    Err := 'the user of the token is not there';
+    Exit;
+    End;
+  User.ReadUser;
+  Prompts.Init;                       {the library asks for prompt texts: the language file, so that a missing string is empty}
+  Prompts.Load(Config^.FindBbsFile(Config^.GetLangFile(1) + '.lc') + Config^.GetLangFile(1) + '.lc');
+  If (User.UserInfo^.ExitInfo.User.Attr And 1) <> 0 Then
+    Begin
+    Err := 'the user of the token is deleted';
+    Exit;
+    End;
+  Result := True;
+  End;
+
+
+Function ApiViewerLoad(Const UserName: String; Var Sec: SecType; Var Shown: String; Var Code: Integer; Var Err: String): Boolean;
+  Begin
+  Result := LoadDoorUser(UserName, Code, Err);
+  If Result Then
+    Begin
+    User.GetUserSec(Sec);
+    Shown := User.GetUserName;
+    End;
+  End;
+
+
+Function ApiFileDownload(Area: Integer; Const Name, UserName: String; Var Path, Shown: String; Var Size: Int64; Var Code: Integer; Var Err: String): Boolean;
+  Var
+    Sec: SecType;
+    Dir: String;
+    Ents: TFileEnts;
+    k, i, Hits: Integer;
+    St: Stat;
+    Left: Int64;
+
+  Begin
+  Result := False;
+  DlUser := False;
+  If (Area < 1) Or (Area > Config^.GetMaxFileAreas) Or (Config^.GetFileAreaName(Area) = '') Then
+    Begin
+    Code := 404;
+    Err := 'no such file area';
+    Exit;
+    End;
+  If UserName <> '' Then
+    Begin
+    If Not LoadDoorUser(UserName, Code, Err) Then
+      Exit;
+    User.GetUserSec(Sec);
+    If Not Config^.FileViewAccess(Area, Sec) Then
+      Begin
+      Code := 404;
+      Err := 'no such file area';
+      Exit;
+      End;
+    If Not Config^.FileDLAccess(Area, Sec) Then
+      Begin
+      Code := 403;
+      Err := 'downloads are not allowed in this area for this user';
+      Exit;
+      End;
+    End;
+  Dir := WithBackSlash(Config^.GetFileAreaPath(Area));
+  If (Dir = '') Or Not DirectoryExists(Dir) Then
+    Begin
+    Code := 503;
+    Err := 'the folder of the file area is not there';
+    Exit;
+    End;
+  AreaFiles(Area, Ents, True);
+  IndexFlush;
+  k := FindEnt(Ents, Name);
+  If k < 0 Then
+    Begin                                           {another case of the name: when it is one file}
+    Hits := 0;
+    For i := 0 To High(Ents) Do
+      If CompareText(Ents[i].Name, Name) = 0 Then
+        Begin
+        k := i;
+        Inc(Hits);
+        End;
+    If Hits <> 1 Then
+      k := -1;
+    End;
+  If k < 0 Then
+    Begin
+    Code := 404;
+    Err := 'no such file in this area';
+    Exit;
+    End;
+  Path := Dir + Ents[k].Name;
+  Shown := Ents[k].Name;
+  If fpStat(Path, St) <> 0 Then
+    Begin
+    Code := 404;
+    Err := 'no such file in this area';
+    Exit;
+    End;
+  Size := St.st_size;
+  If UserName <> '' Then
+    Begin
+    Left := Int64(User.GetUserDLLimit) - User.GetUserTodayK;
+    If (Size Div 1024) > Left Then
+      Begin
+      Code := 403;
+      Err := 'the daily download limit of the user is used up (K left today: ' + IntToStr(Left) + ')';
+      Exit;
+      End;
+    DlUser := True;
+    End;
+  Result := True;
+  End;
+
+
+Procedure ApiDownloadDone(Size: Int64);
+  Begin
+  If DlUser Then
+    Begin
+    User.UpdateForDL(Size);
+    User.WriteUser;
+    DlUser := False;
+    End;
   End;
 
 

@@ -46,9 +46,25 @@ MA = int(sorted([k for k in cd['messages'] if cd['messages'][k]['Name']], key=in
 cd['messages'][str(MA)]['MsgBaseType'] = 'M'
 cd['messages'][str(MA)]['FileId'] = 'api.mer'
 cd['messages'][str(MA)]['MsgPathNum'] = 1
+# a second message area that a user without flag 31 may not read, and two more file areas: one the user may not view, one he may view and not download
+MB = int(sorted([k for k in cd['messages'] if cd['messages'][k]['Name'] and int(k) != MA], key=int)[0])
+cd['messages'][str(MB)]['MsgBaseType'] = 'M'
+cd['messages'][str(MB)]['FileId'] = 'apib.mer'
+cd['messages'][str(MB)]['MsgPathNum'] = 1
+cd['messages'][str(MB)]['ReadSec'] = {'Level': 1, 'Flags': 1 << 30}
+fk = [int(k) for k in sorted(cd['files'], key=int) if cd['files'][k]['Name'] and int(k) != FA]
+FB, FC = fk[0], fk[1]
+fdirb, fdirc = tmp + '/f2/', tmp + '/f3/'
+os.makedirs(fdirb); os.makedirs(fdirc)
+cd['files'][str(FB)]['FilePath'] = fdirb
+cd['files'][str(FB)]['ViewSec'] = {'Level': 1, 'Flags': 1 << 30}
+cd['files'][str(FC)]['FilePath'] = fdirc
+cd['files'][str(FC)]['ViewSec'] = {'Level': 1, 'Flags': 0}
+cd['files'][str(FC)]['DLSec'] = {'Level': 1, 'Flags': 1 << 30}
 json.dump(cd, open(cj + '/bbsconfig.json', 'w', encoding='utf-8'), ensure_ascii=False)
 subprocess.run([build + '/mkcfgcvt', '-y', '5', '1'], env=envj, check=True, capture_output=True)
 MID = 'M' + ra + '/api.mer'
+MIDB = 'M' + ra + '/apib.mer'
 def put(*a):
     subprocess.run([build + '/msgput'] + [x if isinstance(x, bytes) else x.encode() for x in a], check=True)
 put('add', MID, 'Alice', 'All', 'Hello world', '0', b'line one|second line with \x82cole|', '0', 'MSGID: 1:110/100 abcd1234')
@@ -56,6 +72,9 @@ put('add', MID, 'Bob', 'Carol', 'A secret', '1', 'for your eyes only')
 put('add', MID, 'Carol', 'Alice', 'Re: Hello world', '0', 'a reply', '1')
 put('add', MID, 'Dave', 'All', 'Deleted one', '0', 'gone')
 put('del', MID, '4')
+put('add', MIDB, 'Eve', 'All', 'In the area nobody may read', '0', 'hidden text')
+open(fdirb + 'hidden.zip', 'wb').write(b'h' * 10)
+open(fdirc + 'nodl.zip', 'wb').write(b'n' * 10)
 for n_, sz in (('alpha.zip', 100), ('Beta.TXT', 2000), ('gamma.lzh', 5), ('unlisted.dat', 7)):
     open(fdir + n_, 'wb').write(b'x' * sz)
 open(fdir + 'files.bbs', 'w', encoding='latin-1').write('alpha.zip     The first file\n              with a second line\nBeta.TXT      Beta notes\ngamma.lzh     A \x82cole archive\nGONE.ZIP      listed, not there\n')
@@ -405,9 +424,9 @@ try:
     check('... listed in files.bbs with its description lines', 'my_file.txt  A test file\n             second line\n' in ltxt, ltxt[-200:])
     jl = json.loads(get('/v1/areas/files/%d?q=my_file' % FA, allq)[2])
     check('... and the file list of the API has it with its description', [f['name'] for f in jl['files']] == ['my_file.txt'] and jl['files'][0]['description'] == 'A test file\nsecond line', jl)
-    check('the same name again: 409; no body: 400; an area that is not there: 404; GET on the file path: 405',
+    check('the same name again: 409; no body: 400; an area that is not there: 404; a GET on the file path needs files:download (403)',
           putfile(FA, 'my_file.txt', b'again', upt)[0] == 409 and http('PUT /v1/areas/files/%d/zero.txt HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer %s\r\nContent-Length: 0\r\n\r\n' % (FA, upt))[0] == 400
-          and putfile(9999, 'a.txt', b'abc', upt)[0] == 404 and get('/v1/areas/files/%d/my_file.txt' % FA, upt)[0] == 405)
+          and putfile(9999, 'a.txt', b'abc', upt)[0] == 404 and get('/v1/areas/files/%d/my_file.txt' % FA, upt)[0] == 403)
     check('a path in the name cannot leave the area: the slashes and dots are made safe (_), the file is in the area', putfile(FA, '..%2F..%2Fx', b'abc', upt)[0] == 201 and not os.path.exists(fdir + '../x') and not os.path.exists(os.path.dirname(fdir.rstrip('/')) + '/x'))
     # uploads.cfg: the limit of the area, the test, the scanner, the quarantine
     tools = run + '/tools'
@@ -427,6 +446,27 @@ try:
     st, _, body = putfile(FA, 'good.txt', b'fine', upt, '?description=Fine')
     check('a file that passes the test and the scanner is accepted', st == 201 and os.path.exists(fdir + 'good.txt'), (st, body))
     os.remove(ra + '/uploads.cfg')
+    # reading as the user of the token: the areas he may see, his own private messages, downloads
+    ur = tool('add', 'userread', '-s', 'messages,messages:private,files,areas,files:download', '-u', 'Mark May', '-q').stdout.strip()
+    ut_ = tool('add', 'utilread', '-s', 'messages,messages:private,files,areas,files:download', '-q').stdout.strip()
+    names = lambda r: [a['number'] for a in json.loads(r[2])['areas']]
+    check('/v1/areas/messages: a token that names a user lists the message areas he may read, a utility token all', MA in names(get('/v1/areas/messages', ur)) and MB not in names(get('/v1/areas/messages', ur)) and MB in names(get('/v1/areas/messages', ut_)), (names(get('/v1/areas/messages', ur))[:5]))
+    check('a message area he may not read: 404 for the list and for a message (as if it was not there); a utility token reads it', get('/v1/messages/%d' % MB, ur)[0] == 404 and get('/v1/messages/%d/1' % MB, ur)[0] == 404
+          and get('/v1/messages/%d' % MB, ut_)[0] == 200 and json.loads(get('/v1/messages/%d/1' % MB, ut_)[2])['text'].startswith('hidden text'))
+    fn = lambda r: [a['number'] for a in json.loads(r[2])['areas']]
+    check('/v1/areas/files: the file areas he may view; a file area he may not view is 404 (list), a utility token sees it', FA in fn(get('/v1/areas/files', ur)) and FC in fn(get('/v1/areas/files', ur)) and FB not in fn(get('/v1/areas/files', ur)) and FB in fn(get('/v1/areas/files', ut_))
+          and get('/v1/areas/files/%d' % FB, ur)[0] == 404 and get('/v1/areas/files/%d' % FB, ut_)[0] == 200)
+    st, head, body = get('/v1/areas/files/%d/alpha.zip' % FA, ur)
+    check('GET /v1/areas/files/<area>/<name>: the file as it is, application/octet-stream, Content-Disposition with the name, the length', st == 200 and body == b'x' * 100 and 'application/octet-stream' in head and 'filename="alpha.zip"' in head and 'Content-Length: 100' in head, (st, head[:300]))
+    st, head, body = get('/v1/areas/files/%d/alpha.zip' % FA, ur, method='HEAD')
+    check('HEAD: the headers and the length, no body', st == 200 and body == b'' and 'Content-Length: 100' in head)
+    check('the name in another case finds the file; a name that is not a file of the area (the list, a path, a name that is not there): 404',
+          get('/v1/areas/files/%d/ALPHA.ZIP' % FA, ur)[0] == 200 and get('/v1/areas/files/%d/files.bbs' % FA, ur)[0] == 404 and get('/v1/areas/files/%d/..%%2F..%%2Fconfig.mk' % FA, ur)[0] == 404 and get('/v1/areas/files/%d/nothing.zip' % FA, ur)[0] == 404)
+    check('a token without files:download: 403; the scope * does not hold it', get('/v1/areas/files/%d/alpha.zip' % FA, tf)[0] == 403 and get('/v1/areas/files/%d/alpha.zip' % FA, allq)[0] == 403)
+    gone = tool('add', 'readgone', '-s', 'messages,files,areas,files:download', '-u', 'Nobody Here', '-q').stdout.strip()
+    check('a token that names a user who is not there reads nothing (403), it does not fall back to a stranger\'s view', get('/v1/areas/messages', gone)[0] == 403 and get('/v1/areas/files', gone)[0] == 403 and get('/v1/messages/%d' % MA, gone)[0] == 403)
+    check('no view access: 404; view and no download access: 403; a utility token downloads from both', get('/v1/areas/files/%d/hidden.zip' % FB, ur)[0] == 404 and get('/v1/areas/files/%d/nodl.zip' % FC, ur)[0] == 403
+          and get('/v1/areas/files/%d/hidden.zip' % FB, ut_)[2] == b'h' * 10 and get('/v1/areas/files/%d/nodl.zip' % FC, ut_)[2] == b'n' * 10)
     # messages
     tm = tool('add', 'msgs', '-s', 'messages', '-q').stdout.strip()
     tp = tool('add', 'msgspriv', '-s', 'messages,messages:private', '-q').stdout.strip()
@@ -491,6 +531,12 @@ try:
     st, _, body = postmsg(MA, pf, {'from': 'mark may', 'subject': 'As a user', 'text': 'z'})
     check('a user of the BBS (any case) is the sender with that user\'s own name', st == 201 and json.loads(body)['from'] == 'Mark May', (st, body))
     check('a sender over 35 characters: 400; without "from" the token\'s user posts as before', postmsg(MA, pf, {'from': 'x' * 36, 'subject': 'x', 'text': 'y'})[0] == 400 and json.loads(postmsg(MA, pf, {'subject': 'x', 'text': 'y'})[2])['from'] == 'Mark May')
+    ur2 = tool('add', 'userread2', '-s', 'messages,messages:private', '-u', 'Mark May', '-q').stdout.strip()
+    ut2 = tool('add', 'utilread2', '-s', 'messages,messages:private', '-q').stdout.strip()
+    own = json.loads(get('/v1/messages/%d' % MA, ur2)[2])['messages']
+    allp = json.loads(get('/v1/messages/%d' % MA, ut2)[2])['messages']
+    check('private messages: a user token with messages:private sees only his own (from or to him), a utility token all of them',
+          2 not in [m_['number'] for m_ in own] and any(m_['subject'] == 'Private one' for m_ in own) and 2 in [m_['number'] for m_ in allp] and get('/v1/messages/%d/2' % MA, ur2)[0] == 404 and get('/v1/messages/%d/2' % MA, ut2)[0] == 200, ([m_['number'] for m_ in own], [m_['number'] for m_ in allp]))
     check('q searches subject, from and to', [m_['number'] for m_ in json.loads(get('/v1/messages/%d?q=carol' % MA, tm)[2])['messages']] == [3])
     check('the messages need their own scope: "areas" is not enough (403)', get('/v1/messages/%d' % MA, tf)[0] == 403)
     # users

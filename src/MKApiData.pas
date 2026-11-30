@@ -5,7 +5,7 @@ Unit MKApiData;   {The answers of the JSON API (read only): built from the files
 
 Interface
 
-Uses SysUtils, Classes, fpjson;
+Uses SysUtils, Classes, fpjson, MKGlobT;
 
 Function QueryParam(Const Query, Name: String): String;                  {a parameter of the query string, decoded; '' when it is not there}
 Function UrlDecode(Const S: String): String;
@@ -17,6 +17,10 @@ Function ApiEvents(Const RunDir: String): TJSONObject;
 Function ApiMailer(Const RunDir: String): TJSONObject;
 Function ApiStats(Const StatDir, Query: String; Var Err: String): TJSONObject;
 Function ApiCalls(Const StatDir, Query: String; Var Err: String): TJSONObject;
+Procedure ApiSetViewer(Const Name: String; Const Sec: SecType);
+  {the token names a user: from now on the areas, files and messages that these functions give are those that user may see (read access of a message area, view access of a file area, private messages
+   only the user's own).  Without it (a token that names no user: a trusted utility) everything is given}
+
 Function ApiMsgAreas: TJSONObject;
 Function ApiFileAreas: TJSONObject;
 Function ApiFileList(Area: Integer; Const Query: String): TJSONObject;     {Nil: no such file area}
@@ -28,7 +32,7 @@ Function ApiUser(Const Name, Query: String): TJSONObject;                 {Nil: 
 Implementation
 
 Uses BaseUnix, Unix, Sockets, DateUtils, StrUtils,
-  MKGlobT, MKCfgAbs, MKMsgAbs, MKOpen, MKName, MKCp437, MKFile, MKFileList, MKFileIdx;
+  MKCfgAbs, MKMsgAbs, MKOpen, MKName, MKCp437, MKFile, MKFileList, MKFileIdx;
 
 Type
   UserOnRec = Packed Record            {as UserOnType in Struct.MK}
@@ -40,8 +44,21 @@ Type
     Status: Byte;
     End;
 
+Var
+  ViewerOn: Boolean = False;
+  ViewerName: String = '';
+  ViewerSec: SecType;
+
 Const
   DayNames: Array[0..6] Of String = ('sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat');
+
+
+Procedure ApiSetViewer(Const Name: String; Const Sec: SecType);
+  Begin
+  ViewerOn := True;
+  ViewerName := Name;
+  ViewerSec := Sec;
+  End;
 
 
 Function UrlDecode(Const S: String): String;
@@ -843,7 +860,7 @@ Function ApiMsgAreas: TJSONObject;
   Result := TJSONObject.Create;
   Arr := TJSONArray.Create;
   For i := 1 To Config^.GetMaxMsgAreas Do
-    If Config^.GetMsgName(i) <> '' Then
+    If (Config^.GetMsgName(i) <> '') And ((Not ViewerOn) Or Config^.MsgReadAccess(i, ViewerSec)) Then
       Begin
       O := TJSONObject.Create;
       O.Add('number', i);
@@ -918,7 +935,7 @@ Function ApiFileAreas: TJSONObject;
   Result := TJSONObject.Create;
   Arr := TJSONArray.Create;
   For i := 1 To Config^.GetMaxFileAreas Do
-    If Config^.GetFileAreaName(i) <> '' Then
+    If (Config^.GetFileAreaName(i) <> '') And ((Not ViewerOn) Or Config^.FileViewAccess(i, ViewerSec)) Then
       Begin
       O := TJSONObject.Create;
       O.Add('number', i);
@@ -977,6 +994,8 @@ Function ApiFileList(Area: Integer; Const Query: String): TJSONObject;
   Begin
   Result := Nil;
   If (Area < 1) Or (Area > Config^.GetMaxFileAreas) Or (Config^.GetFileAreaName(Area) = '') Then
+    Exit;
+  If ViewerOn And Not Config^.FileViewAccess(Area, ViewerSec) Then
     Exit;
   Limit := IntParam(Query, 'limit', 100, 1, 1000);
   After := QueryParam(Query, 'after');
@@ -1046,6 +1065,11 @@ Function OpenArea(Area: Integer; Var M: AbsMsgPtr; Var Err: String): Boolean;
     Err := 'no such message area';
     Exit;
     End;
+  If ViewerOn And Not Config^.MsgReadAccess(Area, ViewerSec) Then
+    Begin
+    Err := 'no such message area';                {not "forbidden": the user is not told what is there}
+    Exit;
+    End;
   Id := Config^.GetMsgAreaId(Area);
   If (Id = '') Or Not OpenMsgArea(M, Id) Then
     Begin
@@ -1053,6 +1077,19 @@ Function OpenArea(Area: Integer; Var M: AbsMsgPtr; Var Err: String): Boolean;
     Exit;
     End;
   Result := True;
+  End;
+
+
+Function PrivVisible(M: AbsMsgPtr; Private_: Boolean): Boolean;
+  {a public message is for every reader; a private one needs the scope messages:private, and for a token that names a user it is only that user's own (from or to him)}
+  Begin
+  If Not M^.IsPriv Then
+    Exit(True);
+  If Not Private_ Then
+    Exit(False);
+  If Not ViewerOn Then
+    Exit(True);
+  Result := (UpperCase(Trim(M^.GetFrom)) = UpperCase(Trim(ViewerName))) Or (UpperCase(Trim(M^.GetTo)) = UpperCase(Trim(ViewerName)));
   End;
 
 
@@ -1111,7 +1148,7 @@ Function ApiMsgList(Area: Integer; Const Query: String; Private_: Boolean; Var E
   While M^.SeekFound Do
     Begin
     M^.MsgStartUp;
-    If (Not M^.IsDeleted) And (Private_ Or Not M^.IsPriv) Then
+    If (Not M^.IsDeleted) And PrivVisible(M, Private_) Then
       Begin
       If (Q = '') Or (Pos(Q, LowerCase(Cp437Str(M^.GetSubj))) > 0) Or (Pos(Q, LowerCase(Cp437Str(M^.GetFrom))) > 0) Or (Pos(Q, LowerCase(Cp437Str(M^.GetTo))) > 0) Then
         Begin
@@ -1161,7 +1198,7 @@ Function ApiMsg(Area, Num: Integer; Private_: Boolean; Var Err: String): TJSONOb
     Exit;
     End;
   M^.MsgStartUp;
-  If M^.IsDeleted Or (M^.IsPriv And Not Private_) Then
+  If M^.IsDeleted Or Not PrivVisible(M, Private_) Then
     Begin
     Err := 'no such message';
     If CloseMsgArea(M) Then;

@@ -370,8 +370,9 @@ Function RuleFor(Const P: String; Var R: TRule): Boolean;
   R.MaxBody := 0;
   If (Copy(P, 1, 16) = '/v1/areas/files/') And (Pos('/', Copy(P, 17, 200)) > 0) Then
     Begin
-    R.Methods := 'PUT';
-    R.MaxBody := UploadLimit(StrToIntDef(Copy(P, 17, Pos('/', Copy(P, 17, 200)) - 1), 0));
+    R.Methods := 'GET HEAD PUT';
+    If Method = 'PUT' Then
+      R.MaxBody := UploadLimit(StrToIntDef(Copy(P, 17, Pos('/', Copy(P, 17, 200)) - 1), 0));
     Exit;
     End;
   If (Copy(P, 1, 13) = '/v1/messages/') And (Pos('/', Copy(P, 14, 40)) = 0) Then
@@ -582,6 +583,8 @@ Procedure Route;
     QRes: TQwkRes;
     Ans: TJSONObject;
     Desc: TStringList;
+    ViewSec: SecType;
+    ViewName, FPath, FShown: String;
 
   Begin
   RunDir := GetEnvironmentVariable('MKRUN');
@@ -592,6 +595,17 @@ Procedure Route;
   If (Length(P) > 1) And (P[Length(P)] = '/') Then
     Delete(P, Length(P), 1);
   Err := '';
+  If (Tokens[TokIdx].User <> '') And ((Method = 'GET') Or (Method = 'HEAD')) And
+     ((P = '/v1/areas/messages') Or (Copy(P, 1, 15) = '/v1/areas/files') Or (Copy(P, 1, 13) = '/v1/messages/')) Then
+    Begin
+    {a token that names a user reads as that user: the areas he may see, his own private messages}
+    If Not ApiViewerLoad(Tokens[TokIdx].User, ViewSec, ViewName, Code, Err) Then
+      Begin
+      ErrorAnswer(Code, Err);
+      Finish(0);
+      End;
+    ApiSetViewer(ViewName, ViewSec);
+    End;
   If P = '/v1' Then
     Begin
     O := TJSONObject.Create;
@@ -680,8 +694,24 @@ Procedure Route;
     End
   Else If (Copy(P, 1, 16) = '/v1/areas/files/') And (Pos('/', Copy(P, 17, 200)) > 0) Then
     Begin
-    Need('files:upload');
     i := Pos('/', Copy(P, 17, 200));
+    If Method <> 'PUT' Then
+      Begin
+      Need('files:download');
+      If Not ApiFileDownload(StrToIntDef(Copy(P, 17, i - 1), 0), UrlDecode(Copy(P, 17 + i, 200)), Tokens[TokIdx].User, FPath, FShown, Blob, Code, Err) Then
+        ErrorAnswer(Code, Err)
+      Else
+        Begin
+        If Method = 'GET' Then
+          Log('action: file ' + FShown + ' (' + IntToStr(Blob) + ' bytes) downloaded from area ' + Copy(P, 17, i - 1) + Copy(' as ' + Tokens[TokIdx].User, 1, 100 * Ord(Tokens[TokIdx].User <> '')) + ' (token ' + TokenId + ')');
+        AnswerFile(200, 'application/octet-stream', FPath, 'Content-Disposition: attachment; filename="' + StringReplace(FShown, '"', '_', [rfReplaceAll]) + '"'#13#10);
+        If Method = 'GET' Then
+          ApiDownloadDone(Blob);
+        End;
+      End
+    Else
+      Begin
+    Need('files:upload');
     Desc := TStringList.Create;
     If (BodyFile = '') Or (ReqIn <= 0) Then
       ErrorAnswer(400, 'the body is the file')
@@ -703,6 +733,7 @@ Procedure Route;
       O.Free;
       End;
     Desc.Free;
+      End;
     End
   Else If (Copy(P, 1, 13) = '/v1/messages/') And (Method = 'POST') Then
     Begin

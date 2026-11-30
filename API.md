@@ -70,11 +70,27 @@ mkapitoken [-c config dir] list | revoke ID | rotate ID [-q]
 | `messages:post` | **action:** `POST /v1/messages/<area>` (below); the token must name a user (`-u`) |
 | `messages:sender` | with `messages:post`: the request may set the sender (`"from"`) |
 | `files:upload` | **action:** `PUT /v1/areas/files/<area>/<name>` (below); the token must name a user (`-u`) |
+| `files:download` | `GET /v1/areas/files/<area>/<name>`: the file itself (below); named, not part of `*` |
 
-**The scope `*` is every scope that reads; it never includes `events:run`, `mailer:poll`, `nodes:kick`, `messages:post`, `messages:sender` or `files:upload`.**  A token that may act has to name those scopes, so a dashboard token that was made with `*` cannot hang up a caller.
+**The scope `*` is every scope that reads; it never includes `events:run`, `mailer:poll`, `nodes:kick`, `messages:post`, `messages:sender`, `files:upload` or `files:download`.**  A token that may act has to name those scopes, so a dashboard token that was made with `*` cannot hang up a caller.
 
 A request with no token, a token that is not known, expired or used from the wrong address gets **401**, a token without the scope **403**.  The answer never says which check failed.  Both count for the **login guard**
 of `mklisten` (`MKLISTEN.md`): five of them from one address within ten minutes block the address for an hour (the machine itself, `127.0.0.1`, is never blocked unless you change `allow`).
+
+## Reading as a user, reading as a utility
+
+A token that **names a user** (`-u`) reads as that user; a token that names none (a trusted utility) reads everything.  For a user token:
+
+* `/v1/areas/messages`, `/v1/messages/<area>...` list and give only the message areas where the user has **read access**; any other area is `404` (as if it was not there).
+* `/v1/areas/files`, `/v1/areas/files/<area>` only the file areas the user may **view** (`404` otherwise).
+* **Private messages** (scope `messages:private`) are only the user's own: from him or to him.  A utility token with `messages:private` reads all of them.
+* the user must be there and not deleted; a token whose user is gone reads nothing (`403`).
+
+### `GET /v1/areas/files/<area>/<name>`  (`files:download`)
+The file itself: `application/octet-stream`, `Content-Disposition: attachment; filename="..."`, `Content-Length` (`HEAD` gives the headers).  The name must be one of the files of the area (the list
+files and paths are not files: `404`; another case of the name finds the file when it is one file).  A user token needs the user's **view and download access** to the area (`404` / `403`) and the
+user's **daily download limit** (K): a file that does not fit is `403`.  A file that is sent counts for the user (download count and K of the day).  Not supported: ranges (a download starts again from the
+start).  A utility token (no user) downloads from every area.  `files:download` must be named; `*` does not hold it.  (If the user is on a node while his record is written, his next log-off writes the old counts again.)
 
 ## What every answer looks like
 
