@@ -115,13 +115,17 @@ Procedure DoAdd;
   Tk.From_ := TStringList.Create;
   Split(Scopes, Tk.Scopes);
   If Tk.Scopes.Count = 0 Then
-    Die('-s: name the scopes (metrics status nodes events mailer stats calls areas files messages users users:private qwk events:run mailer:poll nodes:kick *)');
+    Die('-s: name the scopes (metrics status nodes events mailer stats calls areas files messages users users:private qwk events:run mailer:poll nodes:kick messages:post messages:sender *)');
   For i := 0 To Tk.Scopes.Count - 1 Do
     Begin
     If Not ScopeKnown(Tk.Scopes[i]) Then
       Die('unknown scope ' + Tk.Scopes[i]);
     If (Copy(Tk.Scopes[i], 1, 5) = 'self:') And (User = '') Then
       Die('the scope ' + Tk.Scopes[i] + ' is for a token that names a user (-u)');
+    If (Tk.Scopes[i] = 'messages:sender') And (Tk.Scopes.IndexOf('messages:post') < 0) Then
+      Die('the scope messages:sender goes with messages:post (it sets the sender of the messages that token posts)');
+    If (Tk.Scopes[i] = 'messages:post') And (User = '') Then
+      Die('the scope messages:post is for a token that names the user who posts (-u "User Name")');
     If (Copy(Tk.Scopes[i], 1, 3) = 'qwk') And (User = '') Then
       Die('the scope ' + Tk.Scopes[i] + ' is for a token that names the user of a QWK node (-u "Name"); the user must have the QWK Node flag');
     End;

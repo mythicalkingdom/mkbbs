@@ -350,6 +350,13 @@ Function RuleFor(Const P: String; Var R: TRule): Boolean;
   Result := True;
   R.Methods := 'GET HEAD';
   R.MaxBody := 0;
+  If (Copy(P, 1, 13) = '/v1/messages/') And (Pos('/', Copy(P, 14, 40)) = 0) Then
+    Begin
+    R.Methods := 'GET HEAD POST';
+    If Method = 'POST' Then
+      R.MaxBody := 100000;
+    Exit;
+    End;
   If (P = '/v1') Or (P = '/v1/status') Or (P = '/v1/metrics') Or (P = '/v1/nodes') Or (P = '/v1/events') Or (P = '/v1/mailer') Or (P = '/v1/stats') Or (P = '/v1/calls') Or (P = '/v1/areas/messages') Or (P = '/v1/areas/files') Or
      (P = '/v1/users') Or (Copy(P, 1, 16) = '/v1/areas/files/') Or (Copy(P, 1, 13) = '/v1/messages/') Or (Copy(P, 1, 10) = '/v1/users/') Then
     Exit;
@@ -645,6 +652,38 @@ Procedure Route;
       ErrorAnswer(404, 'no such file area')
     Else
       Send(O);
+    End
+  Else If (Copy(P, 1, 13) = '/v1/messages/') And (Method = 'POST') Then
+    Begin
+    Need('messages:post');
+    Name := '';
+    If (BodyFile <> '') And (ReqIn > 0) Then
+      Begin
+      Fs := TFileStream.Create(BodyFile, fmOpenRead);
+      SetLength(Name, Fs.Size);
+      Fs.ReadBuffer(Name[1], Fs.Size);
+      Fs.Free;
+      End;
+    Try
+      N := TJSONObject(GetJSON(JsonSafe(Name)));
+    Except
+      N := Nil;
+    End;
+    If (N = Nil) Or Not (N Is TJSONObject) Then
+      ErrorAnswer(400, 'the body is JSON: {"to": "All", "subject": "...", "text": "...", "private": false}')
+    Else
+      Begin
+      O := ApiPostMessage(StrToIntDef(Copy(P, 14, 12), 0), Tokens[TokIdx].User, HasScope(Tokens[TokIdx], 'messages:sender'), N, Code, Err);
+      If O = Nil Then
+        ErrorAnswer(Code, Err)
+      Else
+        Begin
+        Log('action: message ' + IntToStr(O.Get('number', 0)) + ' posted in area ' + Copy(P, 14, 12) + ' as ' + O.Get('from', '') + Copy(' by the user of the token ' + Tokens[TokIdx].User, 1, 60 * Ord(O.Get('from', '') <> Tokens[TokIdx].User)) + ' (token ' + TokenId + ')');
+        Answer(Code, O.AsJSON + #10);
+        O.Free;
+        End;
+      End;
+    N.Free;
     End
   Else If Copy(P, 1, 13) = '/v1/messages/' Then
     Begin

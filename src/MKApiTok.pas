@@ -51,7 +51,7 @@ Uses BaseUnix, Unix, DateUtils, fpjson, jsonparser, MKPwd;
 
 Const
   B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
-  Known: Array[0..18] Of String = ('events:run', 'mailer:poll', 'nodes:kick', 'metrics', 'status', 'nodes', 'events', 'mailer', 'stats', 'calls', 'areas', 'files', 'messages', 'messages:private', 'users', 'users:private', 'qwk', 'qwk:reply', '*');
+  Known: Array[0..20] Of String = ('messages:sender', 'messages:post', 'events:run', 'mailer:poll', 'nodes:kick', 'metrics', 'status', 'nodes', 'events', 'mailer', 'stats', 'calls', 'areas', 'files', 'messages', 'messages:private', 'users', 'users:private', 'qwk', 'qwk:reply', '*');
 
 
 Function TokenFileName(Dir: String): String;
@@ -451,9 +451,9 @@ Function TokenExpired(Const Tk: TApiToken; Today: TDateTime): Boolean;
 
 
 Function HasScope(Const Tk: TApiToken; Const Scope: String): Boolean;
-  {the scopes that act (events:run, mailer:poll, nodes:kick) are never part of *: they have to be named}
+  {the scopes that act (events:run, mailer:poll, nodes:kick, messages:post, messages:sender) are never part of *: they have to be named}
   Begin
-  Result := (Tk.Scopes.IndexOf(Scope) >= 0) Or ((Tk.Scopes.IndexOf('*') >= 0) And (Scope <> 'events:run') And (Scope <> 'mailer:poll') And (Scope <> 'nodes:kick'));
+  Result := (Tk.Scopes.IndexOf(Scope) >= 0) Or ((Tk.Scopes.IndexOf('*') >= 0) And (Scope <> 'events:run') And (Scope <> 'mailer:poll') And (Scope <> 'nodes:kick') And (Scope <> 'messages:post') And (Scope <> 'messages:sender'));
   End;
 
 

@@ -410,6 +410,49 @@ try:
     j = json.loads(get('/v1/messages/%d?limit=1' % MA, tm)[2])
     j2 = json.loads(get('/v1/messages/%d?limit=1&after=%d' % (MA, j['next']), tm)[2])
     check('paging by message number: limit 1 gives next, after= continues', j['count'] == 1 and j['next'] == 1 and [m_['number'] for m_ in j2['messages']] == [3] and j2['next'] is None, (j, j2))
+    # posting: as the user the token names, if that user may write in the area (scope messages:post, never part of *)
+    pt = tool('add', 'poster', '-s', 'messages:post', '-u', 'Mark May', '-q').stdout.strip()
+    r = tool('add', 'posternouser', '-s', 'messages:post', '-q')
+    check('mkapitoken: messages:post needs -u (the user who posts)', r.returncode == 1 and '-u' in r.stderr, r.stderr)
+    pg = tool('add', 'postergone', '-s', 'messages:post', '-u', 'Nobody Here', '-q').stdout.strip()
+    def postmsg(area, token, obj):
+        b = (obj if isinstance(obj, str) else json.dumps(obj)).encode()
+        return http(('POST /v1/messages/%s HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer %s\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n' % (area, token, len(b))).encode() + b)
+    check('the scope * does not hold messages:post: 403; a user that is not there: 403',
+          postmsg(MA, allq, {'subject': 'x', 'text': 'y'})[0] == 403 and postmsg(MA, pg, {'subject': 'x', 'text': 'y'})[0] == 403)
+    long_line = ' '.join(['word%d' % k for k in range(60)])
+    st, _, body = postmsg(MA, pt, {'to': 'All', 'subject': 'Posted by the API', 'text': 'first line\n\u00e9cole line two\n' + long_line})
+    j = json.loads(body) if st == 201 else {}
+    check('POST /v1/messages/<area>: 201 with the number, the sender is the user of the token', st == 201 and j.get('posted') is True and j['number'] == 5 and j['from'] == 'Mark May' and j['to'] == 'All' and j['private'] is False, (st, body))
+    st, _, body = get('/v1/messages/%d/%d' % (MA, j.get('number', 0)), tm)
+    m = json.loads(body) if st == 200 else {}
+    lines = m.get('text', '').split('\n')
+    check('... it reads back: from, to, subject, the text with the DOS character set round trip, a long line broken at blanks (78 columns)', st == 200 and m['from'] == 'Mark May' and m['subject'] == 'Posted by the API' and lines[:2] == ['first line', '\u00e9cole line two']
+          and all(len(x) <= 78 for x in lines) and ' '.join(lines[2:]).replace('  ', ' ').strip().startswith('word0 word1') and 'word59' in m['text'], (st, body[:600]))
+    st, _, body = postmsg(MA, pt, json.dumps({'subject': 'caf\u00e9 raw \u20ac', 'text': 'raw \u00e9 UTF-8 body'}, ensure_ascii=False))
+    jn = json.loads(body)['number'] if st == 201 else 0
+    m = json.loads(get('/v1/messages/%d/%d' % (MA, jn), tm)[2]) if jn else {}
+    check('UTF-8 sent as it is (not as \\u escapes) keeps its place too; what the DOS set has no place for (the euro sign) becomes ?', st == 201 and m.get('subject') == 'caf\u00e9 raw ?' and m['text'] == 'raw \u00e9 UTF-8 body', (st, m))
+    st, _, body = postmsg(MA, pt, {'to': 'Mark May', 'subject': 'Private one', 'text': 'for you', 'private': True})
+    check('a private message to a user of the BBS: 201, private', st == 201 and json.loads(body)['private'] is True and json.loads(body)['to'] == 'Mark May', (st, body))
+    check('a private message to nobody (All) or to a name that is no user: 400', postmsg(MA, pt, {'subject': 'x', 'text': 'y', 'private': True})[0] == 400 and postmsg(MA, pt, {'to': 'Nobody Here', 'subject': 'x', 'text': 'y', 'private': True})[0] == 400)
+    check('no subject, no text, not JSON, a subject over 72 characters: 400', postmsg(MA, pt, {'text': 'y'})[0] == 400 and postmsg(MA, pt, {'subject': 'x'})[0] == 400 and postmsg(MA, pt, 'not json')[0] == 400 and postmsg(MA, pt, {'subject': 'x' * 73, 'text': 'y'})[0] == 400)
+    check('an area that is not there: 404; GET on the area still lists (messages scope)', postmsg(9999, pt, {'subject': 'x', 'text': 'y'})[0] == 404 and get('/v1/messages/%d' % MA, tm)[0] == 200)
+    check('a token without messages:post: 403', postmsg(MA, tm, {'subject': 'x', 'text': 'y'})[0] == 403)
+    # setting the sender: the scope messages:sender (with messages:post; never part of *)
+    r = tool('add', 'senderonly', '-s', 'messages:sender', '-u', 'Mark May', '-q')
+    check('mkapitoken: messages:sender goes with messages:post', r.returncode == 1 and 'messages:post' in r.stderr, r.stderr)
+    pf = tool('add', 'posterfrom', '-s', 'messages:post,messages:sender', '-u', 'Mark May', '-q').stdout.strip()
+    st, _, body = postmsg(MA, pt, {'from': 'Somebody Else', 'subject': 'x', 'text': 'y'})
+    check('a "from" without the scope: 403, nothing is posted', st == 403 and 'messages:sender' in json.loads(body)['error'], (st, body))
+    check('the scope * does not hold it either', postmsg(MA, allq, {'from': 'Somebody Else', 'subject': 'x', 'text': 'y'})[0] == 403)
+    st, _, body = postmsg(MA, pf, {'from': 'Gateway Bot', 'subject': 'From outside', 'text': 'posted for a name that is no user'})
+    j = json.loads(body) if st == 201 else {}
+    m = json.loads(get('/v1/messages/%d/%d' % (MA, j['number']), tm)[2]) if st == 201 else {}
+    check('with the scope a name that is no user of the BBS is the sender (posted with the access of the token\'s user)', st == 201 and j['from'] == 'Gateway Bot' and m.get('from') == 'Gateway Bot', (st, body))
+    st, _, body = postmsg(MA, pf, {'from': 'mark may', 'subject': 'As a user', 'text': 'z'})
+    check('a user of the BBS (any case) is the sender with that user\'s own name', st == 201 and json.loads(body)['from'] == 'Mark May', (st, body))
+    check('a sender over 35 characters: 400; without "from" the token\'s user posts as before', postmsg(MA, pf, {'from': 'x' * 36, 'subject': 'x', 'text': 'y'})[0] == 400 and json.loads(postmsg(MA, pf, {'subject': 'x', 'text': 'y'})[2])['from'] == 'Mark May')
     check('q searches subject, from and to', [m_['number'] for m_ in json.loads(get('/v1/messages/%d?q=carol' % MA, tm)[2])['messages']] == [3])
     check('the messages need their own scope: "areas" is not enough (403)', get('/v1/messages/%d' % MA, tf)[0] == 403)
     # users

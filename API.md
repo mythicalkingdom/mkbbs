@@ -1,7 +1,7 @@
 # The JSON API
 
 An API for the sysop's scripts, dashboards and monitoring: what the BBS is doing now (nodes, events, the mailer), what it did (calls, statistics) and what it has (areas, files, users).
-It **reads** with `GET` and `HEAD`; the only things it changes are three actions that the sysop monitor has keys for (run an event now, call a link now, hang up a node) and the QWK packet exchange of a node.  Every action needs its own scope, which `*` does not include.  The design and its reasons are in `API-PLAN.md`.
+It **reads** with `GET` and `HEAD`; the only things it changes are three actions that the sysop monitor has keys for (run an event now, call a link now, hang up a node, post a message) and the QWK packet exchange of a node.  Every action needs its own scope, which `*` does not include.  The design and its reasons are in `API-PLAN.md`.
 
 ```
  your script ──HTTPS──▶ mklisten (port of the type "api") ──▶ mkapi (one process for each request) ──▶ the BBS files
@@ -67,8 +67,10 @@ mkapitoken [-c config dir] list | revoke ID | rotate ID [-q]
 | `events:run` | **action:** `POST /v1/events/<n>/run` (below) |
 | `mailer:poll` | **action:** `POST /v1/mailer/poll` (below) |
 | `nodes:kick` | **action:** `POST /v1/nodes/<n>/kick` (below) |
+| `messages:post` | **action:** `POST /v1/messages/<area>` (below); the token must name a user (`-u`) |
+| `messages:sender` | with `messages:post`: the request may set the sender (`"from"`) |
 
-**The scope `*` is every scope that reads; it never includes `events:run`, `mailer:poll` or `nodes:kick`.**  A token that may act has to name those scopes, so a dashboard token that was made with `*` cannot hang up a caller.
+**The scope `*` is every scope that reads; it never includes `events:run`, `mailer:poll`, `nodes:kick`, `messages:post` or `messages:sender`.**  A token that may act has to name those scopes, so a dashboard token that was made with `*` cannot hang up a caller.
 
 A request with no token, a token that is not known, expired or used from the wrong address gets **401**, a token without the scope **403**.  The answer never says which check failed.  Both count for the **login guard**
 of `mklisten` (`MKLISTEN.md`): five of them from one address within ten minutes block the address for an hour (the machine itself, `127.0.0.1`, is never blocked unless you change `allow`).
@@ -235,6 +237,35 @@ What the sysop monitor does with a key, for a script.  Each is a `POST` with the
 ```
 curl -X POST -H "Authorization: Bearer $TOKEN" https://bbs.example.org:2341/v1/events/2/run
 curl -X POST -H "Authorization: Bearer $TOKEN" -d '{"link": "1:110/290"}' https://bbs.example.org:2341/v1/mailer/poll
+```
+
+### `POST /v1/messages/<area>`  (`messages:post`)
+
+Posts a message **as the user that the token names** (`mkapitoken add poster -s messages:post -u "Mark May"`): the name on the message is that user's, and it is posted only where that user could write when calling
+(the write security of the area: level and flags).  A token that names no user, a user who is not there or is deleted, and a user without write access are all `403`.  The body is JSON:
+
+```json
+{ "to": "All", "subject": "Hello from a script", "text": "first line\nsecond line", "private": false }
+```
+
+`subject` and `text` are needed; `to` is `All` unless it says more; `private: true` needs `to` to be a user of this BBS.  The area decides whether it takes public and private messages (as at the prompt: an area that takes
+only one kind makes the message that kind, and one that takes neither is `403`).  Netmail areas are not served (`400`: a netmail needs an address).  The text is UTF-8 and becomes the DOS character set of the message
+base (what it has no place for becomes `?`), a line of more than 78 characters is broken at a blank, 500 lines and 100 000 bytes at most.  A message in an echo area gets the tear line and origin of the area
+as a message typed at the BBS would.
+
+**Setting the sender (`messages:sender`).**  A token with this scope too (`-s messages:post,messages:sender -u "Gateway"`) may add `"from": "Some Name"` to the body (35 characters at most):
+
+* a name that is a **user of the BBS** (any case) posts as that user, with that user's access (so it needs the write access of *that* user, not of the token's user);
+* **any other name** is posted as it is, with the access of the token's user: for a gateway or a bot that speaks for people who have no account.
+
+Without the scope a `from` is `403` and nothing is posted.  The scope lets the token write in the name of any user (the sysop's too), so give it to few programs and only with `-f` (the addresses it may come from).
+The log line says both names: `api: action: message 58 posted in area 1 as Gateway Bot by the user of the token Mark May (token gw)`.
+
+`201 {"posted": true, "area": 1, "number": 57, "from": "Mark May", "to": "All", "private": false}`; the number is the one to read it back with (`GET /v1/messages/1/57`).  Every post is a line in the log
+(`api: action: message 57 posted in area 1 as Mark May (token poster)`).  **A post is not idempotent**: if the answer is lost, look at the area before you send it again.
+
+```
+curl -X POST -H "Authorization: Bearer $TOKEN" -d '{"subject": "Backup done", "text": "all green"}' https://bbs.example.org:2341/v1/messages/3
 ```
 
 A token for these should be made with the least it needs: `mkapitoken add ops -s nodes,nodes:kick -f 10.0.0.0/8`.

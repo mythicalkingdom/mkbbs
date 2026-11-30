@@ -57,7 +57,7 @@ Everything comes from files and sockets that exist (`stats/*.tsv`, `events.info`
 1. **Core:** `mkapi` (HTTP parser with size and time limits, JSON writer, TLS, token check with scopes, the log line, `/v1`, `/v1/status`), the `"api"` port type in `mklisten` (+ `mklisten -t` checks, the TLS rules), `mkapitoken`; tests (real requests over a socket and over TLS: no token, bad token, expired, wrong address, wrong scope, good token; the login guard blocks after bad tokens; the token file is mode 600 and holds no plain token).
 2. **Data endpoints** one by one with tests against the private fixture: nodes, events, stats, calls, areas, users, mailer.
 3. **Docs** `API.md` (every endpoint with an example, curl lines, the scopes, the token tool, the TLS set-up, `mklisten.json` example), a systemd/`make install` note, `MKBBS.md` and the deb.
-4. **Writes built (2026-11-30):** `events:run`, `mailer:poll`, `nodes:kick` (`MKApiAct.pas`, `API.md` "Actions"); `*` does not include them.  **Later, not planned here:** the `self:` family, BBS-to-BBS.
+4. **Writes built (2026-11-30):** `events:run`, `mailer:poll`, `nodes:kick`, and `messages:post` (2026-11-30, as the user of the token; `MKApiAct.pas`, `API.md` "Actions"); `*` does not include them.  **Later, not planned here:** the `self:` family, BBS-to-BBS.
 
 ## Open points
 

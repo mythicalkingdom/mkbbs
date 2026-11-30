@@ -16,9 +16,16 @@ Function ApiPollLink(Const RunDir, Link: String; All: Boolean; Var Code: Integer
 Function ApiKickNode(Const RunDir, BbsDir: String; N: Integer; Var Code: Integer; Var Err: String; Var Who: String): TJSONObject;
   {hangs up the caller of a node (the 'K' of the monitor); Who is the name that was on it.  Nil: Code and Err}
 
+Function JsonSafe(Const S: String): String;
+  {the body of a request with every character outside ASCII (a \uXXXX escape, or UTF-8 as it was sent) written as \u0001 and six hex digits of its code point: the JSON library of this program does not keep
+   such characters whatever the code page of the system is, ASCII it keeps.  ApiPostMessage reads them back}
+
+Function ApiPostMessage(Area: Integer; Const UserName: String; CanSetSender: Boolean; Req: TJSONObject; Var Code: Integer; Var Err: String): TJSONObject;
+  {posts a message as the user that the token names, if that user may write in the area; Req: to, subject, text, private, and from (only when CanSetSender: another name, a user of the BBS with the access of that user, or any other name with the access of the token's user).  201 and the number; Nil: Code and Err}
+
 Implementation
 
-Uses SysUtils, Classes, BaseUnix, Unix, Sockets, MKApiData, MKHostW;
+Uses SysUtils, Classes, BaseUnix, Unix, Sockets, MKGlobT, MKCfgAbs, MKName, MKCp437, MKApiData, MKHostW;
 
 
 Function ApiRunEvent(Const RunDir: String; N: Integer; Var Code: Integer; Var Err: String): TJSONObject;
@@ -234,6 +241,378 @@ Function ApiKickNode(Const RunDir, BbsDir: String; N: Integer; Var Code: Integer
   Result.Add('node', N);
   Result.Add('user', Who);
   Code := 200;
+  End;
+
+
+Function ToUtf(Const S: String): String;
+  Var
+    i: Integer;
+
+  Begin
+  Result := '';
+  For i := 1 To Length(S) Do
+    If Ord(S[i]) < 128 Then
+      Result := Result + S[i]
+    Else
+      Result := Result + Cp437ToUtf8(Ord(S[i]));
+  End;
+
+
+Function JsonSafe(Const S: String): String;
+  Var
+    i, k, n: Integer;
+    U, Lo: Cardinal;
+    C: Byte;
+    Extra: Integer;
+
+  Function Hex4At(p: Integer): Integer;
+    Var
+      j: Integer;
+      V: Integer;
+
+    Begin
+    Result := -1;
+    If p + 3 > Length(S) Then
+      Exit;
+    V := 0;
+    For j := 0 To 3 Do
+      Begin
+      If Not (S[p + j] In ['0'..'9', 'a'..'f', 'A'..'F']) Then
+        Exit;
+      V := V * 16 + StrToInt('$' + S[p + j]);
+      End;
+    Result := V;
+    End;
+
+  Begin
+  Result := '';
+  i := 1;
+  While i <= Length(S) Do
+    Begin
+    C := Ord(S[i]);
+    If (S[i] = '\') And (i < Length(S)) Then
+      Begin
+      If (S[i + 1] = 'u') And (Hex4At(i + 2) >= 0) Then
+        Begin
+        U := Hex4At(i + 2);
+        k := i + 6;
+        If (U >= $D800) And (U <= $DBFF) And (k + 5 <= Length(S)) And (S[k] = '\') And (S[k + 1] = 'u') And (Hex4At(k + 2) >= $DC00) And (Hex4At(k + 2) <= $DFFF) Then
+          Begin
+          Lo := Hex4At(k + 2);
+          U := $10000 + ((U - $D800) Shl 10) + (Lo - $DC00);
+          k := k + 6;
+          End;
+        Result := Result + '\u0001' + IntToHex(U, 6);
+        i := k;
+        End
+      Else
+        Begin
+        Result := Result + S[i] + S[i + 1];
+        Inc(i, 2);
+        End;
+      Continue;
+      End;
+    If C < $80 Then
+      Begin
+      Result := Result + S[i];
+      Inc(i);
+      Continue;
+      End;
+    Extra := 0;
+    U := $FFFD;
+    If (C And $E0) = $C0 Then
+      Begin U := C And $1F; Extra := 1; End
+    Else If (C And $F0) = $E0 Then
+      Begin U := C And $0F; Extra := 2; End
+    Else If (C And $F8) = $F0 Then
+      Begin U := C And $07; Extra := 3; End;
+    If Extra = 0 Then
+      Inc(i)
+    Else
+      Begin
+      For n := 1 To Extra Do
+        If (i + n <= Length(S)) And ((Ord(S[i + n]) And $C0) = $80) Then
+          U := (U Shl 6) Or (Ord(S[i + n]) And $3F)
+        Else
+          U := $FFFD;
+      Inc(i, Extra + 1);
+      End;
+    Result := Result + '\u0001' + IntToHex(U, 6);
+    End;
+  End;
+
+
+Function ToCp437(Const S: String): String;
+  {text from JsonSafe (ASCII, and #1 with six hex digits for each other character) to the DOS character set of the message bases; what has no place there becomes ?}
+  Var
+    i: Integer;
+    U: Cardinal;
+    B: Byte;
+
+  Begin
+  Result := '';
+  i := 1;
+  While i <= Length(S) Do
+    Begin
+    If (S[i] = #1) And (i + 6 <= Length(S)) Then
+      Begin
+      U := StrToIntDef('$' + Copy(S, i + 1, 6), $FFFD);
+      Inc(i, 7);
+      If U > $FFFF Then
+        B := 0
+      Else
+        B := Utf8ToCp437(Word(U));
+      If B = 0 Then
+        Result := Result + '?'
+      Else
+        Result := Result + Chr(B);
+      Continue;
+      End;
+    If S[i] = #13 Then
+      Begin
+      Inc(i);
+      Continue;
+      End;
+    If (Ord(S[i]) >= 32) Or (S[i] = #10) Then
+      Result := Result + S[i]
+    Else
+      Result := Result + ' ';
+    Inc(i);
+    End;
+  End;
+
+
+Function JText(O: TJSONObject; Const Name, Def: String): String;
+  Var
+    D: TJSONData;
+
+  Begin
+  Result := Def;
+  D := O.Find(Name);
+  If (D <> Nil) And (D.JSONType = jtString) Then
+    Result := D.AsString;
+  End;
+
+
+Procedure WrapInto(Const Line: String; Body: TStrings);
+  {a line of more than 78 characters is broken at a blank (messages are read on 80 columns, and the message base keeps 250 at most)}
+  Var
+    L: String;
+    k: Integer;
+
+  Begin
+  L := TrimRight(Line);
+  While Length(L) > 78 Do
+    Begin
+    k := 78;
+    While (k > 20) And (L[k] <> ' ') Do
+      Dec(k);
+    If k <= 20 Then
+      k := 78;
+    Body.Add(TrimRight(Copy(L, 1, k)));
+    L := TrimLeft(Copy(L, k + 1, Length(L)));
+    End;
+  Body.Add(L);
+  End;
+
+
+Function FindUserNamed(Const Name: String): Boolean;
+  {the record of the user is the current one of NameSearch}
+  Var
+    N, i: Integer;
+    Want: String;
+
+  Begin
+  Result := False;
+  Want := LowerCase(Name);
+  NameSearch.GoToPosition(0);
+  N := NameSearch.GetNumUsers;
+  For i := 0 To N - 1 Do
+    Begin
+    NameSearch.GoToPosition(i);
+    If LowerCase(NameSearch.GetName) = Want Then
+      Exit(True);
+    End;
+  End;
+
+
+Function ApiPostMessage(Area: Integer; Const UserName: String; CanSetSender: Boolean; Req: TJSONObject; Var Code: Integer; Var Err: String): TJSONObject;
+  Var
+    AsName: String;
+    Sec: SecType;
+    To_, Subj, Text, From_: String;
+    Priv, WantPriv: Boolean;
+    Body: TStringList;
+    Raw: TStringList;
+    i: Integer;
+    Num: LongInt;
+    E2: String;
+
+  Begin
+  Result := Nil;
+  If UserName = '' Then
+    Begin
+    Code := 403;
+    Err := 'the token does not name a user (mkapitoken add ... -u "User Name"): a message needs a sender';
+    Exit;
+    End;
+  If (Area < 1) Or (Area > Config^.GetMaxMsgAreas) Or (Config^.GetMsgName(Area) = '') Then
+    Begin
+    Code := 404;
+    Err := 'no such message area';
+    Exit;
+    End;
+  If Config^.GetMsgType(Area) = NetMail Then
+    Begin
+    Code := 400;
+    Err := 'netmail areas are not served here (a netmail needs an address)';
+    Exit;
+    End;
+  NameSearch.Init;
+  NameSearch.SetBbsType(DetectBbsType);
+  NameSearch.SetCreate(False);
+  If Not FindUserNamed(UserName) Then
+    Begin
+    Code := 403;
+    Err := 'the user of the token is not there';
+    Exit;
+    End;
+  If NameSearch.IsDeleted Then
+    Begin
+    Code := 403;
+    Err := 'the user of the token is deleted';
+    Exit;
+    End;
+  From_ := NameSearch.GetName;
+  NameSearch.GetSec(Sec);
+  AsName := Trim(JText(Req, 'from', ''));
+  If AsName <> '' Then
+    Begin
+    If Not CanSetSender Then
+      Begin
+      Code := 403;
+      Err := 'the token may not set the sender (the scope messages:sender)';
+      Exit;
+      End;
+    AsName := ToCp437(AsName);
+    If (Length(AsName) > 35) Or (Pos(#10, AsName) > 0) Then
+      Begin
+      Code := 400;
+      Err := 'the sender is a name of 35 characters at most';
+      Exit;
+      End;
+    If FindUserNamed(AsName) Then
+      Begin
+      If NameSearch.IsDeleted Then
+        Begin
+        Code := 400;
+        Err := 'that user is deleted';
+        Exit;
+        End;
+      From_ := NameSearch.GetName;                {a user of the BBS: the message is posted with that user's access}
+      NameSearch.GetSec(Sec);
+      End
+    Else
+      From_ := AsName;                            {a name from outside: posted with the access of the token's user}
+    End;
+  If Not Config^.MsgWriteAccess(Area, Sec) Then
+    Begin
+    Code := 403;
+    Err := 'the user may not write in this area';
+    Exit;
+    End;
+  Subj := Trim(ToCp437(JText(Req, 'subject', '')));
+  Text := ToCp437(JText(Req, 'text', ''));
+  To_ := Trim(ToCp437(JText(Req, 'to', 'All')));
+  WantPriv := Req.Get('private', False);
+  If (Subj = '') Or (Trim(Text) = '') Then
+    Begin
+    Code := 400;
+    Err := 'a message needs "subject" and "text" (and may have "to" and "private")';
+    Exit;
+    End;
+  If (Length(Subj) > 72) Or (Length(To_) > 35) Then
+    Begin
+    Code := 400;
+    Err := 'the subject is 72 characters at most, the name in "to" 35';
+    Exit;
+    End;
+  If To_ = '' Then
+    To_ := 'All';
+  Priv := WantPriv;
+  If Config^.MsgAllowPriv(Area) Then
+    Begin
+    If Not Config^.MsgAllowPubl(Area) Then
+      Priv := True;
+    End
+  Else
+    Begin
+    If Config^.MsgAllowPubl(Area) Then
+      Begin
+      If WantPriv Then
+        Begin
+        Code := 400;
+        Err := 'this area takes no private messages';
+        Exit;
+        End;
+      Priv := False;
+      End
+    Else
+      Begin
+      Code := 403;
+      Err := 'this area takes no messages';
+      Exit;
+      End;
+    End;
+  If Priv And (LowerCase(To_) = 'all') Then
+    Begin
+    Code := 400;
+    Err := 'a private message needs "to": the name of a user';
+    Exit;
+    End;
+  If Priv Then
+    Begin
+    NameSearch.Init;
+    NameSearch.SetBbsType(DetectBbsType);
+    NameSearch.SetCreate(False);
+    If Not FindUserNamed(To_) Then
+      Begin
+      Code := 400;
+      Err := 'a private message goes to a user of this BBS: there is none called ' + To_;
+      Exit;
+      End;
+    To_ := NameSearch.GetName;
+    End;
+  Raw := TStringList.Create;
+  Body := TStringList.Create;
+  Try
+    Raw.Text := StringReplace(Text, #10, LineEnding, [rfReplaceAll]);
+    If Raw.Count > 500 Then
+      Begin
+      Code := 400;
+      Err := 'a message has 500 lines at most';
+      Exit;
+      End;
+    For i := 0 To Raw.Count - 1 Do
+      WrapInto(Raw[i], Body);
+    If Not HwPostMsg(Area, From_, To_, Subj, Priv, Body, Num, E2) Then
+      Begin
+      Code := 500;
+      Err := E2;
+      Exit;
+      End;
+  Finally
+    Raw.Free;
+    Body.Free;
+  End;
+  Result := TJSONObject.Create;
+  Result.Add('posted', True);
+  Result.Add('area', Area);
+  Result.Add('number', Num);
+  Result.Add('from', ToUtf(From_));
+  Result.Add('to', ToUtf(To_));
+  Result.Add('private', Priv);
+  Code := 201;
   End;
 
 
