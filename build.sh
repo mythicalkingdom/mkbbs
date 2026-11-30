@@ -55,6 +55,7 @@ fpc -B -Fusrc -FEbuild -FUbuild -vew -omkstats src/MKStatsRep.pas
 fpc -B -Fusrc -FEbuild -FUbuild -vew -omkuserpurge src/MKUserPurge.pas
 fpc -B -Fusrc -FEbuild -FUbuild -vew -omkfilecheck src/MKFileCheck.pas
 fpc -B -Fusrc -FEbuild -FUbuild -vew -omkfilelist src/MKAllFiles.pas
+fpc -B -Fusrc -FEbuild -FUbuild -vew -omkban src/MKBan.pas
 fpc -B -Fusrc -FEbuild -FUbuild -vew -omkuserpack src/MKUserPack.pas
 fpc -B -Fusrc -FEbuild -FUbuild -vew -omkapi src/MKApi.pas
 fpc -B -Fusrc -FEbuild -FUbuild -vew -omkapitoken src/MKApiTokTool.pas
@@ -411,6 +412,11 @@ fi
 if [ -f bbs/bbsc/ra/config.mk ]; then
   python3 tests/filelisttest.py build build/work/filelist | grep -E "^(ok|FAIL|skip|failures)" | tee build/filelistresult.txt
   if grep -q "^FAIL" build/filelistresult.txt; then exit 1; fi
+fi
+# ban lists: mkban, mklisten turning an address away, mk refusing a banned name (BANS.md)
+if [ -f bbs/bbsc/ra/config.mk ]; then
+  python3 tests/bantest.py build build/work/ban | grep -E "^(ok|FAIL|skip|failures)" | tee build/banresult.txt
+  if grep -q "^FAIL" build/banresult.txt; then exit 1; fi
 fi
 # the statistics screen of the sysop monitor (S)
 if [ -f bbs/bbsc/ra/config.mk ]; then

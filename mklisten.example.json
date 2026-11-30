@@ -9,6 +9,7 @@
   "_note_scriptnodes": "the node numbers that scripts (mk -x, the hooks and events of EXTENSIONS.md) run on, so a script never takes a caller's node: not the nodes of a port; the default is 101-108",
   "scriptnodes": "101-108",
   "_note_loginguard": "failed log-ons: this many from one address within window seconds keep it out for block seconds (on by default: 5, 600, 3600; fails 0 = off). allow: addresses and nets that are never blocked (replaces the default list: keep 127.0.0.1 and add your own network)",
+  "_note_banlist": "addresses and nets that are turned away (mkban ip add ...): banlist = the file (default banip.lst next to this file), banmessage = what the caller is told. The file is read again when it changes. See BANS.md",
   "loginguard": { "fails": 5, "window": 600, "block": 3600, "allow": ["127.0.0.1", "::1"] },
   "_note_mailer": "the binkp mailer (mkbink): mklisten makes its settings with mkbinkcfg from the BBS configuration (mkconfig: EchoMail > Mailer) and runs it while the mailer is switched on there; without this section nothing is run",
   "mailer": {

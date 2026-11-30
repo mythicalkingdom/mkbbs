@@ -16,7 +16,7 @@ Procedure DoLanguage;
 Implementation
 
 
-Uses MKFile, MKString, MKCfgAbs, MKDoor, MKGlobT, MKComAbs, MKLogEnt, MKPwd,
+Uses MKFile, MKString, MKCfgAbs, MKDoor, MKGlobT, MKComAbs, MKLogEnt, MKPwd, MKBanList,
   MKMiscB, MKDos, MKMRead, MKCodes, MKRCfgMK, MKExtRun,
     MKVCrt,
   Dos;
@@ -27,6 +27,29 @@ Var
   PassStr: String[50];
   PassRaw: String[50];                 {what was typed after the name (name;password): the whole text}
   DoorStr: String[15];
+
+
+Function BannedName(Name: String; Var Why: String): Boolean;
+  {the name is on the ban list banname.lst (patterns with * and ?, an end date, a reason; BANS.md)}
+  Var
+    FN: String;
+    L: TBanList;
+    Idx: LongInt;
+
+  Begin
+  BannedName := False;
+  FN := Config^.FindBbsFile('banname.lst') + 'banname.lst';
+  If Not FileExist(FN) Then
+    Exit;
+  BanLoad(FN, L);
+  If BanFindName(L, Name, Idx) Then
+    Begin
+    Why := L[Idx].Pattern;
+    If L[Idx].Reason <> '' Then
+      Why := Why + ': ' + L[Idx].Reason;
+    BannedName := True;
+    End;
+  End;
 
 
 Function TrashName(Name: String; FN: String): Boolean;
@@ -876,6 +899,7 @@ Function AskName: String;
     i: Word;
     NameState: Word;
     TempExtr: String;
+    BanWhy: String;
 
   Begin
   PassStr := '';
@@ -943,6 +967,20 @@ Function AskName: String;
         LogEntry.WriteEntry('Access Denied');
         End;
       End;
+    If NameOk Then
+      If BannedName(TempName, BanWhy) Then
+        Begin
+        User.DisplayNewLine;
+        User.DisplayAttr(Config^.GetSystemColor(1));
+        User.DisplayStrLn(Prompts.GetString(302));
+        NameOk := False;
+        Finished := True;
+        NameTries := MaxTries + 1;
+        AskName := '';
+        NewUser := False;
+        LogEntry.WriteEntry('banname.lst: ' + TempName + ' is banned (' + BanWhy + ')');
+        LogEntry.WriteEntry('Access Denied');
+        End;
     If NameOk Then
       Begin
       LogEntry.BlankLine;

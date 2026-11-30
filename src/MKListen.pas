@@ -151,7 +151,7 @@ Program MKListen;
 *)
 
 Uses
-  BaseUnix, Sockets, Users, SysUtils, Classes, DateUtils, fpjson, jsonparser, MKEvent, MKProxy, MKTls, MKNet, MKSdNotify;
+  BaseUnix, Sockets, Users, SysUtils, Classes, DateUtils, fpjson, jsonparser, MKEvent, MKProxy, MKTls, MKNet, MKSdNotify, MKBanList;
 
 
 Type
@@ -242,6 +242,11 @@ Var
   GuardBlock: Integer = 3600;          {seconds the address stays blocked}
   GuardAllow: TStringList = Nil;       {addresses and nets (a.b.c.d/n) that are never counted or blocked: the machine itself by default}
   TlsCert, TlsKey: String;             {the "tls" section: the certificate chain and the key (PEM) for the ports with "tls": true}
+  BanPath: String = '';                {the address ban list (banip.lst, BANS.md): read again when the file changes}
+  BanMsg: String = 'Access from this address is not allowed.';
+  BanEntries: TBanList;
+  BanStamp: Int64 = -1;
+  BanLastLook: LongInt = 0;
   GuardMsg: String = 'Too many failed log-ons from this address. Please try again later.';
   GuardIp: Array Of String;            {the failed log-ons: address, time}
   GuardAt: Array Of LongInt;
@@ -764,6 +769,8 @@ Procedure LoadConfig;
     Else If Key = 'nodes' Then ParseNodes(V, GFirst, GLast, 'nodes')
     Else If Key = 'maxperip' Then GMaxPerIp := JInt(V, 'maxperip', 0, 1000)
     Else If Key = 'loginguard' Then ParseGuard(V)
+    Else If Key = 'banlist' Then JStr(V, 'banlist')                  {the file: MKBanList.BanFileOfConfig reads the same key}
+    Else If Key = 'banmessage' Then BanMsg := JStr(V, 'banmessage')
     Else If Key = 'tls' Then ParseTls(V)
     Else If Key = 'ports' Then
       Begin
@@ -786,6 +793,7 @@ Procedure LoadConfig;
       Die(CfgFile + ': unknown key "' + O.Names[i] + '"');
     End;
   V := O.Find('ports');
+  BanPath := BanFileOfConfig(CfgFile);
   If (V = Nil) Or (V.Count = 0) Then
     Die(CfgFile + ': no ports defined ("ports": [ ... ])');
   For i := 0 To V.Count - 1 Do
@@ -3160,10 +3168,41 @@ Procedure PeekProxy(C: LongInt; Var Addr: String);
   End;
 
 
+Function BanLookup(Const Addr: String; Var Why: String): Boolean;
+  {the address is on the ban list (banip.lst) and the entry is in force; the list is read again when the file has changed (looked at once a second)}
+  Var
+    Now: LongInt;
+    St: Int64;
+    Idx: LongInt;
+
+  Begin
+  Result := False;
+  If BanPath = '' Then
+    Exit;
+  Now := fpTime;
+  If Now <> BanLastLook Then
+    Begin
+    BanLastLook := Now;
+    St := BanFileStamp(BanPath);
+    If St <> BanStamp Then
+      Begin
+      BanStamp := St;
+      BanLoad(BanPath, BanEntries);
+      Log('ban list ' + BanPath + ': ' + IntToStr(Length(BanEntries)) + ' entries');
+      End;
+    End;
+  If BanFindIp(BanEntries, Addr, Idx) Then
+    Begin
+    Why := 'banned (' + BanEntries[Idx].Pattern + Copy(': ' + BanEntries[Idx].Reason, 1, 200 * Ord(BanEntries[Idx].Reason <> '')) + ')';
+    Result := True;
+    End;
+  End;
+
+
 Procedure Accept(PortNo: Integer);
   Var
     C: LongInt;
-    Addr: String;
+    Addr, BanWhy: String;
     Node: Integer;
 
   Begin
@@ -3175,6 +3214,11 @@ Procedure Accept(PortNo: Integer);
     Begin
     PeekProxy(C, Addr);
     Addr := NetNormalise(Addr);
+    End;
+  If (Not Ports[PortNo].Sysop) And BanLookup(Addr, BanWhy) Then
+    Begin
+    Refuse(C, BanWhy, Addr, BanMsg);
+    Exit;
     End;
   If (Ports[PortNo].MaxPerIp > 0) And (CountFrom(PortNo, Addr) >= Ports[PortNo].MaxPerIp) Then
     Begin

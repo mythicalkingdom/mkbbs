@@ -220,6 +220,10 @@ normal ports are not affected.
 A port with `"proxy": true` (and `"bind": "127.0.0.1"` or `"::1"`) is for a front end that puts a PROXY header first on the connection (stunnel with `protocol = proxy`, `mkbbsssh`).
 `mklisten` looks at that header before it uses a node, so `maxperip`, the login guard, the log and `mkmon` have the caller's **real address**.  SSH: `SSH.md`.
 
+### Ban lists
+
+`"banlist"` (a file; default `banip.lst` next to this configuration) and `"banmessage"`: addresses and nets that are turned away before a node is used; read again when the file changes; `mkban` keeps it.  See `BANS.md`.
+
 ### The login guard
 
 `mklisten` can keep an address out that fails to log on again and again (guessing names and passwords), before it uses a node:
