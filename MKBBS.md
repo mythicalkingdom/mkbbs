@@ -17,7 +17,7 @@ and in the tear line of the messages the BBS writes: `--- MK Bbs v0.2`); the Deb
   (`*.lc`), so a BBS can have several languages.
 * **Message areas.**  Read, scan, reply, post, quote, search; private and public areas; netmail, echomail and QWK
   conferences.  Message bases of many kinds are supported side by side: Hudson, Squish, JAM, Fido `*.MSG`, Merlin,
-  Ezycom, PCBoard, Synchronet (SMB), and a QWK message file.
+  Ezycom, PCBoard, Synchronet (SMB), Wildcat 3.x (WILDCAT.md), and a QWK message file.
 * **File areas and transfers.**  File lists and searches, upload and download with built-in Zmodem, Ymodem,
   Ymodem-G and Xmodem (no external program needed), and external protocol command lines if you want them.
 * **Offline mail.**  A user can take new mail with them as a QWK packet (also QWKE with long names, Bluewave, text)

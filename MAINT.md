@@ -164,7 +164,7 @@ A door that keeps its own files by the user number it was given (`DOOR.SYS`, `DO
 
 # Converting a message area to another kind: `mkmsgconv`
 
-An area's base kind (Hudson, Squish, Fido `*.MSG`, JAM, Merlin, Synchronet) is set in `mkconfig`; changing it there does not move the messages.  `mkmsgconv` writes a new base of the kind you want, checks it and, with `-s`, switches the area over.
+An area's base kind (Hudson, Squish, Fido `*.MSG`, JAM, Merlin, Synchronet, Wildcat 3.x) is set in `mkconfig`; changing it there does not move the messages.  `mkmsgconv` writes a new base of the kind you want, checks it and, with `-s`, switches the area over.
 
 ```
 mkmsgconv [-c config dir] -a <areas> | -k <kind>  -t <new kind>  [-d file id] [-n] [-s] [-m] [-f] [-v] [-q]
@@ -173,7 +173,7 @@ mkmsgconv [-c config dir] -a <areas> | -k <kind>  -t <new kind>  [-d file id] [-
 | | |
 |---|---|
 | `-a 3,7,10-20` / `-k H` | the areas: numbers and ranges, or every area of a kind (`H S F J M Y`) |
-| `-t J` | the new kind: `H` Hudson, `S` Squish, `F` Fido `*.msg`, `J` JAM, `M` Merlin, `Y` Synchronet |
+| `-t J` | the new kind: `H` Hudson, `S` Squish, `F` Fido `*.msg`, `J` JAM, `M` Merlin, `Y` Synchronet, `W` Wildcat 3.x |
 | `-d id` | the file id of the new base (default: the old one, else `area<N>`), below the message path of the area |
 | `-n` | a dry run: the copy is made in a scratch directory and compared, so what the new kind cannot hold is counted exactly; nothing is written |
 | `-s` | after the check, the area has the new kind and file id in the configuration: `config.mk` **and** `bbsconfig.json` when both are there; the configuration is read again to see that it names the new base |

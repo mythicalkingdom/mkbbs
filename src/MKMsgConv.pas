@@ -10,7 +10,7 @@ Program MKMsgConv;
 
          -a    the areas: numbers, separated by commas, and ranges (3,7,10-20)
          -k    every area of this kind (H S F J M Y) instead of -a
-         -t    the new kind: H Hudson, S Squish, F Fido *.msg, J JAM, M Merlin, Y Synchronet
+         -t    the new kind: H Hudson, S Squish, F Fido *.msg, J JAM, M Merlin, Y Synchronet, W Wildcat 3.x
          -d    the file id of the new base (default: the area's own file id, or area<N>); Squish, JAM, Merlin, Synchronet: a file name below the
                message path of the area, Fido: a directory name; Hudson uses the board number of the area and the message path
          -n    a dry run: the copy is made in a scratch directory (and removed), so what the new kind cannot hold is counted exactly; nothing is written to the BBS
@@ -66,6 +66,7 @@ Function KindName(C: Char): String;
     'J': KindName := 'JAM';
     'M': KindName := 'Merlin';
     'Y': KindName := 'Synchronet';
+    'W': KindName := 'Wildcat 3.x';
     'E': KindName := 'Ezycom';
     'B': KindName := 'PCBoard';
     Else
@@ -508,7 +509,7 @@ Function Convert(A: Word; Const Src, Dst: String; Out Cut: String; Out Err: Stri
         C^.MsgStartUp;
         Txt := MsgText(S);
         Txt2 := MsgText(C);
-        If (Not SameText(Txt, Txt2)) And (UpCase(DestType) = 'Y') And SameText(NoKludges(Txt), NoKludges(Txt2)) Then
+        If (Not SameText(Txt, Txt2)) And (UpCase(DestType) In ['Y', 'W']) And SameText(NoKludges(Txt), NoKludges(Txt2)) Then
           Inc(CutKludge)                        {Synchronet keeps no kludge lines in the text}
         Else If Not SameText(Txt, Txt2) Then
           Begin
@@ -537,7 +538,7 @@ Function Convert(A: Word; Const Src, Dst: String; Out Cut: String; Out Err: Stri
     Inc(Bad);
   If CloseMsgArea(S) Then;
   If CloseMsgArea(C) Then;
-  If CutKludge > 0 Then Cut := Cut + ', ' + IntToStr(CutKludge) + ' message(s) lost their kludge lines (Synchronet keeps none in the text)';
+  If CutKludge > 0 Then Cut := Cut + ', ' + IntToStr(CutKludge) + ' message(s) lost their kludge lines (Synchronet and Wildcat keep none in the text)';
   If CutFrom > 0 Then Cut := Cut + ', ' + IntToStr(CutFrom) + ' from name(s) cut';
   If CutTo > 0 Then Cut := Cut + ', ' + IntToStr(CutTo) + ' to name(s) cut';
   If CutSubj > 0 Then Cut := Cut + ', ' + IntToStr(CutSubj) + ' subject(s) cut';
@@ -646,7 +647,7 @@ Function CopyLastRead(Src, Dst: String; Write: Boolean): LongInt;
     Exit;
     End;
   D := Nil;
-  If Write And (UpCase(Dst[1]) <> 'Y') Then
+  If Write And (Not (UpCase(Dst[1]) In ['Y', 'W'])) Then
     If Not OpenMsgArea(D, Dst) Then
       Begin
       If CloseMsgArea(S) Then;
@@ -740,8 +741,8 @@ Procedure DoArea(A: Word);
     WriteMap(A);
   Lr := CopyLastRead(Src, Dst, Not Dry);
   If Lr > 0 Then
-    If UpCase(DestType) = 'Y' Then
-      Cut := Cut + ', ' + IntToStr(Lr) + ' last-read pointer(s) dropped (Synchronet keeps none)'
+    If UpCase(DestType) In ['Y', 'W'] Then
+      Cut := Cut + ', ' + IntToStr(Lr) + ' last-read pointer(s) dropped (Synchronet and Wildcat keep none)'
     Else
       Cut := Cut + ', ' + IntToStr(Lr) + ' last-read pointer(s) ' + Copy('would be ', 1, 9 * Ord(Dry)) + 'moved';
   If Switch And (Not Dry) Then
@@ -825,7 +826,7 @@ While i <= ParamCount Do
     Begin
     Inc(i);
     S := UpCase(ParamStr(i));
-    If (Length(S) <> 1) Or (Pos(S, 'HSFJMYEB') = 0) Then
+    If (Length(S) <> 1) Or (Pos(S, 'HSFJMYWEB') = 0) Then
       Die(1, '-k needs a kind: H S F J M Y E B');
     KindFilter := S[1];
     End
@@ -833,8 +834,8 @@ While i <= ParamCount Do
     Begin
     Inc(i);
     S := UpCase(ParamStr(i));
-    If (Length(S) <> 1) Or (Pos(S, 'HSFJMY') = 0) Then
-      Die(1, '-t needs the new kind: H Hudson, S Squish, F Fido *.msg, J JAM, M Merlin, Y Synchronet');
+    If (Length(S) <> 1) Or (Pos(S, 'HSFJMYW') = 0) Then
+      Die(1, '-t needs the new kind: H Hudson, S Squish, F Fido *.msg, J JAM, M Merlin, Y Synchronet, W Wildcat 3.x');
     DestType := S[1];
     End
   Else If A = '-d' Then

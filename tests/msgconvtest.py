@@ -40,9 +40,9 @@ envj = dict(env, MKJSON=cj)
 subprocess.run([build + '/mkcfgcvt', '-y', '1', '5'], env=envj, check=True, capture_output=True)
 d = json.load(open(cj + '/bbsconfig.json', encoding='utf-8'))
 d['config']['MsgPath'][0] = mb
-KINDS = 'HSFJMY'
-FIDS = {'H': '', 'S': 'sq', 'F': 'fm', 'J': 'jm', 'M': 'mr', 'Y': 'sy'}
-AREA = {k: a for k, a in zip(KINDS, (1, 2, 3, 4, 6, 7))}            # areas of the sample that exist: 1 is Hudson, 2 Squish ... (the numbers are not in a row)
+KINDS = 'HSFJMYW'
+FIDS = {'H': '', 'S': 'sq', 'F': 'fm', 'J': 'jm', 'M': 'mr', 'Y': 'sy', 'W': 'wc'}
+AREA = {k: a for k, a in zip(KINDS, (1, 2, 3, 4, 6, 7, 8))}            # areas of the sample that exist: 1 is Hudson, 2 Squish ... (the numbers are not in a row)
 for k, a in AREA.items():
     m = d['messages'][str(a)]
     m['MsgBaseType'], m['FileId'], m['MsgBaseDir'], m['MsgType'] = k, FIDS[k], 1, 0
@@ -88,8 +88,8 @@ for sk in KINDS:
         r = conv('-a', str(AREA[sk]), '-t', tk, '-d', fid)
         out = r.stdout + r.stderr
         ok = r.returncode == 0 and 'copied 6 message(s)' in out and 'checked' in out
-        a_src = dump(ident(sk, AREA[sk], FIDS[sk]), tk == 'Y')                # Synchronet keeps no kludge lines: both sides are compared without them
-        a_dst = dump(ident(tk, AREA[sk], fid), tk == 'Y')
+        a_src = dump(ident(sk, AREA[sk], FIDS[sk]), tk in 'YW')                # Synchronet and Wildcat keeps no kludge lines: both sides are compared without them
+        a_dst = dump(ident(tk, AREA[sk], fid), tk in 'YW')
         same = False
         if ok and a_dst is not None and len(a_dst) == 6:
             same = True

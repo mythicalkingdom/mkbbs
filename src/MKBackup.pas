@@ -183,6 +183,11 @@ Procedure AddBase(AreaId: String);
          Dir := ExtractFilePath(Base);
          AddByMask(Dir, LowerCase(ExtractFileName(Base)) + '.s*', 'Y' + Base, AreaId);
          End;
+    'W': Begin
+         Base := Absolute(Copy(AreaId, 2, 200));
+         Dir := ExtractFilePath(Base);
+         AddByMask(Dir, LowerCase(ExtractFileName(Base)) + '.*', 'W' + Base, AreaId);       {.dat, .ix, .dia}
+         End;
     'F': Begin
          Dir := Copy(AreaId, 2, 200);
          AddByMask(Dir, '*.msg', 'F' + Absolute(Dir), AreaId);

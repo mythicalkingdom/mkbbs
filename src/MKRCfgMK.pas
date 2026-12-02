@@ -2247,6 +2247,11 @@ Function MKRCfgObj.GetMsgAreaId(Area: Word): String;
            AddBackSlash(TmpStr);
            GetMsgAreaId := TmpStr + MKMsg^[MA].FileId;
            End;
+      'W': Begin                                {Wildcat 3.x: path + base name, no extension (name.dat, name.ix)}
+           TmpStr := 'W' + GetMsgPath(GetMsgPathNum(Area));
+           AddBackSlash(TmpStr);
+           GetMsgAreaId := TmpStr + MKMsg^[MA].FileId;
+           End;
       Else
         GetMsgAreaId := '';
       End;

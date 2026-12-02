@@ -22,7 +22,7 @@ mkbackup -r archive [-n] [-f] [-C root]        restore it
 **What a backup holds**
 * the configuration directory with everything below it: the `.mk` files, the user files, the QWK network maps and ledgers, the language files, the node and echo lists ...;
 * the menu and screen directories of the configuration;
-* the message bases of all the areas (Hudson, Squish, JAM, Fido `*.msg`, Synchronet, MK-Merlin), wherever they are;
+* the message bases of all the areas (Hudson, Squish, JAM, Fido `*.msg`, Synchronet, Wildcat 3.x, MK-Merlin), wherever they are;
 * the `files.bbs` of the file areas, and with **`-a`** the file areas themselves (large).
 
 **What it leaves out:** logs, the spool and the inbound and outbound directories of the mailer, the node directories (`node1` ...), `temp` directories, `*.lock`, `*.tmp`, and the backup

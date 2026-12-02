@@ -965,6 +965,8 @@ Procedure WCMsgObj.ReWriteHdr;
     If (Kn <> '') And (Ko <> Kn) Then
       WCInfo^.Fb.AddKey(KeyNr, Ref, Kn);
     End;
+  If (WCInfo^.Hdr.Reference <> 0) And (WCInfo^.Hdr.Reference <> Old.Reference) Then
+    MarkReplies(Self, WCInfo^.Hdr.Reference);
   RecalcStatus(Self);
   WCInfo^.Fb.Flush;
   WCInfo^.TextLen := WCInfo^.Hdr.MsgBytes;
