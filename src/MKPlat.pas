@@ -120,8 +120,9 @@ Function MKLockRegion(Handle: THandle; Start, Len: LongInt; Lock: Boolean): Word
   Else
     FL.l_type := LockUnlock;
   FL.l_whence := SEEK_SET;
-  FL.l_start := Cardinal(Start);   {offsets are unsigned 32-bit, as under DOS;
-  FL.l_len := Cardinal(Len);        e.g. MKMsgMer locks the byte at $FFFFFFFF}
+  { offsets are unsigned 32-bit, as under DOS; e.g. MKMsgMer locks the byte at $FFFFFFFF }
+  FL.l_start := Cardinal(Start);
+  FL.l_len := Cardinal(Len);
   Res := fpFcntl(Handle, F_SETLK, FL);
   If (Res <> 0) And Lock And (fpGetErrno = ESysEBADF) Then
     Begin
