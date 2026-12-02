@@ -3748,6 +3748,11 @@ Function MKCfgObj.GetMsgAreaId(Area: Word): String;
            AddBackSlash(TmpStr);
            GetMsgAreaId := TmpStr + MKMsg^[Area].FileId;
            End;
+      'V': Begin                                {Wildcat 2.6: the path, msgfile, a colon and the conference letter that is the file id of the area, read only}
+           TmpStr := 'V' + GetMsgPath(GetMsgPathNum(Area));
+           AddBackSlash(TmpStr);
+           GetMsgAreaId := TmpStr + 'msgfile:' + UpCase(Copy(MKMsg^[Area].FileId + 'A', 1, 1));
+           End;
       Else
         GetMsgAreaId := '';
       End;

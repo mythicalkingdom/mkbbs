@@ -10,7 +10,7 @@ Program MKMsgConv;
 
          -a    the areas: numbers, separated by commas, and ranges (3,7,10-20)
          -k    every area of this kind (H S F J M Y) instead of -a
-         -t    the new kind: H Hudson, S Squish, F Fido *.msg, J JAM, M Merlin, Y Synchronet, W Wildcat 3.x
+         -t    the new kind: H Hudson, S Squish, F Fido *.msg, J JAM, M Merlin, Y Synchronet, W Wildcat 3.x  (as a source only: V Wildcat 2.6, E Ezycom, B PCBoard)
          -d    the file id of the new base (default: the area's own file id, or area<N>); Squish, JAM, Merlin, Synchronet: a file name below the
                message path of the area, Fido: a directory name; Hudson uses the board number of the area and the message path
          -n    a dry run: the copy is made in a scratch directory (and removed), so what the new kind cannot hold is counted exactly; nothing is written to the BBS
@@ -67,6 +67,7 @@ Function KindName(C: Char): String;
     'M': KindName := 'Merlin';
     'Y': KindName := 'Synchronet';
     'W': KindName := 'Wildcat 3.x';
+    'V': KindName := 'Wildcat 2.6 (read only)';
     'E': KindName := 'Ezycom';
     'B': KindName := 'PCBoard';
     Else
@@ -826,8 +827,8 @@ While i <= ParamCount Do
     Begin
     Inc(i);
     S := UpCase(ParamStr(i));
-    If (Length(S) <> 1) Or (Pos(S, 'HSFJMYWEB') = 0) Then
-      Die(1, '-k needs a kind: H S F J M Y E B');
+    If (Length(S) <> 1) Or (Pos(S, 'HSFJMYWVEB') = 0) Then
+      Die(1, '-k needs a kind: H S F J M Y W V E B');
     KindFilter := S[1];
     End
   Else If A = '-t' Then

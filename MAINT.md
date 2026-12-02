@@ -164,7 +164,7 @@ A door that keeps its own files by the user number it was given (`DOOR.SYS`, `DO
 
 # Converting a message area to another kind: `mkmsgconv`
 
-An area's base kind (Hudson, Squish, Fido `*.MSG`, JAM, Merlin, Synchronet, Wildcat 3.x) is set in `mkconfig`; changing it there does not move the messages.  `mkmsgconv` writes a new base of the kind you want, checks it and, with `-s`, switches the area over.
+An area's base kind (Hudson, Squish, Fido `*.MSG`, JAM, Merlin, Synchronet, Wildcat 3.x, Wildcat 2.6 read only) is set in `mkconfig`; changing it there does not move the messages.  `mkmsgconv` writes a new base of the kind you want, checks it and, with `-s`, switches the area over.
 
 ```
 mkmsgconv [-c config dir] -a <areas> | -k <kind>  -t <new kind>  [-d file id] [-n] [-s] [-m] [-f] [-v] [-q]

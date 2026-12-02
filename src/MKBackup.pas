@@ -188,6 +188,14 @@ Procedure AddBase(AreaId: String);
          Dir := ExtractFilePath(Base);
          AddByMask(Dir, LowerCase(ExtractFileName(Base)) + '.*', 'W' + Base, AreaId);       {.dat, .ix, .dia}
          End;
+    'V': Begin                                       {Wildcat 2.6: the conference letter is not part of the file name}
+         Base := Absolute(Copy(AreaId, 2, 200));
+         If (Length(Base) > 2) And (Base[Length(Base) - 1] = ':') Then
+           Base := Copy(Base, 1, Length(Base) - 2);
+         Dir := ExtractFilePath(Base);
+         AddByMask(Dir, LowerCase(ExtractFileName(Base)) + '.*', 'V' + Base, AreaId);
+         AddByMask(Dir, 'message.dat', 'V' + Base, AreaId);
+         End;
     'F': Begin
          Dir := Copy(AreaId, 2, 200);
          AddByMask(Dir, '*.msg', 'F' + Absolute(Dir), AreaId);

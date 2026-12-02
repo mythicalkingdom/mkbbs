@@ -282,7 +282,7 @@ Function LastReadStep(Dir, MK: String): Integer;
         'F': F := 'F' + Absolute(Copy(Id, 2, 200)) + '/LastRead';          {the name as the message base code writes it}
         'J': F := 'J' + Absolute(Copy(Id, 2, 200)) + '.jlr';
         'M': F := 'M' + Absolute(Copy(Id, 2, 200));
-        'Y', 'W': F := '';                                                  {Synchronet, Wildcat: the base keeps no last-read pointers}
+        'Y', 'W', 'V': F := '';                                                  {Synchronet, Wildcat: the base keeps no last-read pointers}
         Else
           F := '?';
         End;

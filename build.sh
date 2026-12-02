@@ -6,7 +6,7 @@
 set -e
 cd "$(dirname "$0")"
 mkdir -p build
-for u in MKString Crc32 MKMisc Crc16 MKPlat MKDos MKFile MKGlobT MKFFile MKMsgAbs MKMsgEzy MKMsgFid MKMsgHud MKMsgJam MKMsgPkt MKMsgSqu MKMsgMer MKMsgSyn MKBTF MKMsgWC MKComAbs MKStr MKDupe MKCfgAbs MKLogEnt MKCfgMK MKCfgQB MKCfgSB MKRCfgMK MKRCfgRA MKCfgRA CfgGlob Default CfgForm CfgPal CfgColor CfgSec2 CfgPath CfgGen CfgNuser CfgSec CfgPage CfgResp CfgEl CfgXfer CfgEopt CfgAddr CfgFile CfgLang CfgPack CfgList CfgPLan CfgPAddr CfgPPack CfgFArea CfgOff CfgFast CfgEPack CfgNet CfgESys CfgPSys CfgMail CfgOrig CfgDoor CfgOffp CfgEvent CfgMsg CfgMArea CfgMenu CfgBox MKNSrch MKCfgTxt MKRBan QuoteCvt MkTagLn MKReadO MKReadCf HdrEnt MKVCrt MKScrn MKMusic MKAvatar MKDoor MKComFd MKComStd MKComTelnet MKComWS MKProxy MKSess MKSnoop; do
+for u in MKString Crc32 MKMisc Crc16 MKPlat MKDos MKFile MKGlobT MKFFile MKMsgAbs MKMsgEzy MKMsgFid MKMsgHud MKMsgJam MKMsgPkt MKMsgSqu MKMsgMer MKMsgSyn MKBTF MKMsgWC MKMsgW2 MKComAbs MKStr MKDupe MKCfgAbs MKLogEnt MKCfgMK MKCfgQB MKCfgSB MKRCfgMK MKRCfgRA MKCfgRA CfgGlob Default CfgForm CfgPal CfgColor CfgSec2 CfgPath CfgGen CfgNuser CfgSec CfgPage CfgResp CfgEl CfgXfer CfgEopt CfgAddr CfgFile CfgLang CfgPack CfgList CfgPLan CfgPAddr CfgPPack CfgFArea CfgOff CfgFast CfgEPack CfgNet CfgESys CfgPSys CfgMail CfgOrig CfgDoor CfgOffp CfgEvent CfgMsg CfgMArea CfgMenu CfgBox MKNSrch MKCfgTxt MKRBan QuoteCvt MkTagLn MKReadO MKReadCf HdrEnt MKVCrt MKScrn MKMusic MKAvatar MKDoor MKComFd MKComStd MKComTelnet MKComWS MKProxy MKSess MKSnoop; do
   fpc -B -Fusrc -FEbuild -FUbuild -vew src/$u.pas
 done
 # the registry of host commands that mkbasic, mkpascal and mk -x share (a separate project, next to this one or named by MKHOSTREG)
@@ -86,7 +86,7 @@ fpc -B -Fusrc -FEbuild -FUbuild -vew -omkconnect src/MKConnect.pas
 fpc -B -Fusrc -FEbuild -FUbuild -vew -obuild/pkttest tests/pkttest.pas 2>&1 | grep -E "Error|Fatal" || true
 for t in tosssetup tossdump tossmake tosscfg qwkmsgtest netsetup prottest clienttest clientxfer scripttest postmsg useradd setlr pwdtest pwusertest pwstate eventtest hubexectest hubreplayunit nettest; do fpc -B -Fusrc -FEbuild -FUbuild -vew -o$t tests/$t.pas 2>&1 | grep -E "Error|Fatal" || true; done
 if [ "$1" = "--build-only" ]; then touch build/.built; exit 0; fi   # make / make install
-for t in smoke mertest merstress comtest dupetest doortest stdtest opentest syntest wctest teltest wstest fakemk listentest charsettest; do
+for t in smoke mertest merstress comtest dupetest doortest stdtest opentest syntest wctest wc2test teltest wstest fakemk listentest charsettest; do
   fpc -B -Fusrc -FEbuild -FUbuild -vew tests/$t.pas
 done
 mkdir -p build/work
@@ -133,7 +133,9 @@ lane B par_1
 build/opentest build/work | grep -E 'FAIL|failures'
 build/syntest selftest build/work | grep -E 'FAIL|failures'
 rm -rf build/wcdata; mkdir -p build/wcdata; cp tests/data/wildcat/* build/wcdata/; build/wctest check build/wcdata | grep -E "FAIL|failures"
-if [ -f ../mkbtf/tests/btfcheck.py ]; then for b in new001 msg004 msg006; do python3 ../mkbtf/tests/btfcheck.py build/wcdata/$b | grep -v ": OK"; done; fi
+rm -rf build/wc2data; mkdir -p build/wc2data; cp tests/data/wildcat/* build/wc2data/; build/wc2test check build/wc2data | grep -E "FAIL|failures"
+if [ -f ../mkbtf/tests/btfcheck.py ]; then python3 ../mkbtf/tests/btfcheck.py build/wc2data/msgfile | { grep -v ": OK" || true; }; fi
+if [ -f ../mkbtf/tests/btfcheck.py ]; then for b in new001 msg004 msg006; do python3 ../mkbtf/tests/btfcheck.py build/wcdata/$b | { grep -v ": OK" || true; }; done; fi
 build/teltest | grep -E "FAIL|failures"
 (cd build/work && ../charsettest) | grep -E "FAIL|failures"
 build/wstest | grep -E "FAIL|failures"
@@ -321,6 +323,8 @@ fi
 if [ -f bbs/bbsc/ra/config.mk ]; then
   python3 tests/msgconvtest.py build build/work/msgconv | grep -E "^(ok|FAIL|skip|failures)" | tee build/msgconvresult.txt
   if grep -q "^FAIL" build/msgconvresult.txt; then exit 1; fi
+  python3 tests/wc2convtest.py build build/work/wc2conv | grep -E "^(ok|FAIL|skip|failures)" | tee build/wc2convresult.txt
+  if grep -q "^FAIL" build/wc2convresult.txt; then exit 1; fi
 fi
 # menu command 173: a caller uploads files (Zmodem and Ymodem through sz / sb) into a file area (UPLOAD-PLAN.md)
 if [ -f bbs/bbsc/ra/config.mk ]; then

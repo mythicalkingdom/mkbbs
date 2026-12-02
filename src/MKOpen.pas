@@ -29,7 +29,7 @@ Function DoneMsgPtr(Var Msg: AbsMsgPtr): Boolean;
 Implementation
 
 
-Uses MKMsgHud, MKMsgFid, MKMsgSqu, MKMsgEzy, MKMsgJam, MKMsgMer, MKMsgSyn, MKMsgWC,
+Uses MKMsgHud, MKMsgFid, MKMsgSqu, MKMsgEzy, MKMsgJam, MKMsgMer, MKMsgSyn, MKMsgWC, MKMsgW2,
   MKMsgPCB;
 
 { Area ids begin with identifier for msg base type }
@@ -45,6 +45,7 @@ Uses MKMsgHud, MKMsgFid, MKMsgSqu, MKMsgEzy, MKMsgJam, MKMsgMer, MKMsgSyn, MKMsg
 {   Q = QWK/REP             }
 {   R = Renegade          3 }
 {   S = Squish            * }
+{   V = Wildcat 2.6         + read only, path without extension and ':' + the conference letter
 {   W = Wildcat 3.x         + path without extension (name.dat, name.ix) }
 {   Y = Synchronet (SMB)  + path without extension }
 
@@ -114,6 +115,7 @@ Function InitMsgPtr(Var Msg: AbsMsgPtr; MsgAreaId: String): Boolean;
     'M': Msg := New(MerlinMsgPtr, Init);
     'Y': Msg := New(SynMsgPtr, Init);
     'W': Msg := New(WCMsgPtr, Init);
+    'V': Msg := New(W2MsgPtr, Init);
     'B': Msg := New(PCBMsgPtr, Init);
     Else
       InitMsgPtr := False;

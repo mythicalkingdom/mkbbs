@@ -41,3 +41,22 @@ holds real bases made by Wildcat.  An empty base made by MK is byte for byte the
 `build/wctest` (`tests/wctest.pas`): the keys, the sample bases, creating, posting, rewriting, deleting, replies, long text, a check
 of every key in the index, and the `.ix` against Wildcat's empty base; `btfcheck.py` of `mkbtf` checks the structure of the files.
 `tests/msgconvtest.py` converts between all seven kinds.
+
+## Wildcat 2.6 (kind `V`, read only)
+
+Wildcat 2.6 keeps all its conferences in **one** file, `msgfile.dat` and `msgfile.ix` (256 byte records, five keys; `message.dat` next to
+it holds the message counts, MK does not use it).  `MKMsgW2` reads it, one conference per message area: the area's **file id is the
+conference letter** (`A`, `B` ...), the path is the directory of the files.  The kind is **read only** because the format was decoded
+from samples only (`tests/data/wildcat/msgfile.*`, a small base made with 2.6) and nothing is known about what Wildcat checks when it opens
+the file; it is there to be read and to be converted with `mkmsgconv` (as the source; `V` is not offered as a destination).
+
+* The message numbers run through the whole file, so those of one conference have gaps.
+* A deleted message is moved by Wildcat into conference **Y** (the wastebasket); there it is an ordinary message, in the other
+  conferences nothing is "deleted".
+* The text is kept as lines of up to 80 characters, each in a record slot; MK gives them back as lines ended by CR.
+* Flags: private, received.  A reply and its original have a "thread" flag that MK does not show (a reply carries no reference to the
+  message it answers).  No addresses, no kludge lines, no last-read pointers (as for Wildcat 3.x).
+* The name keys (to, from) are packed with the last word first (`MARK MAY` is `MAY MARK`), at most 15 characters: "your mail" uses them.
+* Wildcat before 2.6 had another format that is not read.
+
+`build/wc2test` tests the reading on the sample, `tests/wc2convtest.py` converts conferences of it into JAM, Wildcat 3.x and Hudson.

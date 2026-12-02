@@ -10,7 +10,7 @@ Procedure DoCfgMsg(MsgNum: Word);
 Implementation
 
 Uses Objects, Drivers, Views, App, MsgBox, MKString, MKGlobT, MKCfgAbs, MKMsgAbs,
-  MKMsgSqu, MKMsgMer, MKMsgSyn, MKMsgWC, CfgForm, CfgList, CfgSec2, CfgNet;
+  MKMsgSqu, MKMsgMer, MKMsgSyn, MKMsgWC, MKMsgW2, CfgForm, CfgList, CfgSec2, CfgNet;
 
 Type
   UserRecord = Record
@@ -35,7 +35,7 @@ Type
     End;
 
 Const
-  FormatChars = 'HSFJMYW';             {Hudson, Squish, *.Msg, JAM, Merlin, Synchronet, Wildcat 3.x}
+  FormatChars = 'HSFJMYWV';            {Hudson, Squish, *.Msg, JAM, Merlin, Synchronet, Wildcat 3.x, Wildcat 2.6 (read only)}
 
 Var
   UR: ^UserRecord;
@@ -377,6 +377,7 @@ Procedure DoCfgMsg(MsgNum: Word);
       'M': Msg := New(MerlinMsgPtr, Init);
       'Y': Msg := New(SynMsgPtr, Init);
     'W': Msg := New(WCMsgPtr, Init);
+    'V': Msg := New(W2MsgPtr, Init);
       End;
     If Msg <> Nil Then
       Begin

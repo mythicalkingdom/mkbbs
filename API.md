@@ -234,7 +234,7 @@ The last calls, newest first (`limit` default 50, at most 500).  `since` is a da
 `upload_files`, `download_files`, `upload_k`, `download_k`, `messages` and, for a failed log-on, `reason`.
 
 ### `GET /v1/areas/messages`  (`areas`)
-Every message area: `number`, `name`, `type` (local, echomail, netmail), `base` (the kind of base: H Hudson, S Squish, J JAM, F Fido `*.msg`, M Merlin, Y Synchronet, W Wildcat 3.x), `messages`, `highest` (null when the base cannot be opened).
+Every message area: `number`, `name`, `type` (local, echomail, netmail), `base` (the kind of base: H Hudson, S Squish, J JAM, F Fido `*.msg`, M Merlin, Y Synchronet, W Wildcat 3.x, V Wildcat 2.6 (read only)), `messages`, `highest` (null when the base cannot be opened).
 
 ### `GET /v1/areas/files`  (`areas`)
 Every file area: `number`, `name`, `available` (false when its directory is not there), `files` (on the disk), `listed` (in `files.bbs`), `bytes`, `newest`.
