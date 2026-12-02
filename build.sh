@@ -133,6 +133,7 @@ lane B par_1
 build/opentest build/work | grep -E 'FAIL|failures'
 build/syntest selftest build/work | grep -E 'FAIL|failures'
 rm -rf build/wcdata; mkdir -p build/wcdata; cp tests/data/wildcat/* build/wcdata/; build/wctest check build/wcdata | grep -E "FAIL|failures"
+if [ -f ../mkbtf/tests/btfcheck.py ]; then for b in new001 msg004 msg006; do python3 ../mkbtf/tests/btfcheck.py build/wcdata/$b | grep -v ": OK"; done; fi
 build/teltest | grep -E "FAIL|failures"
 (cd build/work && ../charsettest) | grep -E "FAIL|failures"
 build/wstest | grep -E "FAIL|failures"

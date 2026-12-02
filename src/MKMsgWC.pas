@@ -19,9 +19,12 @@ Unit MKMsgWC;       {Wildcat! 3.x message base object}
 
      SetMsgPath takes the path and base name WITHOUT extension, e.g. '/wc/msgs/msg004' (the extensions are .dat and .ix, lower case).  Names are kept as Wildcat keeps them (upper case).
 
-     This is phase 1: READ ONLY.  Everything that changes the base (WriteMsg, ReWriteHdr, DeleteMsg, CreateMsgBase, SetLastRead ...) does nothing and says so (WriteMsg and CreateMsgBase
-     return wcReadOnly, the others leave the error code at wcReadOnly).  Not known and so not shown: the FTN addresses (the 26 spare bytes "for fido mail"), the threads (ThreadRef
-     and Reference), kludge lines.  The last read pointers are in the user database of Wildcat, which MK does not use: GetLastRead is 0.
+     Writing (phase 2) follows MSGUTIL.PAS of Wildcat: StartNewMsg, the Set... calls, DoChar/DoString/DoStringLn (a kludge line is dropped, text is cut at 12000 characters), WriteMsg takes
+     the number after the highest ever used (a deleted message keeps its number), adds the record and the keys and recalculates the status record.  A message to somebody but ALL gets
+     "receiveable" like Wildcat does.  ReWriteHdr saves the header of the current message and moves the keys that changed.  DeleteMsg marks the message deleted (flag and key 6) as the
+     sysop's delete of Wildcat does; it goes when Wildcat packs the base.  CreateMsgBase makes the six keys and the status record (MaxMsg and MaxDays belong to the conference setup of Wildcat).
+     A base of Wildcat 3.0 (key 4 of 4 bytes) and files that cannot be written are read only (wcReadOnly).  Not known and so not shown: the FTN addresses (the 26 spare bytes "for fido
+     mail"), the thread field ThreadRef (always 0 in the samples; Reference is the answered message and is kept, the answered message gets "has replies"), kludge lines.  The last read pointers are in the user database of Wildcat, which MK does not use: GetLastRead is 0.
 
      The base has to be closed by every Wildcat node and tool that has it open (see MKBTF: a Wildcat that is running keeps a network .DIA that this reader would roll back).
 }
@@ -40,7 +43,10 @@ Const
   wcNotFound    = 1040;               {no such base}
   wcBadFormat   = 1000;               {not a Wildcat message base (record length, keys, status record)}
   wcOpenError   = 1010;               {MKBTF could not open it: MKBTF's error is in WCInfo^.BtError}
-  wcReadOnly    = 1500;               {phase 1 reads only}
+  wcReadOnly    = 1500;               {the base (or a 3.0 base) cannot be written}
+  wcWriteError  = 1510;
+  wcFull        = 1050;               {message number 65535 used}
+  wcExists      = 1100;               {CreateMsgBase: it exists}
 
   { MsgFlags }
   wcfPrivate     = $001;
@@ -104,6 +110,8 @@ Type WCInfoType = Record
   BtError: Word;
   Fb: BTFileObj;
   Opened: Boolean;
+  ReadOnly: Boolean;                    { files cannot be written, or a 3.0 base }
+  Writing: Boolean;                     { a new message is being made }
   Key4Len: Word;                        { 21 for Wildcat 3.5 }
   Found: Boolean;                       { the seek found a message }
   CurKey: String;
@@ -206,6 +214,7 @@ Type WCMsgObj = Object(AbsMsgObj)
   Function  GetTxtPos: LongInt; Virtual; {Get indicator of msg text position}
   Procedure SetTxtPos(TP: LongInt); Virtual; {Set text position}
   Function  GetHighActiveMsgNum: LongInt; Virtual; {Get highest active msg num}
+  Procedure DoKludgeLn(Str: String); Virtual; {no kludge lines in Wildcat bases}
   End;
 
 Type WCMsgPtr = ^WCMsgObj;
@@ -223,7 +232,7 @@ Procedure WCDays2Date(Days: LongInt; Var Y, M, D: Word);
 
 Implementation
 
-Uses MKFile;
+Uses MKFile, MKString;
 
 
 Function WCWordToKey(W: Word): String;
@@ -391,7 +400,16 @@ Function WCMsgObj.OpenMsgBase: Word;
   If WCInfo^.Error = 0 Then
     Begin
     WCInfo^.Fb.Init(WCInfo^.BasePath);
-    WCInfo^.Fb.OpenRead;
+    WCInfo^.ReadOnly := False;
+    WCInfo^.Writing := False;
+    WCInfo^.Fb.Open;
+    If WCInfo^.Fb.BTError <> 0 Then
+      Begin
+      WCInfo^.Fb.Done;
+      WCInfo^.Fb.Init(WCInfo^.BasePath);
+      WCInfo^.ReadOnly := True;
+      WCInfo^.Fb.OpenRead;
+      End;
     If WCInfo^.Fb.BTError <> 0 Then
       Begin
       WCInfo^.BtError := WCInfo^.Fb.BTError;
@@ -408,6 +426,8 @@ Function WCMsgObj.OpenMsgBase: Word;
     Else
       Begin
       WCInfo^.Key4Len := WCInfo^.Fb.GetKeyLen(4);
+      If WCInfo^.Key4Len <> 21 Then
+        WCInfo^.ReadOnly := True;                    {Wildcat 3.0: key 4 is not built here}
       WCInfo^.Fb.GetRec(1, St);                       {the status record: read as a fixed record, never with the variable record calls}
       If (WCInfo^.Fb.BTError <> 0) Or (St.Len <> 12) Then
         Begin
@@ -439,14 +459,70 @@ Function WCMsgObj.CloseMsgBase: Word;
     WCInfo^.Opened := False;
     End;
   WCInfo^.Found := False;
+  WCInfo^.Writing := False;
   CloseMsgBase := 0;
   End;
 
 
-Function WCMsgObj.CreateMsgBase(MaxMsg: Word; MaxDays: Word): Word;
+Procedure LowName(Const U, L: String);
+  Var
+    F: File;
+
   Begin
-  WCInfo^.Error := wcReadOnly;
-  CreateMsgBase := wcReadOnly;
+  If FileExist(U) And (Not FileExist(L)) Then
+    Begin
+    Assign(F, U);
+    Rename(F, L);
+    If IoResult <> 0 Then;
+    End;
+  End;
+
+
+Function WCMsgObj.CreateMsgBase(MaxMsg: Word; MaxDays: Word): Word;
+  {MaxMsg and MaxDays are kept by the conference configuration of Wildcat, not by the base}
+  Var
+    Fb: BTFileObj;
+    St: Array[1..12] Of Byte;
+    Ref: LongInt;
+
+  Begin
+  WCInfo^.Error := 0;
+  If Length(WCInfo^.BasePath) = 0 Then
+    WCInfo^.Error := wcNoPath
+  Else If MsgBaseExists Then
+    WCInfo^.Error := wcExists;
+  If WCInfo^.Error = 0 Then
+    Begin
+    Fb.Init(WCInfo^.BasePath);
+    Fb.DefKey(2, False);
+    Fb.DefKey(21, False);
+    Fb.DefKey(21, False);
+    Fb.DefKey(21, False);
+    Fb.DefKey(21, False);
+    Fb.DefKey(2, False);
+    Fb.BTCreate(512);
+    If Fb.BTError = 0 Then
+      Begin
+      Fb.Open;
+      If Fb.BTError = 0 Then
+        Begin
+        FillChar(St, SizeOf(St), 0);
+        Ref := Fb.AddVarRec(St, 12);                 {record 1: the status record}
+        If (Fb.BTError <> 0) Or (Ref <> 1) Then
+          WCInfo^.Error := wcWriteError;
+        Fb.Close;
+        End;
+      End;
+    If (WCInfo^.Error = 0) And (Fb.BTError <> 0) Then
+      Begin
+      WCInfo^.BtError := Fb.BTError;
+      WCInfo^.Error := wcWriteError;
+      End;
+    Fb.Done;
+    LowName(WCInfo^.BasePath + '.DAT', WCInfo^.BasePath + '.dat');   {MKBTF makes upper case names, Wildcat's are lower case}
+    LowName(WCInfo^.BasePath + '.IX', WCInfo^.BasePath + '.ix');
+    End;
+  CreateMsgBase := WCInfo^.Error;
   End;
 
 
@@ -462,35 +538,114 @@ Function WCMsgObj.UnLockMsgBase: Boolean;
   End;
 
 
-{ ---- what changes the base: not in phase 1 ---- }
+{ ---- writing ---- }
+
+Function Civil2Days(Y, M, D: LongInt): LongInt;
+  {days since 1-1-1900 of a date of the calendar of today}
+  Var
+    Yy, Era, Yoe, Doy, Doe, Mp: LongInt;
+
+  Begin
+  If M <= 2 Then
+    Yy := Y - 1
+  Else
+    Yy := Y;
+  Era := Yy Div 400;
+  Yoe := Yy - Era * 400;
+  If M > 2 Then
+    Mp := M - 3
+  Else
+    Mp := M + 9;
+  Doy := (153 * Mp + 2) Div 5 + D - 1;
+  Doe := Yoe * 365 + Yoe Div 4 - Yoe Div 100 + Doy;
+  Civil2Days := Era * 146097 + Doe - 719468 + 25567;
+  End;
+
+
+Function CanWrite(Var M: WCMsgObj): Boolean;
+  Begin
+  If (Not M.WCInfo^.Opened) Or M.WCInfo^.ReadOnly Then
+    Begin
+    M.WCInfo^.Error := wcReadOnly;
+    CanWrite := False;
+    End
+  Else
+    CanWrite := True;
+  End;
+
+
+Procedure SetFlag(Var M: WCMsgObj; Mask: Word; On: Boolean);
+  Begin
+  If On Then
+    M.WCInfo^.Hdr.MsgFlags := M.WCInfo^.Hdr.MsgFlags Or Mask
+  Else
+    M.WCInfo^.Hdr.MsgFlags := M.WCInfo^.Hdr.MsgFlags And (Not Mask);
+  End;
+
+
+Procedure NowDT(Var D: Word; Var T: LongInt);
+  Var
+    Y, Mo, Dd, Dow, H, Mi, S, S100: Word;
+
+  Begin
+  GetDate(Y, Mo, Dd, Dow);
+  GetTime(H, Mi, S, S100);
+  D := Civil2Days(Y, Mo, Dd);
+  T := LongInt(H) * 3600 + Mi * 60 + S;
+  End;
+
+
+Procedure RecalcStatus(Var M: WCMsgObj);
+  {the status record from the keys: ReCalcMsgStatus of MSGUTIL.PAS}
+  Var
+    St: WCStatusType;
+    K: String;
+    Ref: LongInt;
+
+  Begin
+  M.WCInfo^.Fb.GetRec(1, St);
+  If M.WCInfo^.Fb.BTError <> 0 Then
+    Exit;
+  St.ActiveMsg := M.WCInfo^.Fb.GetKeyCount(1) - M.WCInfo^.Fb.GetKeyCount(6);
+  K := '';
+  M.WCInfo^.Fb.FirstKey(1, K, Ref);
+  If M.WCInfo^.Fb.BTError = 0 Then
+    St.LowMsg := WCKeyToWord(K)
+  Else
+    St.LowMsg := 0;
+  K := '';
+  M.WCInfo^.Fb.LastKey(1, K, Ref);
+  If (M.WCInfo^.Fb.BTError = 0) And (WCKeyToWord(K) > St.HighMsg) Then
+    St.HighMsg := WCKeyToWord(K);
+  M.WCInfo^.Fb.PutRec(1, St);
+  End;
+
 
 Procedure WCMsgObj.SetDest(Var Addr: AddrType);
   Begin
-  WCInfo^.Error := wcReadOnly;
   End;
 
 
 Procedure WCMsgObj.SetOrig(Var Addr: AddrType);
   Begin
-  WCInfo^.Error := wcReadOnly;
   End;
 
 
 Procedure WCMsgObj.SetFrom(Name: String);
   Begin
-  WCInfo^.Error := wcReadOnly;
+  WCInfo^.Hdr.From := Copy(Name, 1, 36);
   End;
 
 
 Procedure WCMsgObj.SetTo(Name: String);
   Begin
-  WCInfo^.Error := wcReadOnly;
+  WCInfo^.Hdr.To_ := Copy(Name, 1, 36);
   End;
 
 
 Procedure WCMsgObj.SetSubj(Str: String);
   Begin
-  WCInfo^.Error := wcReadOnly;
+  WCInfo^.Hdr.Subject := Copy(Str, 1, 72);
   End;
 
 
@@ -500,8 +655,10 @@ Procedure WCMsgObj.SetCost(SCost: Word);
 
 
 Procedure WCMsgObj.SetRefer(SRefer: LongInt);
+  {the number of the message this one answers (Reference); the answered message gets "has replies" when this one is written}
   Begin
-  WCInfo^.Error := wcReadOnly;
+  If (SRefer >= 0) And (SRefer <= 65535) Then
+    WCInfo^.Hdr.Reference := SRefer;
   End;
 
 
@@ -511,14 +668,53 @@ Procedure WCMsgObj.SetSeeAlso(SAlso: LongInt);
 
 
 Procedure WCMsgObj.SetDate(SDate: String);
+  {MM-DD-YY or MM-DD-YYYY}
+  Var
+    M, D, Y, Code: Integer;
+    YL: LongInt;
+
   Begin
-  WCInfo^.Error := wcReadOnly;
+  Val(Copy(SDate, 1, 2), M, Code);
+  If Code <> 0 Then
+    Exit;
+  Val(Copy(SDate, 4, 2), D, Code);
+  If Code <> 0 Then
+    Exit;
+  If Length(SDate) >= 10 Then
+    Val(Copy(SDate, 7, 4), Y, Code)
+  Else
+    Val(Copy(SDate, 7, 2), Y, Code);
+  If (Code <> 0) Or (M < 1) Or (M > 12) Or (D < 1) Or (D > 31) Then
+    Exit;
+  If Y < 100 Then
+    Begin
+    If Y < 80 Then
+      YL := 2000 + Y
+    Else
+      YL := 1900 + Y;
+    End
+  Else
+    YL := Y;
+  WCInfo^.Hdr.DateD := Civil2Days(YL, M, D);
   End;
 
 
 Procedure WCMsgObj.SetTime(STime: String);
+  {HH:MM or HH:MM:SS}
+  Var
+    H, Mi, S, Code: Integer;
+
   Begin
-  WCInfo^.Error := wcReadOnly;
+  Val(Copy(STime, 1, 2), H, Code);
+  If Code <> 0 Then
+    Exit;
+  Val(Copy(STime, 4, 2), Mi, Code);
+  If Code <> 0 Then
+    Exit;
+  S := 0;
+  If Length(STime) >= 8 Then
+    Val(Copy(STime, 7, 2), S, Code);
+  WCInfo^.Hdr.DateT := LongInt(H) * 3600 + Mi * 60 + S;
   End;
 
 
@@ -529,13 +725,20 @@ Procedure WCMsgObj.SetLocal(LS: Boolean);
 
 Procedure WCMsgObj.SetRcvd(RS: Boolean);
   Begin
-  WCInfo^.Error := wcReadOnly;
+  SetFlag(Self, wcfReceived, RS);
+  If RS Then
+    NowDT(WCInfo^.Hdr.ReadD, WCInfo^.Hdr.ReadT)
+  Else
+    Begin
+    WCInfo^.Hdr.ReadD := 65535;
+    WCInfo^.Hdr.ReadT := -1;
+    End;
   End;
 
 
 Procedure WCMsgObj.SetPriv(PS: Boolean);
   Begin
-  WCInfo^.Error := wcReadOnly;
+  SetFlag(Self, wcfPrivate, PS);
   End;
 
 
@@ -551,7 +754,6 @@ Procedure WCMsgObj.SetKillSent(SS: Boolean);
 
 Procedure WCMsgObj.SetSent(SS: Boolean);
   Begin
-  WCInfo^.Error := wcReadOnly;
   End;
 
 
@@ -562,6 +764,7 @@ Procedure WCMsgObj.SetFAttach(SS: Boolean);
 
 Procedure WCMsgObj.SetReqRct(SS: Boolean);
   Begin
+  SetFlag(Self, wcfReceipt, SS);
   End;
 
 
@@ -582,20 +785,135 @@ Procedure WCMsgObj.SetFileReq(SS: Boolean);
 
 Procedure WCMsgObj.DoChar(Ch: Char);
   Begin
-  WCInfo^.Error := wcReadOnly;
+  If (Not WCInfo^.Writing) Or (Ch = #0) Or (Ch = #10) Or (Ch = #26) Then
+    Exit;
+  If WCInfo^.TextLen < WCMaxText - 1 Then
+    Begin
+    WCInfo^.Rec^.Text[WCInfo^.TextLen] := Ord(Ch);
+    Inc(WCInfo^.TextLen);
+    End;
   End;
 
 
-Function WCMsgObj.WriteMsg: Word;
+Procedure WCMsgObj.DoKludgeLn(Str: String);
   Begin
-  WCInfo^.Error := wcReadOnly;
-  WriteMsg := wcReadOnly;
+  {Wildcat has no kludge lines}
   End;
 
 
 Procedure WCMsgObj.StartNewMsg;
   Begin
-  WCInfo^.Error := wcReadOnly;
+  FillChar(WCInfo^.Hdr, SizeOf(WCInfo^.Hdr), 0);
+  WCInfo^.Hdr.ReadD := 65535;
+  WCInfo^.Hdr.ReadT := -1;
+  NowDT(WCInfo^.Hdr.DateD, WCInfo^.Hdr.DateT);
+  WCInfo^.Found := False;
+  WCInfo^.HdrLoaded := False;
+  WCInfo^.TextLen := 0;
+  WCInfo^.TxtPos := 0;
+  WCInfo^.TextLoaded := True;            {the buffer is the new text}
+  WCInfo^.Writing := WCInfo^.Opened And (Not WCInfo^.ReadOnly);
+  End;
+
+
+Procedure MarkReplies(Var M: WCMsgObj; Num: Word);
+  {the answered message gets the flag "has replies"; the keys do not depend on it}
+  Var
+    Ref: LongInt;
+    Len: Word;
+
+  Begin
+  Ref := 0;
+  M.WCInfo^.Fb.FindKey(1, WCWordToKey(Num), Ref);
+  If M.WCInfo^.Fb.BTError <> 0 Then
+    Exit;
+  Len := WCHeadSize + WCMaxText + 1;
+  M.WCInfo^.Fb.GetVarRec(Ref, M.WCInfo^.Rec^, Len);
+  If (M.WCInfo^.Fb.BTError = 0) And (Len >= WCHeadSize) And ((M.WCInfo^.Rec^.Hdr.MsgFlags And wcfHasReplies) = 0) Then
+    Begin
+    M.WCInfo^.Rec^.Hdr.MsgFlags := M.WCInfo^.Rec^.Hdr.MsgFlags Or wcfHasReplies;
+    M.WCInfo^.Fb.PutVarRec(Ref, M.WCInfo^.Rec^, Len);
+    End;
+  M.WCInfo^.Fb.BTError := 0;
+  End;
+
+
+Function WCMsgObj.WriteMsg: Word;
+  Var
+    St: WCStatusType;
+    K: String;
+    Ref, High: LongInt;
+    KeyNr: Word;
+    Len: Word;
+
+  Begin
+  WriteMsg := wcReadOnly;
+  If (Not CanWrite(Self)) Or (Not WCInfo^.Writing) Then
+    Exit;
+  WCInfo^.Error := 0;
+  WCInfo^.Fb.GetRec(1, St);
+  If WCInfo^.Fb.BTError <> 0 Then
+    Begin
+    WCInfo^.BtError := WCInfo^.Fb.BTError;
+    WCInfo^.Error := wcWriteError;
+    WriteMsg := WCInfo^.Error;
+    Exit;
+    End;
+  High := St.HighMsg;
+  K := '';
+  WCInfo^.Fb.LastKey(1, K, Ref);
+  If (WCInfo^.Fb.BTError = 0) And (WCKeyToWord(K) > High) Then
+    High := WCKeyToWord(K);
+  If High >= 65535 Then
+    Begin
+    WCInfo^.Error := wcFull;
+    WriteMsg := wcFull;
+    Exit;
+    End;
+  With WCInfo^.Hdr Do
+    Begin
+    Status := 0;
+    MsgNumber := High + 1;
+    MsgBytes := WCInfo^.TextLen + 1;
+    If (To_ <> '') And (Upper(To_) <> 'ALL') Then
+      MsgFlags := MsgFlags Or wcfReceiveable;
+    End;
+  WCInfo^.Rec^.Text[WCInfo^.TextLen] := 26;
+  WCInfo^.Rec^.Hdr := WCInfo^.Hdr;
+  Len := WCHeadSize + WCInfo^.Hdr.MsgBytes;
+  Ref := WCInfo^.Fb.AddVarRec(WCInfo^.Rec^, Len);
+  If WCInfo^.Fb.BTError <> 0 Then
+    Begin
+    WCInfo^.BtError := WCInfo^.Fb.BTError;
+    WCInfo^.Error := wcWriteError;
+    WriteMsg := WCInfo^.Error;
+    Exit;
+    End;
+  For KeyNr := 1 To 6 Do
+    Begin
+    K := WCBuildKey(WCInfo^.Hdr, KeyNr);
+    If K <> '' Then
+      WCInfo^.Fb.AddKey(KeyNr, Ref, K);
+    End;
+  If WCInfo^.Hdr.Reference <> 0 Then
+    MarkReplies(Self, WCInfo^.Hdr.Reference);
+  RecalcStatus(Self);
+  WCInfo^.Fb.Flush;
+  WCInfo^.TextLoaded := False;
+  WCInfo^.Writing := False;
+  WCInfo^.Found := True;
+  WCInfo^.CurRef := Ref;
+  WCInfo^.CurNum := WCInfo^.Hdr.MsgNumber;
+  WCInfo^.CurKey := WCWordToKey(WCInfo^.CurNum);
+  WCInfo^.HdrLoaded := True;
+  WCInfo^.TextLen := WCInfo^.Hdr.MsgBytes;
+  WCInfo^.TxtPos := 0;
+  If WCInfo^.Fb.BTError <> 0 Then
+    Begin
+    WCInfo^.BtError := WCInfo^.Fb.BTError;
+    WCInfo^.Error := wcWriteError;
+    End;
+  WriteMsg := WCInfo^.Error;
   End;
 
 
@@ -605,20 +923,77 @@ Procedure WCMsgObj.SetMailType(MT: MsgMailType);
 
 
 Procedure WCMsgObj.ReWriteHdr;
+  {the header of the current message is saved; the keys that changed are changed (UpdateMsgRec of MSGUTIL.PAS); the text stays}
+  Var
+    Ref: LongInt;
+    Len: Word;
+    Old: WCHeadType;
+    KeyNr: Word;
+    Ko, Kn: String;
+
   Begin
-  WCInfo^.Error := wcReadOnly;
+  If (Not CanWrite(Self)) Or WCInfo^.Writing Or (Not WCInfo^.Found) Then
+    Exit;
+  WCInfo^.Error := 0;
+  Ref := WCInfo^.CurRef;
+  Len := WCHeadSize + WCMaxText + 1;
+  WCInfo^.Fb.GetVarRec(Ref, WCInfo^.Rec^, Len);
+  If (WCInfo^.Fb.BTError <> 0) Or (Len < WCHeadSize) Then
+    Begin
+    WCInfo^.BtError := WCInfo^.Fb.BTError;
+    WCInfo^.Error := wcWriteError;
+    WCInfo^.TextLoaded := False;
+    Exit;
+    End;
+  Old := WCInfo^.Rec^.Hdr;
+  WCInfo^.Hdr.MsgNumber := Old.MsgNumber;
+  WCInfo^.Hdr.MsgBytes := Old.MsgBytes;
+  WCInfo^.Hdr.Status := 0;
+  For KeyNr := 2 To 6 Do
+    Begin
+    Ko := WCBuildKey(Old, KeyNr);
+    Kn := WCBuildKey(WCInfo^.Hdr, KeyNr);
+    If (Ko <> '') And (Ko <> Kn) Then
+      WCInfo^.Fb.DeleteKey(KeyNr, Ref, Ko);
+    End;
+  WCInfo^.Rec^.Hdr := WCInfo^.Hdr;
+  WCInfo^.Fb.PutVarRec(Ref, WCInfo^.Rec^, Len);
+  For KeyNr := 2 To 6 Do
+    Begin
+    Ko := WCBuildKey(Old, KeyNr);
+    Kn := WCBuildKey(WCInfo^.Hdr, KeyNr);
+    If (Kn <> '') And (Ko <> Kn) Then
+      WCInfo^.Fb.AddKey(KeyNr, Ref, Kn);
+    End;
+  RecalcStatus(Self);
+  WCInfo^.Fb.Flush;
+  WCInfo^.TextLen := WCInfo^.Hdr.MsgBytes;
+  WCInfo^.TextLoaded := True;
+  If WCInfo^.Fb.BTError <> 0 Then
+    Begin
+    WCInfo^.BtError := WCInfo^.Fb.BTError;
+    WCInfo^.Error := wcWriteError;
+    End;
   End;
 
 
 Procedure WCMsgObj.DeleteMsg;
+  {marks the message deleted (flag and key 6), as the sysop's delete of Wildcat does; the message is gone when Wildcat packs the base}
   Begin
-  WCInfo^.Error := wcReadOnly;
+  If (Not CanWrite(Self)) Or (Not WCInfo^.Found) Then
+    Exit;
+  If Not WCInfo^.HdrLoaded Then
+    MsgStartUp;
+  If Not WCInfo^.HdrLoaded Then
+    Exit;
+  SetFlag(Self, wcfDeleted, True);
+  ReWriteHdr;
   End;
 
 
 Procedure WCMsgObj.SetEcho(ES: Boolean);
   Begin
-  WCInfo^.Error := wcReadOnly;
+  SetFlag(Self, wcfEchoFlag, ES);
   End;
 
 
@@ -637,6 +1012,7 @@ Function WCMsgObj.GetLastRead(UNum: LongInt): LongInt;
 
 Procedure WCMsgObj.SeekFirst(MsgNum: LongInt);
   Begin
+  WCInfo^.Writing := False;
   WCInfo^.Found := False;
   WCInfo^.HdrLoaded := False;
   WCInfo^.TextLoaded := False;
@@ -861,7 +1237,10 @@ Function WCMsgObj.GetTime: String;
 
 Function WCMsgObj.GetRefer: LongInt;
   Begin
-  GetRefer := 0;                           {ThreadRef / Reference: not known yet}
+  If WCInfo^.HdrLoaded Then
+    GetRefer := WCInfo^.Hdr.Reference      {the message answered; ThreadRef is always 0 in the samples and is left alone}
+  Else
+    GetRefer := 0;
   End;
 
 
