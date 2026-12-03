@@ -23,6 +23,8 @@ Function  fdRead(Fd: LongInt; Buf: Pointer; Len: LongInt): LongInt;
 Function  fdWrite(Fd: LongInt; Buf: Pointer; Len: LongInt): LongInt;
 Function  fdWait(Fd: LongInt; TimeoutMs: LongInt): Boolean;
   { True when there is something to read, or the other end has gone (a read will say); False on time-out }
+Function  fdWaitAny(Const Fds: Array Of LongInt; Var Ready: Array Of Boolean; TimeoutMs: LongInt): LongInt;
+  { fdWait for several descriptors (the keyboard and a socket): Ready[i] says which can be read; the number ready, 0 on time-out (Windows: looks at each in turn, in slices of a few ms) }
 Procedure fdClose(Fd: LongInt);
 Procedure fdShutdown(Fd: LongInt);
   { a socket: tell the other end that this one is done; anything else: nothing }
@@ -99,6 +101,36 @@ Function fdWait(Fd: LongInt; TimeoutMs: LongInt): Boolean;
   If R <= 0 Then
     Exit;
   fdWait := (P.revents And (POLLIN Or POLLHUP Or POLLERR)) <> 0;
+  End;
+
+
+Function fdWaitAny(Const Fds: Array Of LongInt; Var Ready: Array Of Boolean; TimeoutMs: LongInt): LongInt;
+  Var
+    P: Array Of TPollFd;
+    i, N: Integer;
+
+  Begin
+  N := Length(Fds);
+  SetLength(P, N + 1);
+  For i := 0 To N - 1 Do
+    Begin
+    P[i].fd := Fds[i];
+    P[i].events := POLLIN;
+    P[i].revents := 0;
+    End;
+  fdWaitAny := 0;
+  If fpPoll(@P[0], N, TimeoutMs) <= 0 Then
+    Begin
+    For i := 0 To N - 1 Do
+      Ready[i] := False;
+    Exit;
+    End;
+  For i := 0 To N - 1 Do
+    Begin
+    Ready[i] := (P[i].revents And (POLLIN Or POLLHUP Or POLLERR)) <> 0;
+    If Ready[i] Then
+      Inc(fdWaitAny);
+    End;
   End;
 
 
@@ -643,6 +675,28 @@ Function fdWait(Fd: LongInt; TimeoutMs: LongInt): Boolean;
     Else
       fdWait := True;                    { a file: a read does not wait }
     End;
+  End;
+
+
+Function fdWaitAny(Const Fds: Array Of LongInt; Var Ready: Array Of Boolean; TimeoutMs: LongInt): LongInt;
+  Var
+    i: Integer;
+    T0: QWord;
+
+  Begin
+  T0 := GetTickCount64;
+  Repeat
+    fdWaitAny := 0;
+    For i := 0 To High(Fds) Do
+      Begin
+      Ready[i] := fdWait(Fds[i], 0);
+      If Ready[i] Then
+        Inc(fdWaitAny);
+      End;
+    If (fdWaitAny > 0) Or ((TimeoutMs >= 0) And (GetTickCount64 - T0 >= QWord(TimeoutMs))) Then
+      Exit;
+    Sleep(5);
+  Until False;
   End;
 
 

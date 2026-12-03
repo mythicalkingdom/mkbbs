@@ -28,6 +28,8 @@ Procedure InstallKeyboard;
 
 Implementation
 
+{$IFDEF UNIX}
+
 Uses Keyboard, Mouse, BaseUnix, Termio, MKCp437;
 
 Var
@@ -505,6 +507,17 @@ Procedure InstallKeyboard;
   D.GetShiftState := @DrvShift;
   SetKeyboardDriver(D);
   End;
+
+
+{$ELSE}
+
+{ Windows: the keyboard unit of Free Pascal reads the console itself (a lone Esc, Ctrl and Alt keys, the mouse) and needs nothing from here }
+
+Procedure InstallKeyboard;
+  Begin
+  End;
+
+{$ENDIF}
 
 
 End.

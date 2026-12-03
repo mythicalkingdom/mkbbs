@@ -48,7 +48,7 @@ Function StatsScreen(RunDir: String): String;
 Implementation
 
 Uses
-  MKFile, BaseUnix, Sockets, Dos, MKString, MKGlobT, MKComAbs, MKSess, MKCp437, MKNodeHost, MKNet, MKChatCore, Classes;
+  MKFile, MKSock, MKPlat, Dos, MKString, MKGlobT, MKComAbs, MKSess, MKCp437, MKNodeHost, MKNet, MKChatCore, Classes;
 
 
 Const
@@ -173,7 +173,7 @@ Function NowMs: Int64;
 Function CurU: LongInt;
   {The server's clock now: the last frame's time plus what has passed here since}
   Begin
-  CurU := FrameU + (fpTime - FrameLocal);
+  CurU := FrameU + (MKUnixTime - FrameLocal);
   End;
 
 
@@ -455,7 +455,6 @@ Procedure Flush;
 
 Function OpenSock(RunDir: String): Boolean;
   Var
-    A: TUnixSockAddr;
     Path: String;
 
   Begin
@@ -463,19 +462,10 @@ Function OpenSock(RunDir: String): Boolean;
   Path := RunDir + '/mailer.sock';
   If Length(Path) > 100 Then
     Exit;
-  Sock := fpSocket(AF_UNIX, SOCK_STREAM, 0);
+  Sock := skUnixConnect(Path);
   If Sock < 0 Then
     Exit;
-  FillChar(A, SizeOf(A), 0);
-  A.family := AF_UNIX;
-  Move(Path[1], A.path, Length(Path));
-  If fpConnect(Sock, @A, SizeOf(A)) <> 0 Then
-    Begin
-    fpClose(Sock);
-    Sock := -1;
-    Exit;
-    End;
-  fpFcntl(Sock, F_SETFL, fpFcntl(Sock, F_GETFL) Or O_NONBLOCK);
+  skSetNonBlock(Sock, True);
   OpenSock := True;
   End;
 
@@ -484,7 +474,7 @@ Procedure SendCmd(S: String);
   Begin
   S := S + #10;
   If Sock >= 0 Then
-    fpSend(Sock, @S[1], Length(S), MSG_NOSIGNAL);
+    skSend(Sock, @S[1], Length(S));
   End;
 
 
@@ -499,7 +489,7 @@ Procedure ParseFrame;
 
   Begin
   NumLinks := 0;
-  FrameLocal := fpTime;
+  FrameLocal := MKUnixTime;
   Ms := NowMs;
   For i := 1 To NumFrame Do
     Begin
@@ -507,7 +497,7 @@ Procedure ParseFrame;
     If Copy(L, 1, 6) = 'STATE ' Then
       Begin
       FrameU := Str2Long(Copy(L, 7, 20));
-      FrameLocal := fpTime;
+      FrameLocal := MKUnixTime;
       End
     Else If Copy(L, 1, 3) = 'ME ' Then
       Begin
@@ -651,7 +641,7 @@ Procedure ReadSock;
   If Sock < 0 Then
     Exit;
   Repeat
-    N := fpRecv(Sock, @Buf[0], SizeOf(Buf), MSG_NOSIGNAL);
+    N := skRecv(Sock, @Buf[0], SizeOf(Buf));
     If N = 0 Then
       Begin
       Gone := True;
@@ -659,7 +649,7 @@ Procedure ReadSock;
       End;
     If N < 0 Then
       Begin
-      If fpGetErrno <> ESysEAGAIN Then
+      If Not skWouldBlock Then
         Gone := True;
       Exit;
       End;
@@ -708,7 +698,7 @@ Procedure ReadSock;
           Msg := Copy(L, 5, 70);
           If Copy(L, 1, 3) = 'ERR' Then
             Msg := 'Not done: ' + Msg;
-          MsgUntil := fpTime + 5;
+          MsgUntil := MKUnixTime + 5;
           Dirty := True;
           End;
         End;
@@ -982,7 +972,7 @@ Procedure Draw;
     End;
   { keys }
   FillAt(Rows, 1, Cols, aKey, ' ');
-  If (Msg <> '') And (fpTime < MsgUntil) Then
+  If (Msg <> '') And (MKUnixTime < MsgUntil) Then
     PutAt(Rows, 2, aKey, Pad(Msg, 76))
   Else
     Begin
@@ -1116,7 +1106,7 @@ Function ResolveHost(Const AddrS: String; Var Host: String): Boolean;
   If Not ParseAddr(AddrS, Cur, A) Then
     Begin
     Msg := AddrS + ' is not an address';
-    MsgUntil := fpTime + 5;
+    MsgUntil := MKUnixTime + 5;
     ResolveHost := False;
     Exit;
     End;
@@ -1126,12 +1116,12 @@ Function ResolveHost(Const AddrS: String; Var Host: String): Boolean;
     If Port <> 0 Then
       Host := NetJoinHostPort(Host, Port);
     Msg := 'Calling ' + Host + ' (from the nodelist)';
-    MsgUntil := fpTime + 5;
+    MsgUntil := MKUnixTime + 5;
     End
   Else
     Begin
     Msg := 'No host for ' + AddrS + ': ' + Why + '; type one';
-    MsgUntil := fpTime + 6;
+    MsgUntil := MKUnixTime + 6;
     ResolveHost := False;
     End;
   End;
@@ -1229,7 +1219,7 @@ Procedure RequestDialog;
       If (V[1] = '') Or (RequestLine(V[4]) = '') Then
         Begin
         Msg := 'The address and at least one file name are needed';
-        MsgUntil := fpTime + 4;
+        MsgUntil := MKUnixTime + 4;
         Cur := 1;
         If V[1] <> '' Then
           Cur := 4;
@@ -1244,7 +1234,7 @@ Procedure RequestDialog;
         If V[5] = 'Y' Then T := '1';
         SendCmd('REQ ' + V[1] + ' ' + V[2] + ' ' + V[3] + ' ' + T + ' ' + RequestLine(V[4]));
         Msg := 'Request sent';
-        MsgUntil := fpTime + 6;
+        MsgUntil := MKUnixTime + 6;
         Done := True;
         End;
       End;
@@ -1288,7 +1278,7 @@ Function EvLoad(RunDir: String): Boolean;
     Line, W: String;
     Fl: Array[1..14] Of String;
     k, p: Word;
-    St: Stat;
+    St: TMKStat;
 
   Begin
   EvLoad := False;
@@ -1345,7 +1335,7 @@ Function EvLoad(RunDir: String): Boolean;
     End;
   Close(F);
   If IoResult <> 0 Then;
-  EvStale := (mfFpStat(RunDir + '/events.info', St) = 0) And (fpTime - LongInt(St.st_mtime) > 15);
+  EvStale := (mfFpStat(RunDir + '/events.info', St) = 0) And (MKUnixTime - LongInt(St.st_mtime) > 15);
   EvLoad := True;
   End;
 
@@ -1445,7 +1435,7 @@ Function EventsScreen(RunDir: String): String;
     If EvBlocked <> 0 Then
       PutAt(Rows - 2, 3, aBad, 'The BBS is closed to new callers (an exclusive event is waiting or running).' + '                    ');
     FillAt(Rows, 1, Cols, aKey, ' ');
-    If (Msg2 <> '') And (fpTime < MsgU) Then
+    If (Msg2 <> '') And (MKUnixTime < MsgU) Then
       PutAt(Rows, 2, aKey, Pad(Msg2, 76))
     Else
       Begin
@@ -1460,8 +1450,8 @@ Function EventsScreen(RunDir: String): String;
 
   Begin
   EventsScreen := '';
-  FrameU := fpTime;                    {CurU and ClockOf: the clock of this machine}
-  FrameLocal := fpTime;
+  FrameU := MKUnixTime;                    {CurU and ClockOf: the clock of this machine}
+  FrameLocal := MKUnixTime;
   If Not EvLoad(RunDir) Then
     Begin
     EventsScreen := 'No events: mklisten has no "events" section (no ' + RunDir + '/events.info).';
@@ -1508,14 +1498,14 @@ Function EventsScreen(RunDir: String): String;
         'R': If (EvCount > 0) And (Sel >= 1) Then
                Begin
                Msg2 := 'Run event ' + Num(EvRows[Sel].N) + ' now?  Y / N';
-               MsgU := fpTime + 30;
+               MsgU := MKUnixTime + 30;
                DrawEv;
                Flush;
                Ask := UpCase(GetKey(30000));
                If Ask = 'Y' Then
                  Begin
                  mfAssign(F, RunDir + '/events.cmd');
-                                If mfFpAccess(RunDir + '/events.cmd', F_OK) = 0 Then mfAppend(F) Else mfRewrite(F);
+                                If mfFpAccess(RunDir + '/events.cmd', mfF_OK) = 0 Then mfAppend(F) Else mfRewrite(F);
                  If IoResult = 0 Then
                    Begin
                    WriteLn(F, 'RUN ', EvRows[Sel].N);
@@ -1528,7 +1518,7 @@ Function EventsScreen(RunDir: String): String;
                Else
                  Msg2 := 'Not run';
                If IoResult <> 0 Then;
-               MsgU := fpTime + 4;
+               MsgU := MKUnixTime + 4;
                End;
         End;
       End;
@@ -1652,7 +1642,7 @@ Function ChatScreen(RunDir: String): String;
     If Count = 0 Then
       PutAt(Rows - 7, 3, aDim, 'Nobody is in the room.');
     FillAt(Rows, 1, Cols, aKey, ' ');
-    If (Msg2 <> '') And (fpTime < MsgU) Then
+    If (Msg2 <> '') And (MKUnixTime < MsgU) Then
       PutAt(Rows, 2, aKey, Pad(Msg2, 76))
     Else
       Begin
@@ -1714,12 +1704,12 @@ Function ChatScreen(RunDir: String): String;
                Else
                  ChatSysopLine(RunDir, 'N', People[Sel].Name + ' may speak again');
                Msg2 := 'node ' + Num(People[Sel].Node) + Copy(' muted for 5 minutes', 1, 20 * Ord(UpCase(C) = 'M')) + Copy(' may speak again', 1, 16 * Ord(UpCase(C) = 'U'));
-               MsgU := fpTime + 4;
+               MsgU := MKUnixTime + 4;
                End;
         'K', 'B': If Count > 0 Then
                Begin
                Msg2 := Copy('Remove', 1, 6 * Ord(UpCase(C) = 'K')) + Copy('Ban (remove, and never again)', 1, 29 * Ord(UpCase(C) = 'B')) + ' node ' + Num(People[Sel].Node) + ' (' + People[Sel].Real + ')?  Y / N';
-               MsgU := fpTime + 30;
+               MsgU := MKUnixTime + 30;
                DrawChat;
                Flush;
                Ask := UpCase(GetKey(30000));
@@ -1737,7 +1727,7 @@ Function ChatScreen(RunDir: String): String;
                  End
                Else
                  Msg2 := 'Nothing done';
-               MsgU := fpTime + 4;
+               MsgU := MKUnixTime + 4;
                End;
         'T', 'N', 'A': Begin
                Case UpCase(C) Of
@@ -1758,7 +1748,7 @@ Function ChatScreen(RunDir: String): String;
                  End
                Else
                  Msg2 := 'Nothing sent';
-               MsgU := fpTime + 3;
+               MsgU := MKUnixTime + 3;
                LastLoad := 0;
                End;
         End;
@@ -1870,8 +1860,8 @@ Function StatsScreen(RunDir: String): String;
       'Y': Begin T0 := DayNum(Y, 1, 1); Title := Num(Y); End;
       Else Begin T0 := DayNum(Y, M, 1); Title := 'this month'; End;
       End;
-    FrameU := fpTime;
-    FrameLocal := fpTime;
+    FrameU := MKUnixTime;
+    FrameLocal := MKUnixTime;
     { the files of the months from the start of the period to now (the start can be in the month before) }
     Y0 := Y;
     M0 := M;
@@ -2131,8 +2121,8 @@ Function MailerScreen(RunDir: String): String;
   MeName := '';
   MeVersion := '';
   MeStarted := 0;
-  FrameU := fpTime;
-  FrameLocal := fpTime;
+  FrameU := MKUnixTime;
+  FrameLocal := MKUnixTime;
   Rows := 25;
   If ComSession^.GetWindowSize(Cols_, Rows_) Then
     If (Rows_ > 25) And (Rows_ <= MaxRows) Then
@@ -2156,7 +2146,7 @@ Function MailerScreen(RunDir: String): String;
       Dirty := False;
       LastDraw := NowMs;
       End
-    Else If (Msg <> '') And (fpTime >= MsgUntil) Then
+    Else If (Msg <> '') And (MKUnixTime >= MsgUntil) Then
       Dirty := True;
     C := GetKey(100);
     If C = #0 Then
@@ -2195,7 +2185,7 @@ Function MailerScreen(RunDir: String): String;
         'X': If (SelSess >= 1) And (SelSess <= NumSess) Then
                Begin
                Msg := 'End the session with ' + Sess[SelSess].Remote + '?  Y / N';
-               MsgUntil := fpTime + 30;
+               MsgUntil := MKUnixTime + 30;
                Draw;
                Flush;
                Ask := UpCase(GetKey(30000));
@@ -2203,13 +2193,13 @@ Function MailerScreen(RunDir: String): String;
                  SendCmd('ABORT ' + Num(Sess[SelSess].Id))
                Else
                  Msg := 'Not ended';
-               MsgUntil := fpTime + 3;
+               MsgUntil := MKUnixTime + 3;
                End;
         End;
       End;
   Until False;
   If Sock >= 0 Then
-    fpClose(Sock);
+    skClose(Sock);
   Sock := -1;
   ComSession^.SendStr(Esc + '[0;37;40m' + Esc + '[2J' + Esc + '[H');
   CommFlushOut;

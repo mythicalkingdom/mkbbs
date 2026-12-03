@@ -61,10 +61,16 @@ if [ $fail = 0 ]; then
     echo "wincheck: MK.pas and all its units compile for win64"
   else echo "wincheck: MK.pas FAILED for win64"; grep -E "Error|Fatal" build/win/mk.log | head -5; fail=1; fi
 fi
-# mklisten (the listener) for win64
+# every other program (a source that starts with "Program") for win64
 if [ $fail = 0 ]; then
-  if MK_WIN64_UNITS="$U" tools/winfpc.sh -vewn -s src/MKListen.pas > build/win/mklisten.log 2>&1; then
-    echo "wincheck: MKListen.pas compiles for win64"
-  else echo "wincheck: MKListen.pas FAILED for win64"; grep -E "Error|Fatal" build/win/mklisten.log | head -5; fail=1; fi
+  n=0; bad=""
+  for f in $(grep -il "^ *program " src/*.pas); do
+    b=$(basename $f .pas)
+    [ "$b" = MK ] && continue
+    n=$((n+1))
+    if ! MK_WIN64_UNITS="$U" tools/winfpc.sh -vewn -s $f > build/win/prog-$b.log 2>&1; then bad="$bad $b"; fi
+  done
+  if [ -z "$bad" ]; then echo "wincheck: all $n other programs compile for win64"
+  else echo "wincheck: programs FAILED for win64:$bad"; for b in $bad; do grep -E "Error|Fatal" build/win/prog-$b.log | head -2; done; fail=1; fi
 fi
 exit $fail

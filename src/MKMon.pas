@@ -41,7 +41,7 @@ Program MKMon;
 }
 
 Uses
-  BaseUnix, Unix, Sockets, Dos, sha1,
+  MKFdIO, MKSock, MKProc, MKPlat, Dos, sha1,
   MKString, MKFile, MKGlobT, MKComAbs, MKSess, MKMonMail, MKCfgAbs, MKRCfgMK, MKCfgNew, MKRCfgRA, MKCfgQB, MKCfgSB, MKPty;
 
 
@@ -108,7 +108,7 @@ Function ClockStr(T: LongInt): String;
 
   Begin
   GetTime(H, Mi, S, S100);               {local time of day, minus the time since T}
-  Secs := (LongInt(H) * 3600 + Mi * 60 + S) - (fpTime - T);
+  Secs := (LongInt(H) * 3600 + Mi * 60 + S) - (MKUnixTime - T);
   Secs := ((Secs Mod 86400) + 86400) Mod 86400;
   ClockStr := Two(Secs Div 3600) + ':' + Two((Secs Div 60) Mod 60);
   End;
@@ -116,7 +116,7 @@ Function ClockStr(T: LongInt): String;
 
 Procedure Delay(Ms: LongInt);
   Begin
-  fpPoll(Nil, 0, Ms);
+  MKDelay(Ms);
   End;
 
 
@@ -223,7 +223,7 @@ Procedure LoadNodes;
     ReadInfo(RunDir + '/' + SR.Name, N, Ok);
     If Ok And (N.Pid > 0) Then
       Begin
-      If (fpKill(N.Pid, 0) = 0) Or (fpGetErrno = ESysEPERM) Then   {the node is still running}
+      If procAlive(N.Pid) Then   {the node is still running}
         Begin
         N.UserName := '';
         N.Status := uoWait;
@@ -267,7 +267,7 @@ Function ShortAddr(Const A: String): String;
 Function NodeLine(Const N: NodeRec): String;
   Begin
   NodeLine := Pad(Long2Str(N.Node), 5) + Pad(N.UserName, 17) + Pad(ActivityStr(N.Status), 14) +
-    Pad(ShortAddr(N.Addr), 22) + Pad(N.Typ, 7) + Pad(ClockStr(N.Start), 7) + DurStr(fpTime - N.Start);
+    Pad(ShortAddr(N.Addr), 22) + Pad(N.Typ, 7) + Pad(ClockStr(N.Start), 7) + DurStr(MKUnixTime - N.Start);
   End;
 
 
@@ -471,9 +471,9 @@ Procedure SendFrame(S: LongInt; Tag: Char; Arg: Byte; Var Data; N: Byte);
     Hd := Hd + Chr(Arg)
   Else If (Tag = 'D') Or (Tag = 'S') Then
     Hd := Hd + Chr(N);
-  fpSend(S, @Hd[1], Length(Hd), MSG_NOSIGNAL);
+  skSend(S, @Hd[1], Length(Hd));
   If ((Tag = 'D') Or (Tag = 'S')) And (N > 0) Then
-    fpSend(S, @Data, N, MSG_NOSIGNAL);
+    skSend(S, @Data, N);
   End;
 
 
@@ -481,7 +481,6 @@ Function OpenSnoop(Node: LongInt): LongInt;
   {Socket to the node, -1 when it cannot be reached}
   Var
     S: LongInt;
-    A: TUnixSockAddr;
     Path: String;
 
   Begin
@@ -489,17 +488,9 @@ Function OpenSnoop(Node: LongInt): LongInt;
   Path := RunDir + '/node' + Long2Str(Node) + '.snoop';
   If Length(Path) > 100 Then
     Exit;
-  S := fpSocket(AF_UNIX, SOCK_STREAM, 0);
+  S := skUnixConnect(Path);
   If S < 0 Then
     Exit;
-  FillChar(A, SizeOf(A), 0);
-  A.family := AF_UNIX;
-  Move(Path[1], A.path, Length(Path));
-  If fpConnect(S, @A, SizeOf(A)) <> 0 Then
-    Begin
-    fpClose(S);
-    Exit;
-    End;
   OpenSnoop := S;
   End;
 
@@ -508,7 +499,6 @@ Function NodeCommand(Node: LongInt; Tag: Char; Arg: Byte): String;
   {One command to a node, returns its answer}
   Var
     S: LongInt;
-    P: TPollFd;
     Buf: Array[0..4095] Of Char;
     N: LongInt;
     T: Word;
@@ -528,12 +518,9 @@ Function NodeCommand(Node: LongInt; Tag: Char; Arg: Byte): String;
   T := 0;
   While (Not FGot) And (T < 40) Do         {up to 2 seconds}
     Begin
-    P.fd := S;
-    P.events := POLLIN;
-    P.revents := 0;
-    If fpPoll(@P, 1, 50) > 0 Then
+    If skWait(S, False, 50) Then
       Begin
-      N := fpRead(S, Buf, SizeOf(Buf));
+      N := skRecv(S, @Buf, SizeOf(Buf));
       If N <= 0 Then
         T := 100
       Else
@@ -542,7 +529,7 @@ Function NodeCommand(Node: LongInt; Tag: Char; Arg: Byte): String;
     Else
       Inc(T);
     End;
-  fpClose(S);
+  skClose(S);
   If FGot Then
     NodeCommand := FDone
   Else
@@ -740,7 +727,6 @@ Function Watch(Node: LongInt; ChatFirst: Boolean): String;
   Var
     S: LongInt;
     Buf: Array[0..4095] Of Char;
-    P: TPollFd;
     N: LongInt;
     C: Char;
     Gone, Typing, Prefix, AskKick, ChatOn: Boolean;
@@ -836,13 +822,10 @@ Function Watch(Node: LongInt; ChatFirst: Boolean): String;
   PendAge := 0;
   FSt := 0;
   Repeat
-    P.fd := S;
-    P.events := POLLIN;
-    P.revents := 0;
     FGot := False;
-    If fpPoll(@P, 1, 50) > 0 Then
+    If skWait(S, False, 50) Then
       Begin
-      N := fpRead(S, Buf, SizeOf(Buf));
+      N := skRecv(S, @Buf, SizeOf(Buf));
       If N <= 0 Then
         Gone := True
       Else
@@ -964,7 +947,7 @@ Function Watch(Node: LongInt; ChatFirst: Boolean): String;
       CommFlushOut;
       End;
   Until Gone;
-  fpClose(S);
+  skClose(S);
   Say(Esc + '[0m' + Esc + '[r' + Esc + '[2J' + Esc + '[H');
   Watch := '';
   End;
@@ -989,22 +972,22 @@ Function LocalMk: String;
     Exit;
     End;
   {one local session at a time: a lock on a file in the run directory (gone with the process)}
-  Lock := mfFpOpen(RunDir + '/local.lock', O_RDWR Or O_CREAT, 438);
+  Lock := mfFpOpen(RunDir + '/local.lock', mfO_RDWR Or mfO_CREAT, 438);
   If Lock < 0 Then
     Begin
     LocalMk := 'Cannot open ' + RunDir + '/local.lock';
     Exit;
     End;
-  If fpFlock(Lock, LOCK_EX Or LOCK_NB) <> 0 Then
+  If Not fdLock(Lock, True) Then
     Begin
-    fpClose(Lock);
+    fdClose(Lock);
     LocalMk := 'The local BBS is already running.';
     Exit;
     End;
   Term := ComSession^.GetTermType;
   R := PtyRun(MkPath, '-L -N' + Long2Str(Str2Long(NodeStr)), Term, Code);
-  fpFlock(Lock, LOCK_UN);
-  fpClose(Lock);
+  fdUnlock(Lock);
+  fdClose(Lock);
   Say(Esc + '[0m' + Esc + '[?25h' + Esc + '[?1049l');     {whatever the BBS left on the terminal}
   If R = ptyNoPty Then
     LocalMk := 'No pseudo terminal for the local BBS.'
@@ -1242,7 +1225,7 @@ While i <= ParamCount Do
   Inc(i);
   End;
 If RunDir = '' Then
-  RunDir := '/tmp/mklisten-' + Long2Str(fpGetUid);
+  RunDir := MKTempDir + 'mklisten-' + MKUserTag;
 FindUserOnFile;
 If Local Then
   Begin

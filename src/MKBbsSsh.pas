@@ -19,7 +19,7 @@ Program MKBbsSsh;
 }
 
 Uses
-  MKFile, BaseUnix, termio, SysUtils, MKComAbs, MKComFd, MKComTelnet, MKComClient;
+  MKFile, MKFdIO, MKSignal, {$IFDEF UNIX}BaseUnix, {$ENDIF}SysUtils, MKComAbs, MKComFd, MKComTelnet, MKComClient;
 
 Var
   Host: String;
@@ -28,7 +28,7 @@ Var
   S: AbsComPtr;
   Tel: TelnetComPtr;
   Err: String;
-  Saved, Raw: Termios;
+  Saved: TFdTty;
   IsTty: Boolean;
   Winch: Boolean;
   Cols, Rows: Word;
@@ -37,14 +37,23 @@ Var
   Buf: Array[0..4095] Of Byte;
   Out: Array[0..4095] Of Char;
   N, k: LongInt;
-  P: Array[0..1] Of TPollFd;
+  Wf: Array[0..1] Of LongInt;
+  Wr: Array[0..1] Of Boolean;
+  Cols2, Rows2: Word;
   SockFd: LongInt;
   Done: Boolean;
 
 
+{$IFDEF UNIX}
 Procedure OnWinch(Sig: cInt); cdecl;
   Begin
   Winch := True;
+  End;
+{$ENDIF}
+
+
+Procedure OnStop;
+  Begin
   End;
 
 
@@ -122,17 +131,17 @@ Function Preamble: String;
 
 Procedure GetSize;
   Var
-    W: TWinSize;
+    C, R: Word;
 
   Begin
   Cols := 80;
   Rows := 24;
   If IsTty Then
-    If fpIoctl(0, TIOCGWINSZ, @W) = 0 Then
-      If (W.ws_col > 0) And (W.ws_row > 0) Then
+    If fdTtySize(0, C, R) Then
+      If (C > 0) And (R > 0) Then
         Begin
-        Cols := W.ws_col;
-        Rows := W.ws_row;
+        Cols := C;
+        Rows := R;
         End;
   End;
 
@@ -140,7 +149,7 @@ Procedure GetSize;
 Procedure Restore;
   Begin
   If IsTty Then
-    TCSetAttr(0, TCSANOW, Saved);
+    fdTtyRestore(0, Saved);
   End;
 
 
@@ -149,7 +158,7 @@ Host := '127.0.0.1';
 Port := 2327;
 ConfName := GetEnvironmentVariable('MKBBSSSH_CONF');
 If ConfName = '' Then
-  ConfName := '/etc/mkbbs/mkbbsssh.conf';
+  ConfName := {$IFDEF UNIX}'/etc/mkbbs/mkbbsssh.conf'{$ELSE}ExtractFilePath(ParamStr(0)) + 'mkbbsssh.conf'{$ENDIF};
 i := 1;
 While i <= ParamCount Do
   Begin
@@ -180,7 +189,7 @@ While i <= ParamCount Do
     End;
   Inc(i);
   End;
-IsTty := TCGetAttr(0, Saved) = 0;
+IsTty := fdIsTerminal(0);
 Winch := False;
 GetSize;
 ClientTerm := GetEnvironmentVariable('TERM');
@@ -199,15 +208,19 @@ Tel := TelnetComPtr(S);
 SockFd := FdComPtr(Tel^.Inner)^.InFd;
 If IsTty Then
   Begin
-  Raw := Saved;
-  CFMakeRaw(Raw);
-  TCSetAttr(0, TCSANOW, Raw);
+  IsTty := fdTtyRaw(0, Saved);
+  {$IFDEF UNIX}
   fpSignal(SIGWINCH, SignalHandler(OnWinch));
+  {$ENDIF}
   End;
-fpSignal(SIGPIPE, SignalHandler(SIG_IGN));
+fdIgnoreBrokenPipe;
 Done := False;
 While Not Done Do
   Begin
+  {$IFDEF WINDOWS}
+  If IsTty And fdTtySize(0, Cols2, Rows2) And ((Cols2 <> Cols) Or (Rows2 <> Rows)) Then
+    Winch := True;                      {there is no SIGWINCH: the size is looked at}
+  {$ENDIF}
   If Winch Then
     Begin
     Winch := False;
@@ -222,23 +235,19 @@ While Not Done Do
     Inc(k);
     End;
   If k > 0 Then
-    fpWrite(1, Out, k);
+    fdWrite(1, @Out, k);
   If Not S^.GetCarrier Then
     Break;
   If Not S^.InEmpty Then
     Continue;
-  P[0].fd := 0;
-  P[0].events := POLLIN;
-  P[0].revents := 0;
-  P[1].fd := SockFd;
-  P[1].events := POLLIN;
-  P[1].revents := 0;
-  N := fpPoll(@P, 2, 1000);
-  If N < 0 Then
-    Continue;                           {a signal: the window changed}
-  If (P[0].revents And (POLLIN Or POLLHUP Or POLLERR)) <> 0 Then
+  Wf[0] := 0;
+  Wf[1] := SockFd;
+  fdWaitAny(Wf, Wr, 1000);
+  If Wr[0] Then
     Begin
-    N := fpRead(0, Buf, SizeOf(Buf));
+    N := fdRead(0, @Buf, SizeOf(Buf));
+    If N = -2 Then
+      Continue;
     If N <= 0 Then
       Done := True
     Else
@@ -248,11 +257,8 @@ While Not Done Do
       S^.FlushOut;
       End;
     End;
-  If (P[1].revents And (POLLERR Or POLLHUP)) <> 0 Then
-    Begin
-    If S^.InEmpty Then
-      Done := True;
-    End;
+  If Wr[1] And S^.InEmpty And (Not S^.GetCarrier) Then
+    Done := True;
   End;
 Restore;
 Dispose(S, Done);

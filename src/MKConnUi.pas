@@ -31,7 +31,7 @@ Function AskPasswordTty(Const Prompt: String; Out Pw: String): Boolean;
 
 Implementation
 
-Uses SysUtils, Classes, DateUtils, BaseUnix, Termio, Video, MKTuiCp, MKTuiScr, MKTuiKeys;
+Uses SysUtils, Classes, DateUtils, MKFdIO, Video, MKTuiCp, MKTuiScr, MKTuiKeys;
 
 Const
   cBlack = 0; cBlue = 1; cGreen = 2; cCyan = 3; cRed = 4; cBrown = 6; cLGray = 7; cDGray = 8; cLBlue = 9; cLCyan = 11; cLRed = 12; cYellow = 14; cWhite = 15;
@@ -43,23 +43,24 @@ Var
 
 Function AskPasswordTty(Const Prompt: String; Out Pw: String): Boolean;
   Var
-    Old, T: Termios;
+    Old: TFdTty;
     C: Char;
     N: LongInt;
 
   Begin
   Pw := '';
   Result := False;
-  If TCGetAttr(0, Old) <> 0 Then
+  If Not fdTtyRaw(0, Old) Then
     Exit;
-  T := Old;
-  T.c_lflag := T.c_lflag And Not (ECHO);
-  TCSetAttr(0, TCSANOW, T);
-  fpWrite(1, Prompt[1], Length(Prompt));
+  fdWrite(1, @Prompt[1], Length(Prompt));
   Result := True;
   While True Do
     Begin
-    N := fpRead(0, C, 1);
+    N := -2;
+    If fdWait(0, 500) Then
+      N := fdRead(0, @C, 1);
+    If N = -2 Then
+      Continue;
     If N <= 0 Then
       Begin
       Result := False;
@@ -84,8 +85,8 @@ Function AskPasswordTty(Const Prompt: String; Out Pw: String): Boolean;
     Else If C >= ' ' Then
       Pw := Pw + C;
     End;
-  TCSetAttr(0, TCSANOW, Old);
-  fpWrite(1, #13#10, 2);
+  fdTtyRestore(0, Old);
+  fdWrite(1, PChar(#13#10), 2);
   End;
 
 
@@ -877,7 +878,7 @@ Procedure RunDialer(Var St: TDialerState);
   Finally
     KeysDone;
     DoneVideo;
-    fpWrite(1, #27'[0m'#27'[2J'#27'[H', 11);          {leave a clean screen}
+    fdWrite(1, PChar(#27'[0m'#27'[2J'#27'[H'), 11);          {leave a clean screen}
     Marks.Free;
   End;
   End;

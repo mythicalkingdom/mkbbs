@@ -37,7 +37,7 @@ Program MKDraw;
 }
 
 Uses
-  Objects, Drivers, Views, Dialogs, App, Dos, BaseUnix,
+  Objects, Drivers, Views, Dialogs, App, Dos, MKPlat,
   MKString, MKFile, MKVCrt, MKAvatar, MKSgr,
   MKDrawCf, CfgBox, CfgList, CfgColor, CfgPal, MKKbd;
 
@@ -438,7 +438,7 @@ Function ReadCmd(Var Ch: Char; Var MX, MY: Integer): Word;
     If E.What = evNothing Then
       Begin
       Application^.Idle;
-      fpSelect(0, Nil, Nil, Nil, 5);   {not a busy loop}
+      MKDelay(5);   {not a busy loop}
       End
     Else If E.What = evKeyDown Then
       Begin

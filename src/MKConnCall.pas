@@ -42,14 +42,16 @@ Function RunCall(Var EIn: TConnEntry; Const OIn: TCallOpts; Out MsgOut: String):
 
 Implementation
 
-Uses MKFile, SysUtils, BaseUnix, Termio, Classes, MKComAbs, MKComClient, MKComFd, MKComTelnet, MKCp437, MKSgr, MKTuiCp, MKProt, MKVideo, MKHubScr, ctypes;
+Uses MKFile, MKFdIO, MKSignal, MKPlat, SysUtils, {$IFDEF UNIX}BaseUnix, Termio, ctypes, {$ENDIF}Classes, MKComAbs, MKComClient, MKComFd, MKComTelnet, MKCp437, MKSgr, MKTuiCp, MKProt, MKVideo, MKHubScr;
 
+{$IFDEF UNIX}
 { the pseudo terminal functions of the C library }
 Function posix_openpt(Flags: LongInt): LongInt; cdecl; external 'c' name 'posix_openpt';
 Function grantpt(Fd: LongInt): LongInt; cdecl; external 'c' name 'grantpt';
 Function unlockpt(Fd: LongInt): LongInt; cdecl; external 'c' name 'unlockpt';
 Function ptsname(Fd: LongInt): PChar; cdecl; external 'c' name 'ptsname';
 Function execvp(Prog: PChar; Argv: PPChar): LongInt; cdecl; external 'c' name 'execvp';
+{$ENDIF}
 
 Const
   CtrlRB = #29;                        {Ctrl-]}
@@ -68,13 +70,15 @@ Var
   WsB: Array[0..3] Of Word;
 
 
+{$IFDEF UNIX}
 Procedure OnWinch(Sig: cInt); cdecl;
   Begin
   Winch := True;
   End;
+{$ENDIF}
 
 
-Procedure OnTerm(Sig: cInt); cdecl;
+Procedure OnTerm;
   Begin
   TermSig := True;
   End;
@@ -88,10 +92,10 @@ Procedure TtyWrite(Const S: String);
   Done := 0;
   While Done < Length(S) Do
     Begin
-    N := fpWrite(1, S[Done + 1], Length(S) - Done);
+    N := fdWrite(1, @S[Done + 1], Length(S) - Done);
     If N <= 0 Then
       Begin
-      If fpGetErrno = ESysEINTR Then Continue;
+      If N = -2 Then Continue;
       Exit;
       End;
     Inc(Done, N);
@@ -101,17 +105,17 @@ Procedure TtyWrite(Const S: String);
 
 Function TtySize(Out Cols, Rows: Word): Boolean;
   Var
-    W: TWinSize;
+    C, R: Word;
 
   Begin
   Result := False;
   Cols := 80;
   Rows := 24;
-  If fpIoctl(1, TIOCGWINSZ, @W) = 0 Then
-    If (W.ws_col > 0) And (W.ws_row > 1) Then
+  If fdTtySize(1, C, R) Then
+    If (C > 0) And (R > 1) Then
       Begin
-      Cols := W.ws_col;
-      Rows := W.ws_row;
+      Cols := C;
+      Rows := R;
       Result := True;
       End;
   End;
@@ -221,6 +225,7 @@ Procedure XHook(What: Char; Const S: ShortString; N: LongInt);
   End;
 
 
+{$IFDEF UNIX}
 Function SshOpen(Const Host: String; Port: Word; Const User: String; Out Err: ShortString): AbsComPtr;
   {the system ssh on a pseudo terminal: what it writes is the session; its questions (a password, a host key) are answered on the terminal}
   Var
@@ -300,6 +305,19 @@ Procedure SshEnd;
   SshFd := -1;
     End;
   End;
+{$ELSE}
+Function SshOpen(Const Host: String; Port: Word; Const User: String; Out Err: ShortString): AbsComPtr;
+  Begin
+  Result := Nil;
+  Err := 'ssh entries are not available in the Windows build (they need a pseudo terminal)';
+  End;
+
+
+Procedure SshEnd;
+  Begin
+  SshFd := -1;
+  End;
+{$ENDIF}
 
 
 Function CancelIn(Const B: Array Of Byte; N: LongInt): Boolean;
@@ -321,7 +339,6 @@ Function CancelIn(Const B: Array Of Byte; N: LongInt): Boolean;
 Function XCancel: Boolean;
   {the keyboard during a transfer: Esc, Ctrl-X or Ctrl-C cancels, whatever else was typed is thrown away}
   Var
-    P: TPollFd;
     B: Array[0..63] Of Byte;
     N, i: LongInt;
 
@@ -329,17 +346,13 @@ Function XCancel: Boolean;
   Result := XCancelled;                {once cancelled it stays so for the rest of the transfer}
   If Result Then
     Exit;
-  P.fd := 0;
-  P.events := POLLIN;
-  P.revents := 0;
-  While fpPoll(@P, 1, 0) > 0 Do
+  While fdWait(0, 0) Do
     Begin
-    N := fpRead(0, B, SizeOf(B));
+    N := fdRead(0, @B, SizeOf(B));
     If N <= 0 Then
       Break;
     If CancelIn(B, N) Then
       Result := True;
-    P.revents := 0;
     End;
   If Result Then
     XCancelled := True;
@@ -353,7 +366,7 @@ Var
   CallResult: Integer;
   S: AbsComPtr;
   Err: ShortString;
-  Saved, Raw: Termios;
+  Saved: TFdTty;
   HaveSaved: Boolean;
   Started, LastDraw: Int64;
   Guard: SgrGuardObj;
@@ -369,8 +382,10 @@ Var
   Why: String;
   ConnOk: Boolean;
   Buf: Array[0..4095] Of Byte;
-  Fds: Array[0..1] Of TPollFd;
+  Fds: Array[0..1] Of LongInt;
+  FdsR: Array[0..1] Of Boolean;
   i, N, NetF, NFds: LongInt;
+  Cols2, Rows2: Word;
   Telnet_: Boolean;
   AutoZ: Boolean;                    {a Zmodem sender announced itself in what came}
   ZState: Integer;
@@ -379,7 +394,7 @@ Var
 
   Function Now_: Int64;
     Begin
-    Result := fpTime;
+    Result := MKUnixTime;
     End;
 
   Procedure SetNote(Const T: String);
@@ -529,7 +544,8 @@ Var
   Function AskBar(Const Prompt: String; Var Value: String): Boolean;
     {a line typed on the bottom row (the system's text goes on being shown above it); Enter takes it, Esc gives up}
     Var
-      P: Array[0..1] Of TPollFd;
+      Wf: Array[0..1] Of LongInt;
+      Wr: Array[0..1] Of Boolean;
       B: Array[0..63] Of Byte;
       N, i, k: LongInt;
       Fin: Boolean;
@@ -540,23 +556,23 @@ Var
     DrawBar(' ' + Prompt + ' ' + Value + '_');
     While (Not Fin) And (Not TermSig) Do
       Begin
-      P[0].fd := 0; P[0].events := POLLIN; P[0].revents := 0;
+      Wf[0] := 0;
       k := 1;
       If NetF >= 0 Then
         Begin
-        P[1].fd := NetF; P[1].events := POLLIN; P[1].revents := 0;
+        Wf[1] := NetF;
         k := 2;
         End;
-      If fpPoll(@P[0], k, 200) > 0 Then
+      If fdWaitAny(Slice(Wf, k), Wr, 200) > 0 Then
         Begin
-        If (k = 2) And ((P[1].revents And POLLIN) <> 0) Then
+        If (k = 2) And Wr[1] Then
           Begin
           Pump;
           DrawBar(' ' + Prompt + ' ' + Value + '_');
           End;
-        If (P[0].revents And POLLIN) <> 0 Then
+        If Wr[0] Then
           Begin
-          N := fpRead(0, B, SizeOf(B));
+          N := fdRead(0, @B, SizeOf(B));
           If N <= 0 Then
             Exit;
           For i := 0 To N - 1 Do
@@ -582,7 +598,8 @@ Var
   Function ChooseProto(Def: Char): Char;
     {a key: Z Zmodem, Y Ymodem, G Ymodem-G, X Xmodem, 1 Xmodem-1K; Enter takes the first offered; Esc: none}
     Var
-      P: Array[0..1] Of TPollFd;
+      Wf: Array[0..1] Of LongInt;
+      Wr: Array[0..1] Of Boolean;
       B: Array[0..15] Of Byte;
       N, k: LongInt;
       C: Char;
@@ -592,23 +609,23 @@ Var
     DrawBar(' Protocol: Z)modem  Y)modem  G) Ymodem-G  X)modem  1) Xmodem-1K    Enter = ' + ConnProtoName(Def) + '    Esc cancels');
     While Not TermSig Do
       Begin
-      P[0].fd := 0; P[0].events := POLLIN; P[0].revents := 0;
+      Wf[0] := 0;
       k := 1;
       If NetF >= 0 Then
         Begin
-        P[1].fd := NetF; P[1].events := POLLIN; P[1].revents := 0;
+        Wf[1] := NetF;
         k := 2;
         End;
-      If fpPoll(@P[0], k, 200) > 0 Then
+      If fdWaitAny(Slice(Wf, k), Wr, 200) > 0 Then
         Begin
-        If (k = 2) And ((P[1].revents And POLLIN) <> 0) Then
+        If (k = 2) And Wr[1] Then
           Begin
           Pump;
           DrawBar(' Protocol: Z)modem  Y)modem  G) Ymodem-G  X)modem  1) Xmodem-1K    Enter = ' + ConnProtoName(Def) + '    Esc cancels');
           End;
-        If (P[0].revents And POLLIN) <> 0 Then
+        If Wr[0] Then
           Begin
-          N := fpRead(0, B, SizeOf(B));
+          N := fdRead(0, @B, SizeOf(B));
           If N <= 0 Then
             Exit;
           C := UpCase(Chr(B[0]));
@@ -666,7 +683,6 @@ Var
       Quote, Ok: Boolean;
       Bad: Boolean;
       Pb: Array[0..255] Of Byte;
-      Pl: TPollFd;
 
     Begin
     XferOk := False;
@@ -800,11 +816,9 @@ Var
         ProtKeepInput := False;
       End;
       { what the user typed during the transfer is thrown away }
-      Pl.fd := 0; Pl.events := POLLIN; Pl.revents := 0;
-      While fpPoll(@Pl, 1, 0) > 0 Do
+      While fdWait(0, 0) Do
         Begin
-        If fpRead(0, Pb, SizeOf(Pb)) <= 0 Then Break;
-        Pl.revents := 0;
+        If fdRead(0, @Pb, SizeOf(Pb)) <= 0 Then Break;
         End;
       If Ok Then
         Res := Copy('sent ', 1, 5 * Ord(Upload)) + Copy('received ', 1, 9 * Ord(Not Upload)) + Listed
@@ -873,21 +887,18 @@ Var
 
   Function ScriptCancel: Boolean;
     Var
-      P: TPollFd;
       B: Array[0..63] Of Byte;
       N: LongInt;
 
     Begin
     Result := False;
-    P.fd := 0; P.events := POLLIN; P.revents := 0;
-    While fpPoll(@P, 1, 0) > 0 Do
+    While fdWait(0, 0) Do
       Begin
-      N := fpRead(0, B, SizeOf(B));
+      N := fdRead(0, @B, SizeOf(B));
       If N <= 0 Then
         Break;
       If CancelIn(B, N) Then
         Result := True;
-      P.revents := 0;
       End;
     If TermSig Then
       Result := True;
@@ -1200,18 +1211,11 @@ Function DoCall: Integer;
   NetF := NetFd(S);
   Winch := False;
   TermSig := False;
+  {$IFDEF UNIX}
   fpSignal(SIGWINCH, @OnWinch);
-  fpSignal(SIGTERM, @OnTerm);
-  fpSignal(SIGHUP, @OnTerm);
-  HaveSaved := TCGetAttr(0, Saved) = 0;
-  If HaveSaved Then
-    Begin
-    Raw := Saved;
-    CFMakeRaw(Raw);
-    Raw.c_cc[VMIN] := 0;
-    Raw.c_cc[VTIME] := 0;
-    TCSetAttr(0, TCSANOW, Raw);
-    End;
+  {$ENDIF}
+  sigHandle(@OnTerm, @OnTerm);
+  HaveSaved := fdTtyRaw(0, Saved);
   Try
     Clear_;
     SetRegion;
@@ -1234,7 +1238,7 @@ Function DoCall: Integer;
         If SshFd >= 0 Then
           Begin
           WsB[0] := Rows - 1; WsB[1] := Cols; WsB[2] := 0; WsB[3] := 0;
-          fpIoctl(SshFd, TIOCSWINSZ, @WsB);
+          {$IFDEF UNIX}fpIoctl(SshFd, TIOCSWINSZ, @WsB);{$ENDIF}
           End;
         End;
       If Not S^.GetCarrier Then
@@ -1266,31 +1270,29 @@ Function DoCall: Integer;
         End;
       { wait for the network and the keys together }
       NFds := 1;
-      Fds[0].fd := 0;
-      Fds[0].events := POLLIN;
-      Fds[0].revents := 0;
+      Fds[0] := 0;
       If NetF >= 0 Then
         Begin
-        Fds[1].fd := NetF;
-        Fds[1].events := POLLIN;
-        Fds[1].revents := 0;
+        Fds[1] := NetF;
         NFds := 2;
         End;
       i := 250;
       If EscPending Then
         i := 30;
-      If fpPoll(@Fds[0], NFds, i) > 0 Then
+      {$IFDEF WINDOWS}
+      If TtySize(Cols2, Rows2) And ((Cols2 <> Cols) Or (Rows2 <> Rows)) Then
+        Winch := True;                     {there is no SIGWINCH: the size is looked at}
+      {$ENDIF}
+      If fdWaitAny(Slice(Fds, NFds), FdsR, i) > 0 Then
         Begin
-        If (Fds[0].revents And POLLIN) <> 0 Then
+        If FdsR[0] Then
           Begin
-          N := fpRead(0, Buf, SizeOf(Buf));
+          N := fdRead(0, @Buf, SizeOf(Buf));
           If N > 0 Then
             Keys(Buf, N)
           Else If (N = 0) Then
             Done := True;                  {the terminal is gone}
-          End
-        Else If (Fds[0].revents And (POLLHUP Or POLLERR)) <> 0 Then
-          Done := True;
+          End;
         End;
       If EscPending And (Ticks - EscAt >= 30) Then
         Begin
@@ -1309,8 +1311,8 @@ Function DoCall: Integer;
       Why := '';
       N := 0;
       Repeat
-        If fpPoll(@Fds[0], 1, 100) > 0 Then
-          N := fpRead(0, Buf, SizeOf(Buf));
+        If fdWait(0, 100) Then
+          N := fdRead(0, @Buf, SizeOf(Buf));
       Until (N > 0) Or TermSig;
       End
     Else If TermSig Then
@@ -1327,8 +1329,10 @@ Function DoCall: Integer;
     SshEnd;
     TtyWrite(#27'[0m'#27'[r'#27'[' + IntToStr(Rows) + ';1H'#27'[2K'#13#10);
     If HaveSaved Then
-      TCSetAttr(0, TCSANOW, Saved);
+      fdTtyRestore(0, Saved);
+    {$IFDEF UNIX}
     fpSignal(SIGWINCH, SignalHandler(SIG_DFL));
+    {$ENDIF}
   End;
   Result := CallResult;
   End;

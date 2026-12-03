@@ -39,7 +39,7 @@ function KeyLabel(const nm: string): string;
 
 implementation
 
-uses SysUtils, BaseUnix, termio;
+uses SysUtils, MKFdIO, MKSignal;
 
 const
   BUFSZ = 16384;
@@ -51,42 +51,32 @@ type
 var
   buf: array[0..BUFSZ - 1] of Byte;
   bstart, bend: Integer;
-  saved: Termios;
+  saved: TFdTty;
   haveSaved: Boolean = False;
   waitSince: QWord = 0;
 
 procedure WriteTty(const s: string);
 begin
-  if Length(s) > 0 then fpWrite(1, s[1], Length(s));
+  if Length(s) > 0 then fdWrite(1, @s[1], Length(s));
 end;
 
-procedure OnSignal(sig: cint); cdecl;
+procedure OnSignal;
 begin
   Hangup := True;
 end;
 
 procedure KeysInit;
-var
-  t: Termios;
 begin
-  fpSignal(SIGHUP, @OnSignal);
-  fpSignal(SIGTERM, @OnSignal);
+  sigHandle(@OnSignal, @OnSignal);
   bstart := 0; bend := 0; waitSince := 0;
-  if TCGetAttr(0, saved) = 0 then begin
-    haveSaved := True;
-    t := saved;
-    CFMakeRaw(t);
-    t.c_cc[VMIN] := 0;
-    t.c_cc[VTIME] := 0;
-    TCSetAttr(0, TCSANOW, t);
-  end;
+  haveSaved := fdTtyRaw(0, saved);
   WriteTty(#27'[?2004h');            { bracketed paste }
 end;
 
 procedure KeysDone;
 begin
   WriteTty(#27'[?2004l');
-  if haveSaved then TCSetAttr(0, TCSANOW, saved);
+  if haveSaved then fdTtyRestore(0, saved);
 end;
 
 procedure Fill;
@@ -100,20 +90,14 @@ begin
     Dec(bend, bstart);
     bstart := 0;
   end;
-  n := fpRead(0, buf[bend], BUFSZ - bend);
+  n := fdRead(0, @buf[bend], BUFSZ - bend);
   if n > 0 then Inc(bend, n);
 end;
 
 procedure KeyWait(ms: Integer);
-var
-  pfd: tpollfd;
 begin
   if bstart < bend then Exit;
-  pfd.fd := 0;
-  pfd.events := POLLIN;
-  pfd.revents := 0;
-  fpPoll(@pfd, 1, ms);
-  if (pfd.revents and (POLLHUP or POLLERR or POLLNVAL)) <> 0 then Hangup := True;
+  fdWait(0, ms);
 end;
 
 function LC(c: Char): Char;

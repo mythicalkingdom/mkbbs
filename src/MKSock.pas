@@ -55,6 +55,9 @@ Type
 Function  skLastError: LongInt;
   { the error of the last socket call that failed (errno on Linux, WSAGetLastError on Windows) }
 
+Function  skWouldBlock: Boolean;
+  { the last failed call only had nothing to give yet (a non-blocking socket): EAGAIN / WSAEWOULDBLOCK }
+
 Procedure skClose(Fd: LongInt);
 Procedure skSetNonBlock(Fd: LongInt; NonBlocking: Boolean);
 Procedure skSetTimeouts(Fd: LongInt; RecvMs, SendMs: LongInt);
@@ -105,6 +108,12 @@ Type
 Function skLastError: LongInt;
   Begin
   skLastError := fpGetErrno;
+  End;
+
+
+Function skWouldBlock: Boolean;
+  Begin
+  skWouldBlock := (fpGetErrno = ESysEAGAIN) Or (fpGetErrno = ESysEINTR);
   End;
 
 
@@ -282,6 +291,12 @@ Function inet_ntop(af: cint; src: Pointer; dst: PChar; size: PtrUInt): PChar; st
 Function skLastError: LongInt;
   Begin
   skLastError := WSAGetLastError;
+  End;
+
+
+Function skWouldBlock: Boolean;
+  Begin
+  skWouldBlock := WSAGetLastError = WSAEWOULDBLOCK;
   End;
 
 

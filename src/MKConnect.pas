@@ -22,7 +22,7 @@ Program MKConnect;
      In a call: Ctrl-] is the attention key (a menu), Alt-P sends the password of the system, Alt-N its login name, Alt-H hangs up, Alt-X hangs up and leaves, Alt-D goes to the dialer, Alt-C is capture.
 }
 
-Uses MKFile, SysUtils, Termio, MKCp437, MKConnBook, MKConnCall, MKConnUi;
+Uses MKFile, MKFdIO, SysUtils, MKCp437, MKConnBook, MKConnCall, MKConnUi;
 
 Var
   i: Integer;
@@ -105,7 +105,7 @@ While i <= ParamCount Do
   Else Usage;
   Inc(i);
   End;
-If (IsATTY(0) = 0) Or (IsATTY(1) = 0) Then
+If (Not fdIsTerminal(0)) Or (Not fdIsTerminal(1)) Then
   Begin
   WriteLn(StdErr, 'mkconnect needs a terminal');
   Halt(1);

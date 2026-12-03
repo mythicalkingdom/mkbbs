@@ -70,7 +70,7 @@ Function ConnProtoFrom(Const S: String): Char;      {#0 when it is none}
 
 Implementation
 
-Uses MKFile, SysUtils, Classes, BaseUnix;
+Uses MKFile, SysUtils, Classes;
 
 
 Function ConnConfigDir: String;

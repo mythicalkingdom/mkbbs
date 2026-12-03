@@ -37,7 +37,7 @@ Procedure MaroonOff;
 
 Implementation
 
-Uses Dos, Termio;
+Uses Dos, MKFdIO;
 
 Const
   Active: Boolean = False;
@@ -58,7 +58,7 @@ Procedure ScreenOn;
   ScreenMode := #0;
   Term := GetEnv('TERM');
   Mode := GetEnv('MKCONFIG_SCREEN');
-  If (Mode = 'none') Or (Term = '') Or (Term = 'dumb') Or (IsATTY(1) = 0) Then
+  If (Mode = 'none') Or (Term = '') Or (Term = 'dumb') Or (Not fdIsTerminal(1)) Then
     Exit;
   If Mode <> 'alt' Then
     ScreenMode := 'c'

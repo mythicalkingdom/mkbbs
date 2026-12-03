@@ -24,7 +24,7 @@ Program MKCat;
 }
 
 Uses
-  MKFile, TermIO, Dos, MKString, MKCp437, MKSgr;
+  MKFile, MKFdIO, Dos, MKString, MKCp437, MKSgr;
 
 
 Var
@@ -68,8 +68,12 @@ Case Mode Of
   1: Utf8 := False;
   2: Utf8 := True;
   Else
-    If IsATTY(1) <> 0 Then
+    If fdIsTerminal(1) Then
+      {$IFDEF UNIX}
       Utf8 := TermWantsUtf8(GetEnv('TERM'))
+      {$ELSE}
+      Utf8 := False                        {the Windows console shows CP437 (its OEM code page) as it is}
+      {$ENDIF}
     Else
       Utf8 := True;
   End;
