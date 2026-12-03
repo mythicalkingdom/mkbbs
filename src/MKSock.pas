@@ -68,6 +68,10 @@ Function  skSend(Fd: LongInt; Buf: Pointer; Len: LongInt): LongInt;
 
 Function  skRecv(Fd: LongInt; Buf: Pointer; Len: LongInt): LongInt;
   { the number of bytes, 0 when the other end closed, < 0 on error }
+Function  skPeek(Fd: LongInt; Buf: Pointer; Len: LongInt): LongInt;
+  { like skRecv, but the bytes stay to be read }
+Function  skWaitAny(Const Fds: Array Of LongInt; Var Ready: Array Of Boolean; TimeoutMs: LongInt): LongInt;
+  { waits until one of the sockets has something to read (a listening socket: a connection to accept); Ready[i] says which; the number ready, 0 on time-out, -1 on an error }
 
 { Unix-domain sockets (the control sockets of the nodes and of the mailer) }
 Function  skUnixConnect(Const Path: String): LongInt;
@@ -161,6 +165,31 @@ Function skSend(Fd: LongInt; Buf: Pointer; Len: LongInt): LongInt;
 Function skRecv(Fd: LongInt; Buf: Pointer; Len: LongInt): LongInt;
   Begin
   skRecv := fpRecv(Fd, Buf, Len, 0);
+  End;
+
+
+Function skPeek(Fd: LongInt; Buf: Pointer; Len: LongInt): LongInt;
+  Begin
+  skPeek := fpRecv(Fd, Buf, Len, MSG_PEEK);
+  End;
+
+
+Function skWaitAny(Const Fds: Array Of LongInt; Var Ready: Array Of Boolean; TimeoutMs: LongInt): LongInt;
+  Var
+    P: Array Of TPollFd;
+    i: Integer;
+
+  Begin
+  SetLength(P, Length(Fds));
+  For i := 0 To High(Fds) Do
+    Begin
+    P[i].fd := Fds[i];
+    P[i].events := POLLIN;
+    P[i].revents := 0;
+    End;
+  skWaitAny := fpPoll(@P[0], Length(P), TimeoutMs);
+  For i := 0 To High(Fds) Do
+    Ready[i] := (skWaitAny > 0) And ((P[i].revents And POLLIN) <> 0);
   End;
 
 
@@ -327,6 +356,38 @@ Function skSend(Fd: LongInt; Buf: Pointer; Len: LongInt): LongInt;
 Function skRecv(Fd: LongInt; Buf: Pointer; Len: LongInt): LongInt;
   Begin
   skRecv := recv(TSocket(Fd), Buf^, Len, 0);
+  End;
+
+
+Function skPeek(Fd: LongInt; Buf: Pointer; Len: LongInt): LongInt;
+  Begin
+  skPeek := recv(TSocket(Fd), Buf^, Len, MSG_PEEK);
+  End;
+
+
+Function skWaitAny(Const Fds: Array Of LongInt; Var Ready: Array Of Boolean; TimeoutMs: LongInt): LongInt;
+  Var
+    Rd: TFDSet;
+    TV: TTimeVal;
+    P: PTimeVal;
+    i: Integer;
+
+  Begin
+  FD_ZERO(Rd);
+  For i := 0 To High(Fds) Do
+    If Fds[i] >= 0 Then
+      FD_SET(TSocket(Fds[i]), Rd);          { select takes at most 64 sockets: a BBS has a handful of ports }
+  If TimeoutMs < 0 Then
+    P := Nil
+  Else
+    Begin
+    TV.tv_sec := TimeoutMs Div 1000;
+    TV.tv_usec := (TimeoutMs Mod 1000) * 1000;
+    P := @TV;
+    End;
+  skWaitAny := select(0, @Rd, Nil, Nil, P);
+  For i := 0 To High(Fds) Do
+    Ready[i] := (skWaitAny > 0) And (Fds[i] >= 0) And (FD_ISSET(TSocket(Fds[i]), Rd));
   End;
 
 

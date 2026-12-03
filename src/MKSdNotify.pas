@@ -16,6 +16,8 @@ Function SdWatchdogMs: Int64;                            {the watchdog interval 
 
 Implementation
 
+{$IFDEF UNIX}
+
 Uses SysUtils, BaseUnix, Sockets;
 
 
@@ -66,6 +68,29 @@ Function SdWatchdogMs: Int64;
     Exit;
   Result := Us Div 1000;
   End;
+
+{$ELSE}
+
+{ Windows has no systemd: nothing to tell }
+
+Function SdActive: Boolean;
+  Begin
+  Result := False;
+  End;
+
+
+Function SdNotify(Const Msg: String): Boolean;
+  Begin
+  Result := False;
+  End;
+
+
+Function SdWatchdogMs: Int64;
+  Begin
+  Result := 0;
+  End;
+
+{$ENDIF}
 
 
 End.

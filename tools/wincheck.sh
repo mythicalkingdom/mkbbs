@@ -8,15 +8,15 @@ if [ -z "$U" ] || [ ! -f "$U/sysutils.ppu" ]; then echo "wincheck: skipped (no w
 cd "$(dirname "$0")/.." || exit 1
 # the packages of the FPC source tree that the ported units use (Sockets for Windows, ...): the source tree is three folders above the units
 SRC=$(cd "$U/../../.." 2>/dev/null && pwd)
-PK="-Fu$SRC/packages/rtl-extra/src/win -Fu$SRC/packages/rtl-extra/src/inc -Fi$SRC/packages/rtl-extra/src/win -Fi$SRC/packages/rtl-extra/src/inc -Fu$SRC/packages/winunits-base/src -Fu$SRC/packages/hash/src -Fu$SRC/packages/fcl-base/src -Fu$SRC/packages/openssl/src"
+PK="-Fu$SRC/packages/rtl-extra/src/win -Fu$SRC/packages/rtl-extra/src/inc -Fi$SRC/packages/rtl-extra/src/win -Fi$SRC/packages/rtl-extra/src/inc -Fu$SRC/packages/winunits-base/src -Fu$SRC/packages/hash/src -Fu$SRC/packages/fcl-base/src -Fu$SRC/packages/openssl/src -Fu$SRC/packages/fcl-process/src -Fu$SRC/packages/fcl-process/src/win -Fi$SRC/packages/fcl-process/src -Fi$SRC/packages/fcl-process/src/win"
 O=build/win/o
 mkdir -p $O
 fail=0
-for u in MKFileWin MKPlat MKFile MKSock MKNet MKFdIO MKComFd MKComStd MKComTelnet MKComWS MKTls MKSess MKComClient MKProc MKPty MKHubExec MKSandbox; do
+for u in MKFileWin MKPlat MKFile MKSock MKNet MKFdIO MKComFd MKComStd MKComTelnet MKComWS MKTls MKSess MKComClient MKProc MKPty MKHubExec MKSandbox MKSpawn MKSignal MKSdNotify; do
   if ! fpc -Twin64 -Px86_64 -B -Fu"$U" $PK -Fusrc -FU$O -XPx86_64-w64-mingw32- -vewn -s src/$u.pas > build/win/$u.log 2>&1; then echo "wincheck: $u FAILED"; grep -E "Error|Fatal" build/win/$u.log | head -5; fail=1; fi
-  if grep "Warning" build/win/$u.log | grep -v -e ShortNetToHost -e "base64.pp" | grep -q .; then echo "wincheck: $u has warnings"; grep Warning build/win/$u.log | grep -v -e ShortNetToHost -e "base64.pp" | head -3; fi   # (ShortNetToHost: a warning inside the FPC package)
+  if grep "Warning" build/win/$u.log | grep -v -e ShortNetToHost -e "base64.pp" -e "process.inc" -e "processbody.inc" | grep -q .; then echo "wincheck: $u has warnings"; grep Warning build/win/$u.log | grep -v -e ShortNetToHost -e "base64.pp" -e "process.inc" -e "processbody.inc" | head -3; fi   # (ShortNetToHost: a warning inside the FPC package)
 done
-[ $fail = 0 ] && echo "wincheck: MKFileWin MKPlat MKFile MKSock MKNet MKFdIO MKComFd MKComStd MKComTelnet MKComWS MKTls MKSess MKComClient MKProc MKPty MKHubExec MKSandbox compile for win64"
+[ $fail = 0 ] && echo "wincheck: MKFileWin MKPlat MKFile MKSock MKNet MKFdIO MKComFd MKComStd MKComTelnet MKComWS MKTls MKSess MKComClient MKProc MKPty MKHubExec MKSandbox MKSpawn MKSignal MKSdNotify compile for win64"
 if [ $fail = 0 ] && command -v wine > /dev/null 2>&1; then
   # run the file-call test as a Windows program (wine)
   mkdir -p build/win/t build/win/work
@@ -47,11 +47,24 @@ if [ $fail = 0 ] && command -v wine > /dev/null 2>&1; then
     case "$r" in *"failures: 0"*) ;; *) fail=1;; esac
   else echo "wincheck: proctest did not compile"; fail=1; fi
 fi
+if [ $fail = 0 ] && command -v wine > /dev/null 2>&1; then
+  if MK_WIN64_UNITS="$U" tools/winfpc.sh -B -FEbuild/win/t -vew tests/spawntest.pas > build/win/spawntest.log 2>&1; then
+    r=$(cd build/win/t && WINEDEBUG=-all timeout 300 wine spawntest.exe 2>&1 | tr -d '\r' | grep -E "^FAIL|^skip|^failures")
+    echo "wincheck: spawntest under wine: $r" | tr '\n' ' '; echo
+    case "$r" in *"failures: 0"*) ;; *) fail=1;; esac
+  else echo "wincheck: spawntest did not compile"; grep -E "Error|Fatal" build/win/spawntest.log | head -3; fail=1; fi
+fi
 # the whole of mk (MK.pas and every unit it uses) for win64: it must compile; linking is not tried (-s)
 HOSTREG="${MKHOSTREG:-../mkhostreg-fpc/src}"
 if [ $fail = 0 ]; then
   if fpc -Twin64 -Px86_64 -Fu"$U" $PK -Fu$SRC/packages/fcl-json/src -Fu$SRC/packages/rtl-objpas/src/inc -Fu$SRC/packages/rtl-objpas/src/win -Fi$SRC/packages/fcl-json/src -Fi$SRC/packages/rtl-objpas/src/win -Fi$SRC/packages/rtl-objpas/src/inc -Fu$SRC/packages/fcl-process/src -Fu$SRC/packages/fcl-process/src/win -Fi$SRC/packages/fcl-process/src -Fi$SRC/packages/fcl-process/src/win -Fu"$HOSTREG" -Fusrc -FU$O -XPx86_64-w64-mingw32- -vewn -s src/MK.pas > build/win/mk.log 2>&1; then
     echo "wincheck: MK.pas and all its units compile for win64"
   else echo "wincheck: MK.pas FAILED for win64"; grep -E "Error|Fatal" build/win/mk.log | head -5; fail=1; fi
+fi
+# mklisten (the listener) for win64
+if [ $fail = 0 ]; then
+  if MK_WIN64_UNITS="$U" tools/winfpc.sh -vewn -s src/MKListen.pas > build/win/mklisten.log 2>&1; then
+    echo "wincheck: MKListen.pas compiles for win64"
+  else echo "wincheck: MKListen.pas FAILED for win64"; grep -E "Error|Fatal" build/win/mklisten.log | head -5; fail=1; fi
 fi
 exit $fail

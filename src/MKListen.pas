@@ -151,7 +151,7 @@ Program MKListen;
 *)
 
 Uses
-  MKFile, BaseUnix, Sockets, Users, SysUtils, Classes, DateUtils, fpjson, jsonparser, MKEvent, MKProxy, MKTls, MKNet, MKSdNotify, MKBanList;
+  {$IFDEF UNIX}BaseUnix, Users, {$ENDIF}MKFile, MKFdIO, MKSock, MKSpawn, MKSignal, MKPlat, SysUtils, Classes, DateUtils, fpjson, jsonparser, MKEvent, MKProxy, MKTls, MKNet, MKSdNotify, MKBanList;
 
 
 Type
@@ -176,7 +176,7 @@ Type
     End;
 
   TChild = Record
-    Pid: TPid;
+    Pid: LongInt;
     Node: Integer;
     PortNo: Integer;
     Addr: String;
@@ -208,7 +208,7 @@ Type
 
   TEvRun = Record                      {a running event: its program (phase 1) or events.sh (phase 2)}
     N: Integer;
-    Pid: TPid;
+    Pid: LongInt;
     Phase: Integer;
     Started, Deadline, TermAt: Int64;
     Result: Integer;
@@ -216,12 +216,13 @@ Type
     End;
 
 
+{$IFDEF UNIX}
 Function c_setgroups(N: PtrUInt; List: Pointer): cInt; cdecl; external 'c' name 'setgroups';
-Function c_prctl(Option: cInt): cInt; cdecl; varargs; external 'c' name 'prctl';
+{$ENDIF}
 
 
 Var
-  CfgFile: String = '/etc/mkbbs/mklisten.json';
+  CfgFile: String = {$IFDEF UNIX}'/etc/mkbbs/mklisten.json'{$ELSE}'mklisten.json'{$ENDIF};
   Foreground: Boolean = True;
   TestOnly: Boolean = False;
   MkPath: String = 'mk';
@@ -260,12 +261,12 @@ Var
   MailerOn: Boolean = False;           {a "mailer" section is in the configuration}
   MailBink, MailCfgTool, MailConfig, MailSettings, MailLogPath, MailToss: String;
   MailScan: Integer = 0;               {seconds between runs of mktoss -s (scan and pack local mail), 0 = not}
-  ScanPid: TPid = 0;
+  ScanPid: LongInt = 0;
   NextScan: LongInt = 0;
   MailInterval: Integer = 30;
   MailRestart: Integer = 5;
   MailLogFd: LongInt = -1;
-  MailerPid: TPid = 0;
+  MailerPid: LongInt = 0;
   MailerStart: LongInt = 0;
   MailerRestartAt: LongInt = 0;
   MailerDelay: Integer = 0;
@@ -297,7 +298,7 @@ Var
 
 
 Type
-  TPCharArr = Array Of PChar;
+  TFdArr = Array Of LongInt;
 
 
 Procedure Log(Msg: String);
@@ -307,9 +308,59 @@ Procedure Log(Msg: String);
   Begin
   Line := FormatDateTime('yyyy-mm-dd hh:nn:ss', Now) + ' ' + Msg + #10;
   If LogFd >= 0 Then
-    fpWrite(LogFd, Line[1], Length(Line));
+    fdWrite(LogFd, @Line[1], Length(Line));
   If Foreground Then
     Write(Line);
+  End;
+
+
+Function PortFds: TFdArr;
+  {the listening sockets: a program that is started must not hold them}
+  Var
+    i, N: Integer;
+
+  Begin
+  Result := Nil;
+  SetLength(Result, Length(Ports));
+  N := 0;
+  For i := 0 To High(Ports) Do
+    If Ports[i].Fd >= 0 Then
+      Begin
+      Result[N] := Ports[i].Fd;
+      Inc(N);
+      End;
+  SetLength(Result, N);
+  End;
+
+
+Function EnvIs(Const Line, Prefix: String): Boolean;
+  {the environment line starts with Prefix ('MK='): a name is case-insensitive on Windows}
+  Begin
+  {$IFDEF WINDOWS}
+  Result := CompareText(Copy(Line, 1, Length(Prefix)), Prefix) = 0;
+  {$ELSE}
+  Result := Copy(Line, 1, Length(Prefix)) = Prefix;
+  {$ENDIF}
+  End;
+
+
+Function HowEnded(Status: LongInt): String;
+  Begin
+  If Status >= 0 Then
+    HowEnded := 'exit ' + IntToStr(Status)
+  Else
+    HowEnded := 'signal ' + IntToStr(-Status);
+  End;
+
+
+Function HasDir(Const Name: String): Boolean;
+  {a program name with a folder in it (a bare name is looked for in PATH)}
+  Begin
+  {$IFDEF WINDOWS}
+  HasDir := (Pos('/', Name) > 0) Or (Pos('\', Name) > 0) Or (Pos(':', Name) > 0);
+  {$ELSE}
+  HasDir := Pos('/', Name) > 0;
+  {$ENDIF}
   End;
 
 
@@ -572,9 +623,9 @@ Function ResolveProg(Const Name: String): String;
   {A name without a slash is looked up in PATH (execve does not do that)}
   Begin
   ResolveProg := Name;
-  If (Name <> '') And (Pos('/', Name) = 0) Then
+  If (Name <> '') And (Not HasDir(Name)) Then
     Begin
-    ResolveProg := ExeSearch(Name, GetEnvironmentVariable('PATH'));
+    ResolveProg := ExeSearch(spExeName(Name), GetEnvironmentVariable('PATH'));
     If ResolveProg = '' Then
       ResolveProg := Name;
     End;
@@ -594,8 +645,8 @@ Function NextToMk(Const Name: String): String;
   {The program of that name in the directory of mk, else wherever PATH has it}
   Begin
   NextToMk := Name;
-  If (Pos('/', MkPath) > 0) And mfFileExists(ExtractFilePath(MkPath) + Name) Then
-    NextToMk := ExtractFilePath(MkPath) + Name;
+  If HasDir(MkPath) And mfFileExists(ExtractFilePath(MkPath) + spExeName(Name)) Then
+    NextToMk := ExtractFilePath(MkPath) + spExeName(Name);
   End;
 
 
@@ -656,7 +707,7 @@ Procedure LoadEvents(O: TJSONObject);
       Die('events: unknown key "' + O.Names[i] + '"');
     End;
   If O.Find('clock') <> Nil Then
-    EvOffset := EvOffset - Int64(fpTime);
+    EvOffset := EvOffset - Int64(MKUnixTime);
   End;
 
 
@@ -814,16 +865,16 @@ Procedure LoadConfig;
   MkPath := ResolveProg(MkPath);
   If MonPath = '' Then
     Begin
-    If Pos('/', MkPath) > 0 Then
-      MonPath := ExtractFilePath(MkPath) + 'mkmon'    {installed next to mk}
+    If HasDir(MkPath) Then
+      MonPath := ExtractFilePath(MkPath) + spExeName('mkmon')    {installed next to mk}
     Else
       MonPath := 'mkmon';
     End;
   MonPath := ResolveProg(MonPath);
   If ApiPath = '' Then
     Begin
-    If Pos('/', MkPath) > 0 Then
-      ApiPath := ExtractFilePath(MkPath) + 'mkapi'
+    If HasDir(MkPath) Then
+      ApiPath := ExtractFilePath(MkPath) + spExeName('mkapi')
     Else
       ApiPath := 'mkapi';
     End;
@@ -897,13 +948,14 @@ Procedure CheckTlsPorts;
         Begin
         Log('port ' + IntToStr(Ports[i].Port) + ' is NOT opened: native TLS is not available: ' + Why);
         If Ports[i].Fd >= 0 Then
-          fpClose(Ports[i].Fd);
+          fdClose(Ports[i].Fd);
         Ports[i].Fd := -1;
         End;
       End;
   End;
 
 
+{$IFDEF UNIX}
 Procedure DropPrivileges;
   Var
     Uid: TUid;
@@ -942,11 +994,13 @@ Procedure DropPrivileges;
     End;
   Log('running as uid ' + IntToStr(fpGetUid) + ' gid ' + IntToStr(fpGetGid));
   End;
+{$ENDIF}
 
 
+{$IFDEF UNIX}
 Procedure Daemonize;
   Var
-    Pid: TPid;
+    Pid: LongInt;
     Null: LongInt;
 
   Begin
@@ -963,9 +1017,10 @@ Procedure Daemonize;
     fpDup2(Null, 1);
     fpDup2(Null, 2);
     If Null > 2 Then
-      fpClose(Null);
+      fdClose(Null);
     End;
   End;
+{$ENDIF}
 
 
 Procedure PrepareRunDir;
@@ -975,8 +1030,8 @@ Procedure PrepareRunDir;
 
   Begin
   If RunDir = '' Then
-    RunDir := '/tmp/mklisten-' + IntToStr(fpGetUid);
-  If (Length(RunDir) > 1) And (RunDir[Length(RunDir)] = '/') Then
+    RunDir := MKTempDir + 'mklisten-' + MKUserTag;
+  If (Length(RunDir) > 1) And ((RunDir[Length(RunDir)] = '/') Or (RunDir[Length(RunDir)] = DirectorySeparator)) Then
     SetLength(RunDir, Length(RunDir) - 1);
   mfFpMkDir(RunDir, &700);
   mfFpChmod(RunDir, &700);
@@ -1062,14 +1117,14 @@ Function CountFrom(PortNo: Integer; Const Addr: String): Integer;
 
 Function Now_: LongInt;
   Begin
-  Now_ := fpTime;
+  Now_ := MKUnixTime;
   End;
 
 
 Function FileStamp(Const Path: String): String;
   {Changes whenever the file is replaced or written}
   Var
-    St: Stat;
+    St: TMKStat;
 
   Begin
   If mfFpStat(Path, St) = 0 Then
@@ -1101,177 +1156,143 @@ Function ConfigSig: String;
   End;
 
 
+Procedure BuildMailEnv(EnvS: TStringList); Forward;
+
+
 Function RunTool(Const Prog: String; Parm: Array Of String; Secs: Integer): Integer;
   {Runs a program of the BBS (stdout and stderr in the log) and waits; -1 = could not start / took too long}
   Var
-    Pid, R: TPid;
-    Status: cInt;
-    Argv, Envv: Array Of PChar;
-    ArgS, EnvS: TStringList;
+    S: TSpawn;
+    Args, EnvS: TStringList;
+    Pid, Status: LongInt;
     i: Integer;
-    W: String;
     T: LongInt;
+    R: Integer;
 
   Begin
   RunTool := -1;
-  Pid := fpFork;
-  If Pid < 0 Then
-    Begin
-    Log('fork failed, error ' + IntToStr(fpGetErrno));
-    Exit;
-    End;
-  If Pid = 0 Then
-    Begin
-    For i := 0 To High(Ports) Do
-      If Ports[i].Fd >= 0 Then
-        fpClose(Ports[i].Fd);
+  Args := TStringList.Create;
+  EnvS := TStringList.Create;
+  Try
+    Args.Add(Prog);
+    For i := 0 To High(Parm) Do
+      Args.Add(Parm[i]);
+    BuildMailEnv(EnvS);
+    spInit(S);
+    S.Prog := Prog;
+    S.Args := Args;
+    S.Env := EnvS;
+    S.Dir := WorkDir;
+    S.CloseFds := PortFds;
     If LogFd >= 0 Then
       Begin
-      fpDup2(LogFd, 1);
-      fpDup2(LogFd, 2);
+      S.StdOut := LogFd;
+      S.StdErr := LogFd;
       End;
-    If WorkDir <> '' Then
-      mfFpChDir(WorkDir);
-    ArgS := TStringList.Create;
-    ArgS.Add(Prog);
-    For i := 0 To High(Parm) Do
-      ArgS.Add(Parm[i]);
-    SetLength(Argv, ArgS.Count + 1);
-    For i := 0 To ArgS.Count - 1 Do
-      Argv[i] := PChar(ArgS[i]);
-    Argv[ArgS.Count] := Nil;
-    EnvS := TStringList.Create;
-    i := 0;
-    While envp[i] <> Nil Do
-      Begin
-      W := StrPas(envp[i]);
-      If Copy(W, 1, 3) <> 'MK=' Then
-        EnvS.Add(W);
-      Inc(i);
-      End;
-    EnvS.Add('MK=' + MailConfig);
-    SetLength(Envv, EnvS.Count + 1);
-    For i := 0 To EnvS.Count - 1 Do
-      Envv[i] := PChar(EnvS[i]);
-    Envv[EnvS.Count] := Nil;
-    fpExecve(Prog, PPChar(@Argv[0]), PPChar(@Envv[0]));
-    W := 'mklisten: cannot start ' + Prog + ' (error ' + IntToStr(fpGetErrno) + ')' + #10;
-    fpWrite(2, W[1], Length(W));
-    fpExit(127);
+    Pid := spStart(S);
+  Finally
+    Args.Free;
+    EnvS.Free;
+  End;
+  If Pid < 0 Then
+    Begin
+    Log(spError);
+    Exit;
     End;
   T := Now_ + Secs;
   Repeat
-    R := fpWaitPid(Pid, @Status, WNOHANG);
-    If R = Pid Then
+    R := spPoll(Pid, Status);
+    If R = 1 Then
       Begin
-      If wifexited(Status) Then
-        RunTool := wexitstatus(Status)
+      If Status >= 0 Then
+        RunTool := Status
       Else
-        RunTool := 128 + wtermsig(Status);
+        RunTool := 128 - Status;
       Exit;
       End;
     If R < 0 Then
       Exit;
     Beat;
-    fpSelect(0, Nil, Nil, Nil, 50);
+    Sleep(50);
   Until Now_ > T;
-  fpKill(Pid, SIGKILL);
-  fpWaitPid(Pid, @Status, 0);
+  spStop(Pid, True);
+  spWait(Pid, Status);
   Log('mailer: ' + Prog + ' took more than ' + IntToStr(Secs) + ' seconds and was stopped');
   End;
 
 
-Procedure BuildMailEnv(Var EnvS: TStringList; Var Envv: TPCharArr);
+Procedure BuildMailEnv(EnvS: TStringList);
   {the environment of what the listener starts for the mailer: its own, with MK = the BBS configuration (mkbink's hook
    and mktoss need it)}
   Var
+    L: TStringList;
     i: Integer;
-    W: String;
 
   Begin
-  EnvS := TStringList.Create;
-  i := 0;
-  While envp[i] <> Nil Do
-    Begin
-    W := StrPas(envp[i]);
-    If Copy(W, 1, 3) <> 'MK=' Then
-      EnvS.Add(W);
-    Inc(i);
-    End;
+  L := TStringList.Create;
+  Try
+    spEnvironment(L);
+    For i := 0 To L.Count - 1 Do
+      If Not EnvIs(L[i], 'MK=') Then
+        EnvS.Add(L[i]);
+  Finally
+    L.Free;
+  End;
   EnvS.Add('MK=' + MailConfig);
-  SetLength(Envv, EnvS.Count + 1);
-  For i := 0 To EnvS.Count - 1 Do
-    Envv[i] := PChar(EnvS[i]);
-  Envv[EnvS.Count] := Nil;
   End;
 
 
 Procedure StartMailer;
   Var
-    Pid: TPid;
-    Argv: Array Of PChar;
-    Envv: TPCharArr;
-    ArgS, EnvS: TStringList;
-    i: Integer;
-    W: String;
+    S: TSpawn;
+    Args, EnvS: TStringList;
+    Pid: LongInt;
 
   Begin
-  Pid := fpFork;
+  Args := TStringList.Create;
+  EnvS := TStringList.Create;
+  Try
+    Args.Add(MailBink);
+    Args.Add('run');
+    Args.Add('-f');
+    Args.Add(MailSettings);
+    Args.Add('-S');                            {the monitor (mkmon) finds it in the run directory}
+    Args.Add(RunDir + '/mailer.sock');
+    BuildMailEnv(EnvS);
+    spInit(S);
+    S.Prog := MailBink;
+    S.Args := Args;
+    S.Env := EnvS;
+    S.Dir := WorkDir;
+    S.CloseFds := PortFds;
+    S.NewSession := True;
+    S.DieWithParent := True;                   {it does not outlive the listener}
+    S.SigPipe := 2;
+    If MailLogFd >= 0 Then
+      Begin
+      S.StdOut := MailLogFd;
+      S.StdErr := MailLogFd;
+      End
+    Else If LogFd >= 0 Then
+      Begin
+      S.StdOut := LogFd;
+      S.StdErr := LogFd;
+      End;
+    Pid := spStart(S);
+  Finally
+    Args.Free;
+    EnvS.Free;
+  End;
   If Pid < 0 Then
     Begin
-    Log('mailer: fork failed, error ' + IntToStr(fpGetErrno));
+    Log('mailer: ' + spError);
     MailerRestartAt := Now_ + 10;
     Exit;
     End;
-  If Pid > 0 Then
-    Begin
-    MailerPid := Pid;
-    MailerStart := Now_;
-    MailerTermAt := 0;
-    Log('mailer started: ' + MailBink + ' run -f ' + MailSettings + ' pid ' + IntToStr(Pid));
-    Exit;
-    End;
-  { ---- the mailer }
-  c_prctl(1, SIGTERM);                       {PR_SET_PDEATHSIG: it does not outlive the listener}
-  If fpGetPPid = 1 Then
-    fpExit(1);
-  For i := 0 To High(Ports) Do
-    If Ports[i].Fd >= 0 Then
-      fpClose(Ports[i].Fd);
-  fpSetsid;
-  If MailLogFd >= 0 Then
-    Begin
-    fpDup2(MailLogFd, 1);
-    fpDup2(MailLogFd, 2);
-    End
-  Else If LogFd >= 0 Then
-    Begin
-    fpDup2(LogFd, 1);
-    fpDup2(LogFd, 2);
-    End;
-  If WorkDir <> '' Then
-    mfFpChDir(WorkDir);
-  fpSignal(SIGTERM, SignalHandler(SIG_DFL));
-  fpSignal(SIGINT, SignalHandler(SIG_DFL));
-  fpSignal(SIGHUP, SignalHandler(SIG_DFL));
-  fpSignal(SIGCHLD, SignalHandler(SIG_DFL));
-  fpSignal(SIGPIPE, SignalHandler(SIG_IGN));
-  ArgS := TStringList.Create;
-  ArgS.Add(MailBink);
-  ArgS.Add('run');
-  ArgS.Add('-f');
-  ArgS.Add(MailSettings);
-  ArgS.Add('-S');                            {the monitor (mkmon) finds it in the run directory}
-  ArgS.Add(RunDir + '/mailer.sock');
-  SetLength(Argv, ArgS.Count + 1);
-  For i := 0 To ArgS.Count - 1 Do
-    Argv[i] := PChar(ArgS[i]);
-  Argv[ArgS.Count] := Nil;
-  BuildMailEnv(EnvS, Envv);
-  fpExecve(MailBink, PPChar(@Argv[0]), PPChar(@Envv[0]));
-  W := 'mklisten: cannot start ' + MailBink + ' (error ' + IntToStr(fpGetErrno) + ')' + #10;
-  fpWrite(2, W[1], Length(W));
-  fpExit(127);
+  MailerPid := Pid;
+  MailerStart := Now_;
+  MailerTermAt := 0;
+  Log('mailer started: ' + MailBink + ' run -f ' + MailSettings + ' pid ' + IntToStr(Pid));
   End;
 
 
@@ -1279,61 +1300,47 @@ Procedure StartScan;
   {mktoss -s -q in the background: the messages the BBS wrote since the last time are packed and given to the mailer.
    It does nothing (exit status 3) when the tosser is not switched on in the configuration.}
   Var
-    Pid: TPid;
-    Argv: Array Of PChar;
-    Envv: TPCharArr;
-    ArgS, EnvS: TStringList;
-    i: Integer;
-    W: String;
+    S: TSpawn;
+    Args, EnvS: TStringList;
+    Pid: LongInt;
 
   Begin
-  Pid := fpFork;
+  Args := TStringList.Create;
+  EnvS := TStringList.Create;
+  Try
+    Args.Add(MailToss);
+    Args.Add('-s');
+    Args.Add('-q');
+    BuildMailEnv(EnvS);
+    spInit(S);
+    S.Prog := MailToss;
+    S.Args := Args;
+    S.Env := EnvS;
+    S.Dir := WorkDir;
+    S.CloseFds := PortFds;
+    S.NewSession := True;
+    S.DieWithParent := True;
+    If MailLogFd >= 0 Then
+      Begin
+      S.StdOut := MailLogFd;
+      S.StdErr := MailLogFd;
+      End
+    Else If LogFd >= 0 Then
+      Begin
+      S.StdOut := LogFd;
+      S.StdErr := LogFd;
+      End;
+    Pid := spStart(S);
+  Finally
+    Args.Free;
+    EnvS.Free;
+  End;
   If Pid < 0 Then
     Begin
-    Log('mailer: fork failed for the scan, error ' + IntToStr(fpGetErrno));
+    Log('mailer: ' + spError + ' (the scan)');
     Exit;
     End;
-  If Pid > 0 Then
-    Begin
-    ScanPid := Pid;
-    Exit;
-    End;
-  c_prctl(1, SIGTERM);
-  If fpGetPPid = 1 Then
-    fpExit(1);
-  For i := 0 To High(Ports) Do
-    If Ports[i].Fd >= 0 Then
-      fpClose(Ports[i].Fd);
-  fpSetsid;
-  If MailLogFd >= 0 Then
-    Begin
-    fpDup2(MailLogFd, 1);
-    fpDup2(MailLogFd, 2);
-    End
-  Else If LogFd >= 0 Then
-    Begin
-    fpDup2(LogFd, 1);
-    fpDup2(LogFd, 2);
-    End;
-  If WorkDir <> '' Then
-    mfFpChDir(WorkDir);
-  fpSignal(SIGTERM, SignalHandler(SIG_DFL));
-  fpSignal(SIGINT, SignalHandler(SIG_DFL));
-  fpSignal(SIGHUP, SignalHandler(SIG_DFL));
-  fpSignal(SIGCHLD, SignalHandler(SIG_DFL));
-  ArgS := TStringList.Create;
-  ArgS.Add(MailToss);
-  ArgS.Add('-s');
-  ArgS.Add('-q');
-  SetLength(Argv, ArgS.Count + 1);
-  For i := 0 To ArgS.Count - 1 Do
-    Argv[i] := PChar(ArgS[i]);
-  Argv[ArgS.Count] := Nil;
-  BuildMailEnv(EnvS, Envv);
-  fpExecve(MailToss, PPChar(@Argv[0]), PPChar(@Envv[0]));
-  W := 'mklisten: cannot start ' + MailToss + ' (error ' + IntToStr(fpGetErrno) + ')' + #10;
-  fpWrite(2, W[1], Length(W));
-  fpExit(127);
+  ScanPid := Pid;
   End;
 
 
@@ -1392,7 +1399,7 @@ Procedure SyncMailer(Force: Boolean);
          Begin
          Log('mailer: settings ' + Copy('changed', 1, 7 * Ord(Before <> After)) +
            Copy('reread', 1, 6 * Ord(Before = After)) + ', telling mkbink');
-         fpKill(MailerPid, SIGHUP);
+         spReload(MailerPid);
          End;
        End;
     3: Begin
@@ -1441,13 +1448,13 @@ Procedure MailerTick;
     If MailerTermAt = 0 Then
       Begin
       Log('mailer: switched off, stopping mkbink');
-      fpKill(MailerPid, SIGTERM);
+      spStop(MailerPid, False);
       MailerTermAt := T;
       End
     Else If T - MailerTermAt > 20 Then
       Begin
       Log('mailer: mkbink did not stop, killing it');
-      fpKill(MailerPid, SIGKILL);
+      spStop(MailerPid, True);
       MailerTermAt := T;
       End;
     End;
@@ -1457,7 +1464,7 @@ Procedure MailerTick;
 Procedure StopMailer;
   {The listener is stopping: so is the mailer (it cancels its calls, which takes a moment)}
   Var
-    Status: cInt;
+    Status: LongInt;
     T: LongInt;
 
   Begin
@@ -1465,20 +1472,20 @@ Procedure StopMailer;
     Exit;
   Log('stopping the mailer');
   MailerWanted := False;
-  fpKill(MailerPid, SIGTERM);
+  spStop(MailerPid, False);
   T := Now_ + 15;
   While Now_ <= T Do
     Begin
-    If fpWaitPid(MailerPid, @Status, WNOHANG) = MailerPid Then
+    If spPoll(MailerPid, Status) = 1 Then
       Begin
       MailerPid := 0;
       Exit;
       End;
     Beat;
-    fpSelect(0, Nil, Nil, Nil, 100);
+    Sleep(100);
     End;
-  fpKill(MailerPid, SIGKILL);
-  fpWaitPid(MailerPid, @Status, 0);
+  spStop(MailerPid, True);
+  spWait(MailerPid, Status);
   MailerPid := 0;
   End;
 
@@ -1501,32 +1508,36 @@ Function EvReal(L: Int64): Int64;
 
 Function EvNowLocal: Int64;
   Begin
-  EvNowLocal := EvLocal(Int64(fpTime) + EvOffset);
+  EvNowLocal := EvLocal(Int64(MKUnixTime) + EvOffset);
   End;
 
 
 Function EvNowReal: Int64;
   Begin
-  EvNowReal := Int64(fpTime) + EvOffset;
+  EvNowReal := Int64(MKUnixTime) + EvOffset;
   End;
 
 
-Procedure BuildEnvFor(Var EnvS: TStringList; Var Envv: TPCharArr; Const Dir: String; Const Extra: Array Of String);
+Procedure BuildEnvFor(EnvS: TStringList; Const Dir: String; Const Extra: Array Of String);
   {the environment of the listener with MK = Dir (the BBS configuration), and the extra NAME=value lines}
   Var
+    L: TStringList;
     i: Integer;
     W: String;
 
   Begin
-  EnvS := TStringList.Create;
-  i := 0;
-  While envp[i] <> Nil Do
-    Begin
-    W := StrPas(envp[i]);
-    If (Copy(W, 1, 3) <> 'MK=') And (Copy(W, 1, 12) <> 'MKLISTENRUN=') And ((ScriptFirst = 0) Or (Copy(W, 1, 15) <> 'MKSCRIPTNODES=')) Then
-      EnvS.Add(W);
-    Inc(i);
-    End;
+  L := TStringList.Create;
+  Try
+    spEnvironment(L);
+    For i := 0 To L.Count - 1 Do
+      Begin
+      W := L[i];
+      If (Not EnvIs(W, 'MK=')) And (Not EnvIs(W, 'MKLISTENRUN=')) And ((ScriptFirst = 0) Or (Not EnvIs(W, 'MKSCRIPTNODES='))) Then
+        EnvS.Add(W);
+      End;
+  Finally
+    L.Free;
+  End;
   EnvS.Add('MK=' + Dir);
   If RunDir <> '' Then
     EnvS.Add('MKLISTENRUN=' + RunDir);   {mk -x (a script run by an event) finds the run directory here; MKRUN would make mk -G open a node of its own}
@@ -1534,10 +1545,6 @@ Procedure BuildEnvFor(Var EnvS: TStringList; Var Envv: TPCharArr; Const Dir: Str
     EnvS.Add('MKSCRIPTNODES=' + IntToStr(ScriptFirst) + '-' + IntToStr(ScriptLast));   {the setting "scriptnodes": mk -x takes its node number from it}
   For i := 0 To High(Extra) Do
     EnvS.Add(Extra[i]);
-  SetLength(Envv, EnvS.Count + 1);
-  For i := 0 To EnvS.Count - 1 Do
-    Envv[i] := PChar(EnvS[i]);
-  Envv[EnvS.Count] := Nil;
   End;
 
 
@@ -1578,136 +1585,110 @@ Procedure SplitCmd(Const S: String; L: TStringList);
   End;
 
 
-Function SpawnEvent(Const Prog: String; Parm: TStringList; Const Extra: Array Of String; LogOut: Boolean): TPid;
+Function SpawnEvent(Const Prog: String; Parm: TStringList; Const Extra: Array Of String; LogOut: Boolean): LongInt;
   {Starts a program of an event (no shell) in its own session; it does not outlive the listener}
   Var
-    Pid: TPid;
-    Argv: Array Of PChar;
-    Envv: TPCharArr;
-    ArgS, EnvS: TStringList;
-    i, Nul: Integer;
-    W: String;
+    S: TSpawn;
+    Args, EnvS: TStringList;
+    i: Integer;
 
   Begin
   SpawnEvent := -1;
-  Pid := fpFork;
-  If Pid < 0 Then
-    Begin
-    Log('events: fork failed, error ' + IntToStr(fpGetErrno));
-    Exit;
-    End;
-  If Pid > 0 Then
-    Begin
-    SpawnEvent := Pid;
-    Exit;
-    End;
-  c_prctl(1, SIGTERM);
-  If fpGetPPid = 1 Then
-    fpExit(1);
-  For i := 0 To High(Ports) Do
-    If Ports[i].Fd >= 0 Then
-      fpClose(Ports[i].Fd);
-  fpSetsid;
-  Nul := mfFpOpen('/dev/null', O_RDWR);
-  If Nul >= 0 Then
-    fpDup2(Nul, 0);
-  If LogOut And (LogFd >= 0) Then
-    Begin
-    fpDup2(LogFd, 1);
-    fpDup2(LogFd, 2);
-    End
-  Else If Nul >= 0 Then
-    Begin
-    fpDup2(Nul, 1);
-    If LogFd >= 0 Then fpDup2(LogFd, 2) Else fpDup2(Nul, 2);
-    End;
-  If WorkDir <> '' Then
-    mfFpChDir(WorkDir);
-  fpSignal(SIGTERM, SignalHandler(SIG_DFL));
-  fpSignal(SIGINT, SignalHandler(SIG_DFL));
-  fpSignal(SIGHUP, SignalHandler(SIG_DFL));
-  fpSignal(SIGCHLD, SignalHandler(SIG_DFL));
-  fpSignal(SIGPIPE, SignalHandler(SIG_DFL));
-  ArgS := TStringList.Create;
-  ArgS.Add(Prog);
-  For i := 0 To Parm.Count - 1 Do
-    ArgS.Add(Parm[i]);
-  SetLength(Argv, ArgS.Count + 1);
-  For i := 0 To ArgS.Count - 1 Do
-    Argv[i] := PChar(ArgS[i]);
-  Argv[ArgS.Count] := Nil;
-  BuildEnvFor(EnvS, Envv, EvConfig, Extra);
-  fpExecve(Prog, PPChar(@Argv[0]), PPChar(@Envv[0]));
-  W := 'mklisten: cannot start ' + Prog + ' (error ' + IntToStr(fpGetErrno) + ')' + #10;
-  fpWrite(2, W[1], Length(W));
-  fpExit(127);
+  Args := TStringList.Create;
+  EnvS := TStringList.Create;
+  Try
+    Args.Add(Prog);
+    For i := 0 To Parm.Count - 1 Do
+      Args.Add(Parm[i]);
+    BuildEnvFor(EnvS, EvConfig, Extra);
+    spInit(S);
+    S.Prog := Prog;
+    S.Args := Args;
+    S.Env := EnvS;
+    S.Dir := WorkDir;
+    S.CloseFds := PortFds;
+    S.NewSession := True;
+    S.DieWithParent := True;
+    S.SigPipe := 1;
+    S.StdIn := spNull;
+    If LogOut And (LogFd >= 0) Then
+      Begin
+      S.StdOut := LogFd;
+      S.StdErr := LogFd;
+      End
+    Else
+      Begin
+      S.StdOut := spNull;
+      If LogFd >= 0 Then
+        S.StdErr := LogFd
+      Else
+        S.StdErr := spNull;
+      End;
+    SpawnEvent := spStart(S);
+    If SpawnEvent < 0 Then
+      Log('events: ' + spError);
+  Finally
+    Args.Free;
+    EnvS.Free;
+  End;
   End;
 
 
 Function RunCapture(Const Prog: String; Parm: Array Of String; Secs: Integer; Var Output: String): Integer;
   {Runs a tool of the BBS and collects what it prints; -1 = could not run / took too long}
   Var
-    Fds: TFilDes;
-    Pid, R: TPid;
-    Status: cInt;
-    Argv: Array Of PChar;
-    Envv: TPCharArr;
-    ArgS, EnvS: TStringList;
+    S: TSpawn;
+    Args, EnvS: TStringList;
+    Rd, Wr: LongInt;
+    Pid, Status: LongInt;
     i, N: Integer;
     Buf: Array[0..4095] Of Char;
-    P: TPollFd;
     T: LongInt;
     W: String;
+    Cl: TFdArr;
 
   Begin
   RunCapture := -1;
   Output := '';
-  If fpPipe(Fds) <> 0 Then
+  If Not spPipe(Rd, Wr) Then
     Exit;
-  Pid := fpFork;
+  Args := TStringList.Create;
+  EnvS := TStringList.Create;
+  Try
+    Args.Add(Prog);
+    For i := 0 To High(Parm) Do
+      Args.Add(Parm[i]);
+    BuildEnvFor(EnvS, EvConfig, []);
+    spInit(S);
+    S.Prog := Prog;
+    S.Args := Args;
+    S.Env := EnvS;
+    S.Dir := WorkDir;
+    Cl := PortFds;
+    SetLength(Cl, Length(Cl) + 1);
+    Cl[High(Cl)] := Rd;                        {the program must not hold the read end}
+    S.CloseFds := Cl;
+    S.StdOut := Wr;
+    If LogFd >= 0 Then
+      S.StdErr := LogFd;
+    Pid := spStart(S);
+  Finally
+    Args.Free;
+    EnvS.Free;
+  End;
+  fdClose(Wr);
   If Pid < 0 Then
     Begin
-    fpClose(Fds[0]);
-    fpClose(Fds[1]);
+    fdClose(Rd);
+    Log('events: ' + spError);
     Exit;
     End;
-  If Pid = 0 Then
-    Begin
-    fpClose(Fds[0]);
-    fpDup2(Fds[1], 1);
-    If Fds[1] > 2 Then
-      fpClose(Fds[1]);
-    If LogFd >= 0 Then
-      fpDup2(LogFd, 2);
-    For i := 0 To High(Ports) Do
-      If Ports[i].Fd >= 0 Then
-        fpClose(Ports[i].Fd);
-    If WorkDir <> '' Then
-      mfFpChDir(WorkDir);
-    ArgS := TStringList.Create;
-    ArgS.Add(Prog);
-    For i := 0 To High(Parm) Do
-      ArgS.Add(Parm[i]);
-    SetLength(Argv, ArgS.Count + 1);
-    For i := 0 To ArgS.Count - 1 Do
-      Argv[i] := PChar(ArgS[i]);
-    Argv[ArgS.Count] := Nil;
-    BuildEnvFor(EnvS, Envv, EvConfig, []);
-    fpExecve(Prog, PPChar(@Argv[0]), PPChar(@Envv[0]));
-    W := 'mklisten: cannot start ' + Prog + ' (error ' + IntToStr(fpGetErrno) + ')' + #10;
-    fpWrite(2, W[1], Length(W));
-    fpExit(127);
-    End;
-  fpClose(Fds[1]);
   T := Now_ + Secs;
   Repeat
     Beat;
-    P.fd := Fds[0];
-    P.events := POLLIN;
-    P.revents := 0;
-    If fpPoll(@P, 1, 200) > 0 Then
+    If fdWait(Rd, 200) Then
       Begin
-      N := fpRead(Fds[0], Buf, SizeOf(Buf));
+      N := fdRead(Rd, @Buf, SizeOf(Buf));
       If N <= 0 Then
         Break;
       SetLength(W, N);
@@ -1715,55 +1696,38 @@ Function RunCapture(Const Prog: String; Parm: Array Of String; Secs: Integer; Va
       Output := Output + W;
       End;
   Until Now_ > T;
-  fpClose(Fds[0]);
-  R := fpWaitPid(Pid, @Status, WNOHANG);
-  If R = 0 Then
-    Begin
-    If Now_ > T Then
-      Begin
-      fpKill(Pid, SIGKILL);
-      Log('events: ' + Prog + ' took more than ' + IntToStr(Secs) + ' seconds and was stopped');
-      End;
-    fpWaitPid(Pid, @Status, 0);
+  fdClose(Rd);
+  Case spPoll(Pid, Status) Of
+    0: Begin
+       If Now_ > T Then
+         Begin
+         spStop(Pid, True);
+         Log('events: ' + Prog + ' took more than ' + IntToStr(Secs) + ' seconds and was stopped');
+         End;
+       spWait(Pid, Status);
+       End;
+    1: ;
+    Else Exit;
     End;
   If Now_ > T Then
     Exit;
-  If wifexited(Status) Then
-    RunCapture := wexitstatus(Status)
+  If Status >= 0 Then
+    RunCapture := Status
   Else
-    RunCapture := 128 + wtermsig(Status);
+    RunCapture := 128 - Status;
   End;
 
 
 Function EvSock(Const Path: String): LongInt;
   {A connected Unix socket, -1 when there is none}
-  Var
-    S: LongInt;
-    A: TUnixSockAddr;
-
   Begin
-  EvSock := -1;
-  If Length(Path) > 100 Then
-    Exit;
-  S := fpSocket(AF_UNIX, SOCK_STREAM, 0);
-  If S < 0 Then
-    Exit;
-  FillChar(A, SizeOf(A), 0);
-  A.family := AF_UNIX;
-  Move(Path[1], A.path, Length(Path));
-  If fpConnect(S, @A, SizeOf(A)) <> 0 Then
-    Begin
-    fpClose(S);
-    Exit;
-    End;
-  EvSock := S;
+  EvSock := skUnixConnect(Path);
   End;
 
 
 Function SockLine(S: LongInt; Var Buf: String; Secs: Integer; Var Line: String): Boolean;
   {The next line from a socket; Buf holds what was read ahead}
   Var
-    P: TPollFd;
     N, K: Integer;
     Tmp: Array[0..1023] Of Char;
     W: String;
@@ -1781,12 +1745,9 @@ Function SockLine(S: LongInt; Var Buf: String; Secs: Integer; Var Line: String):
       SockLine := True;
       Exit;
       End;
-    P.fd := S;
-    P.events := POLLIN;
-    P.revents := 0;
-    If fpPoll(@P, 1, 200) > 0 Then
+    If fdWait(S, 200) Then
       Begin
-      N := fpRead(S, Tmp, SizeOf(Tmp));
+      N := fdRead(S, @Tmp, SizeOf(Tmp));
       If N <= 0 Then
         Exit;
       SetLength(W, N);
@@ -1838,7 +1799,7 @@ Function MailerDo(Const Verb, Arg: String; Var Msg: String): Integer;
     For i := 0 To Addrs.Count - 1 Do
       Begin
       C := Verb + ' ' + Addrs[i] + #10;
-      fpSend(S, @C[1], Length(C), MSG_NOSIGNAL);
+      skSend(S, @C[1], Length(C));
       Reply := '';
       While SockLine(S, Buf, 5, Line) Do
         If (Copy(Line, 1, 3) = 'ACK') Or (Copy(Line, 1, 3) = 'ERR') Then
@@ -1858,7 +1819,7 @@ Function MailerDo(Const Verb, Arg: String; Var Msg: String): Integer;
       Msg := 'no links';
   Finally
     Addrs.Free;
-    fpClose(S);
+    fdClose(S);
   End;
   End;
 
@@ -2211,7 +2172,7 @@ Procedure EvStartScript(Idx: Integer);
     N: Integer;
     Path: String;
     P: TStringList;
-    Pid: TPid;
+    Pid: LongInt;
 
   Begin
   N := EvRuns[Idx].N;
@@ -2257,7 +2218,7 @@ Function HubFailed(Idx: Integer; Rc: Integer): Boolean;
     Job: Integer;
     Cmd: String;
     P: TStringList;
-    Pid: TPid;
+    Pid: LongInt;
     Prog: String;
 
   Begin
@@ -2300,9 +2261,9 @@ Function HubFailed(Idx: Integer; Rc: Integer): Boolean;
         Begin
         Prog := P[0];
         P.Delete(0);
-        If (Pos('/', Prog) = 0) And (EvBbsDir <> '') And mfFileExists(EvBbsDir + Prog) Then
+        If (Not HasDir(Prog)) And (EvBbsDir <> '') And mfFileExists(EvBbsDir + Prog) Then
           Prog := EvBbsDir + Prog
-        Else If Pos('/', Prog) = 0 Then
+        Else If Not HasDir(Prog) Then
           Prog := ResolveProg(Prog);
         P.Add(Trim(EvDefs[N].Cmd));
         P.Add(IntToStr(Rc));
@@ -2339,7 +2300,7 @@ Procedure EvStart(N: Integer; Attempt: Integer);
     Idx: Integer;
     P: TStringList;
     Prog, Msg: String;
-    Pid: TPid;
+    Pid: LongInt;
     Rc: Integer;
 
   Begin
@@ -2367,9 +2328,9 @@ Procedure EvStart(N: Integer; Attempt: Integer);
            End;
          Prog := P[0];
          P.Delete(0);
-         If Pos('/', Prog) = 0 Then
+         If Not HasDir(Prog) Then
            Begin
-           If (Pos('/', MkPath) > 0) And mfFileExists(ExtractFilePath(MkPath) + Prog) Then
+           If HasDir(MkPath) And mfFileExists(ExtractFilePath(MkPath) + Prog) Then
              Prog := ExtractFilePath(MkPath) + Prog
            Else
              Prog := ResolveProg(Prog);
@@ -2416,7 +2377,7 @@ Procedure EvStart(N: Integer; Attempt: Integer);
   End;
 
 
-Function EventPidEnded(Pid: TPid; Status: cInt): Boolean;
+Function EventPidEnded(Pid: LongInt; Status: LongInt): Boolean;
   {ReapChildren asks: was it the program of an event?}
   Var
     i, Rc: Integer;
@@ -2427,8 +2388,8 @@ Function EventPidEnded(Pid: TPid; Status: cInt): Boolean;
     If (EvRuns[i].Pid = Pid) And (Pid > 0) Then
       Begin
       EventPidEnded := True;
-      If wifexited(Status) Then
-        Rc := wexitstatus(Status)
+      If Status >= 0 Then
+        Rc := Status
       Else
         Rc := -1;
       If (EvRuns[i].TermAt > 0) And (Rc <> 0) Then
@@ -2457,8 +2418,8 @@ Procedure KickNode(Node: Integer);
   If S < 0 Then
     Exit;
   C := 'K';
-  fpSend(S, @C, 1, MSG_NOSIGNAL);
-  fpClose(S);
+  skSend(S, @C, 1);
+  fdClose(S);
   End;
 
 
@@ -2468,7 +2429,6 @@ Procedure WarnNode(Node: Integer; Minutes: Integer);
     S: LongInt;
     B: Array[0..1] Of Char;
     Buf, Line: String;
-    P: TPollFd;
     N: Integer;
     T: LongInt;
     Tmp: Array[0..1023] Of Char;
@@ -2479,17 +2439,14 @@ Procedure WarnNode(Node: Integer; Minutes: Integer);
     Exit;
   B[0] := 'E';
   B[1] := Chr(Minutes);
-  fpSend(S, @B, 2, MSG_NOSIGNAL);
+  skSend(S, @B, 2);
   Buf := '';
   T := Now_ + 2;                        {stay until the node has answered: a monitor that leaves at once is dropped with its commands}
   While (Pos('Caller told', Buf) = 0) And (Now_ <= T) Do
     Begin
-    P.fd := S;
-    P.events := POLLIN;
-    P.revents := 0;
-    If fpPoll(@P, 1, 200) > 0 Then
+    If fdWait(S, 200) Then
       Begin
-      N := fpRead(S, Tmp, SizeOf(Tmp));
+      N := fdRead(S, @Tmp, SizeOf(Tmp));
       If N <= 0 Then
         Break;
       SetLength(Line, N);
@@ -2497,7 +2454,7 @@ Procedure WarnNode(Node: Integer; Minutes: Integer);
       Buf := Copy(Buf + Line, Length(Buf + Line) - 300, 400);
       End;
     End;
-  fpClose(S);
+  fdClose(S);
   End;
 
 
@@ -2695,12 +2652,12 @@ Procedure EventsTick;
       If EvRuns[i].TermAt = 0 Then
         Begin
         Log('events: ' + EvName(EvRuns[i].N) + ' took more than ' + IntToStr(EvTimeout(EvRuns[i].N)) + ' minutes, stopping it');
-        fpKill(EvRuns[i].Pid, SIGTERM);
+        spStop(EvRuns[i].Pid, False);
         EvRuns[i].TermAt := RealNow;
         End
       Else If RealNow - EvRuns[i].TermAt > 10 Then
         Begin
-        fpKill(EvRuns[i].Pid, SIGKILL);
+        spStop(EvRuns[i].Pid, True);
         EvRuns[i].TermAt := RealNow;
         End;
       End;
@@ -2750,7 +2707,7 @@ Procedure EventsTick;
             Begin
             For k := 0 To High(Children) Do
               If Children[k].Node > 0 Then
-                fpKill(Children[k].Pid, SIGTERM);
+                spStop(Children[k].Pid, False);
             EvQueue[i].Termed := True;
             End;
           End;
@@ -2803,15 +2760,13 @@ Procedure NoteFailedLogon(Const Addr: String); Forward;
 
 Procedure ReapChildren;
   Var
-    Pid: TPid;
-    Status: cInt;
+    Pid, Status: LongInt;
     i, j: Integer;
     How: String;
 
   Begin
   Repeat
-    Pid := fpWaitPid(-1, @Status, WNOHANG);
-    If Pid <= 0 Then
+    If Not spReap(Pid, Status) Then
       Exit;
     If (Pid = ScanPid) And (ScanPid > 0) Then
       Begin
@@ -2822,24 +2777,18 @@ Procedure ReapChildren;
       Continue;
     If (Pid = MailerPid) And (MailerPid > 0) Then
       Begin
-      If wifexited(Status) Then
-        MailerEnded('exit ' + IntToStr(wexitstatus(Status)))
-      Else
-        MailerEnded('signal ' + IntToStr(wtermsig(Status)));
+      MailerEnded(HowEnded(Status));
       Continue;
       End;
     For i := 0 To High(Children) Do
       If Children[i].Pid = Pid Then
         Begin
-        If wifexited(Status) Then
-          How := 'exit ' + IntToStr(wexitstatus(Status))
-        Else
-          How := 'signal ' + IntToStr(wtermsig(Status));
+        How := HowEnded(Status);
         If Children[i].Node > 0 Then
           Begin
           Log('node ' + IntToStr(Children[i].Node) + ' ended (' + How + ') ' +
             Children[i].Addr);
-          If wifexited(Status) And (wexitstatus(Status) = 88) And (Not Ports[Children[i].PortNo].Sysop) Then
+          If (Status = 88) And (Not Ports[Children[i].PortNo].Sysop) Then
             NoteFailedLogon(Children[i].Addr);
           mfDeleteFile(RunDir + '/node' + IntToStr(Children[i].Node) + '.info');
           mfDeleteFile(RunDir + '/node' + IntToStr(Children[i].Node) + '.snoop');
@@ -2847,7 +2796,7 @@ Procedure ReapChildren;
         Else If Ports[Children[i].PortNo].Api Then
           Begin
           Log('api request ended (' + How + ') ' + Children[i].Addr);
-          If wifexited(Status) And (wexitstatus(Status) = 88) Then
+          If Status = 88 Then
             NoteFailedLogon(Children[i].Addr);      {a token that was not good counts as a failed log-on}
           End
         Else
@@ -2863,151 +2812,134 @@ Procedure ReapChildren;
 
 Procedure StartChild(Client: LongInt; PortNo, Node: Integer; Const Addr: String);
   Var
-    Pid: TPid;
     P: TPort;
-    Argv, Envv: Array Of PChar;
-    ArgS, EnvS: TStringList;
+    S: TSpawn;
+    Args, EnvS, L: TStringList;
+    Pid: LongInt;
     i, j, k: Integer;
     Name: String;
     W: String;
     Over: Boolean;
-    Ch: Integer;
 
   Begin
   P := Ports[PortNo];
-  Pid := fpFork;
+  Args := TStringList.Create;
+  EnvS := TStringList.Create;
+  L := TStringList.Create;
+  Try
+    If P.Sysop Then
+      Args.Add(MonPath)
+    Else If P.Api Then
+      Args.Add(ApiPath)
+    Else
+      Begin
+      Args.Add(MkPath);
+      Args.Add('-N' + IntToStr(Node));
+      i := EvMinutesToExclusive;                 {the call ends before the next exclusive event (mk -T)}
+      If (i >= 1) And (i <= 1440) Then
+        Args.Add('-T' + IntToStr(i));
+      End;
+    If Not P.Api Then
+      Args.Add('-S' + UpperCase(P.SType));
+    If (P.Baud > 0) And (Not P.Sysop) And (Not P.Api) Then
+      Args.Add('-B' + IntToStr(P.Baud));
+    If P.Proxy Then
+      Args.Add('-H');
+    If P.Tls Then
+      Args.Add('-Y');
+    If (Not P.Sysop) And (Not P.Api) And (P.Charset <> 'auto') Then
+      Args.Add('-U' + UpperCase(P.Charset));
+    Args.Add('-A' + Addr);
+    W := Trim(P.Args);
+    While W <> '' Do
+      Begin
+      k := Pos(' ', W);
+      If k = 0 Then
+        k := Length(W) + 1;
+      Args.Add(Copy(W, 1, k - 1));
+      W := Trim(Copy(W, k + 1, 1000));
+      End;
+    spEnvironment(L);                         {our environment, overridden by the port's}
+    For i := 0 To L.Count - 1 Do
+      Begin
+      W := L[i];
+      Over := False;
+      Name := Copy(W, 1, Pos('=', W));
+      For j := 0 To P.Env.Count - 1 Do
+        If EnvIs(P.Env[j], Name) Then
+          Over := True;
+      If Not Over Then
+        EnvS.Add(W);
+      End;
+    For j := 0 To P.Env.Count - 1 Do
+      EnvS.Add(P.Env[j]);
+    EnvS.Add('MKRUN=' + RunDir);
+    EnvS.Add('MKPORT=' + IntToStr(P.Port));
+    If P.Label_ <> '' Then
+      EnvS.Add('MKLABEL=' + P.Label_)
+    Else If P.Sysop Then
+      EnvS.Add('MKLABEL=sysop')
+    Else If P.Api Then
+      EnvS.Add('MKLABEL=api' + Copy('-tls', 1, 4 * Ord(P.Tls)))
+    Else If P.Tls Then
+      EnvS.Add('MKLABEL=' + P.SType + '-tls')
+    Else
+      EnvS.Add('MKLABEL=' + P.SType);
+    If P.Tls Then
+      Begin
+      EnvS.Add('MK_TLS_CERT=' + TlsCert);
+      EnvS.Add('MK_TLS_KEY=' + TlsKey);
+      End;
+    If P.Sysop Then
+      Begin
+      EnvS.Add('MKMON_PASSWORD=' + P.Password);
+      EnvS.Add('MKMON_MK=' + MkPath);                {for the L key: mk -L on this node}
+      If LocalNode > 0 Then
+        EnvS.Add('MKMON_NODE=' + IntToStr(LocalNode));
+      End;
+    spInit(S);
+    If P.Sysop Then
+      S.Prog := MonPath
+    Else If P.Api Then
+      S.Prog := ApiPath
+    Else
+      S.Prog := MkPath;
+    S.Args := Args;
+    S.Env := EnvS;
+    S.Dir := WorkDir;
+    S.CloseFds := PortFds;
+    S.NewSession := True;
+    S.StdIn := Client;
+    S.StdOut := Client;
+    If LogFd >= 0 Then
+      S.StdErr := LogFd;
+    Pid := spStart(S);
+  Finally
+    Args.Free;
+    EnvS.Free;
+    L.Free;
+  End;
+  fdClose(Client);
   If Pid < 0 Then
     Begin
-    Log('fork failed, error ' + IntToStr(fpGetErrno));
-    fpClose(Client);
+    Log(spError);
     Exit;
     End;
-  If Pid > 0 Then
-    Begin
-    fpClose(Client);
-    SetLength(Children, Length(Children) + 1);
-    Children[High(Children)].Pid := Pid;
-    Children[High(Children)].Node := Node;
-    Children[High(Children)].PortNo := PortNo;
-    Children[High(Children)].Addr := Addr;
-    Children[High(Children)].Started := fpTime;
-    If Node > 0 Then
-      WriteNodeInfo(Children[High(Children)]);
-    If P.Sysop Then
-      Log('sysop monitor on port ' + IntToStr(P.Port) + ' from ' + Addr + ' pid ' + IntToStr(Pid))
-    Else If P.Api Then
-      Log('api request on port ' + IntToStr(P.Port) + ' from ' + Addr + ' pid ' + IntToStr(Pid))
-    Else
-    Log('node ' + IntToStr(Node) + ' ' + P.SType + ':' + IntToStr(P.Port) + ' from ' +
-      Addr + ' pid ' + IntToStr(Pid));
-    Exit;
-    End;
-  { ---- the child ---- }
-  For i := 0 To High(Ports) Do
-    If Ports[i].Fd >= 0 Then
-      fpClose(Ports[i].Fd);
-  fpSetsid;
-  fpDup2(Client, 0);
-  fpDup2(Client, 1);
-  If LogFd >= 0 Then
-    fpDup2(LogFd, 2);
-  If Client > 2 Then
-    fpClose(Client);
-  If (LogFd > 2) Then
-    fpClose(LogFd);
-  If WorkDir <> '' Then
-    mfFpChDir(WorkDir);
-  ArgS := TStringList.Create;
+  SetLength(Children, Length(Children) + 1);
+  Children[High(Children)].Pid := Pid;
+  Children[High(Children)].Node := Node;
+  Children[High(Children)].PortNo := PortNo;
+  Children[High(Children)].Addr := Addr;
+  Children[High(Children)].Started := MKUnixTime;
+  If Node > 0 Then
+    WriteNodeInfo(Children[High(Children)]);
   If P.Sysop Then
-    ArgS.Add(MonPath)
+    Log('sysop monitor on port ' + IntToStr(P.Port) + ' from ' + Addr + ' pid ' + IntToStr(Pid))
   Else If P.Api Then
-    ArgS.Add(ApiPath)
+    Log('api request on port ' + IntToStr(P.Port) + ' from ' + Addr + ' pid ' + IntToStr(Pid))
   Else
-    Begin
-    ArgS.Add(MkPath);
-    ArgS.Add('-N' + IntToStr(Node));
-    i := EvMinutesToExclusive;                 {the call ends before the next exclusive event (mk -T)}
-    If (i >= 1) And (i <= 1440) Then
-      ArgS.Add('-T' + IntToStr(i));
-    End;
-  If Not P.Api Then
-    ArgS.Add('-S' + UpperCase(P.SType));
-  If (P.Baud > 0) And (Not P.Sysop) And (Not P.Api) Then
-    ArgS.Add('-B' + IntToStr(P.Baud));
-  If P.Proxy Then
-    ArgS.Add('-H');
-  If P.Tls Then
-    ArgS.Add('-Y');
-  If (Not P.Sysop) And (Not P.Api) And (P.Charset <> 'auto') Then
-    ArgS.Add('-U' + UpperCase(P.Charset));
-  ArgS.Add('-A' + Addr);
-  W := Trim(P.Args);
-  While W <> '' Do
-    Begin
-    k := Pos(' ', W);
-    If k = 0 Then
-      k := Length(W) + 1;
-    ArgS.Add(Copy(W, 1, k - 1));
-    W := Trim(Copy(W, k + 1, 1000));
-    End;
-  SetLength(Argv, ArgS.Count + 1);
-  For i := 0 To ArgS.Count - 1 Do
-    Argv[i] := PChar(ArgS[i]);
-  Argv[ArgS.Count] := Nil;
-  EnvS := TStringList.Create;               {our environment, overridden by the port's}
-  i := 0;
-  While envp[i] <> Nil Do
-    Begin
-    W := StrPas(envp[i]);
-    Over := False;
-    Name := Copy(W, 1, Pos('=', W));
-    For j := 0 To P.Env.Count - 1 Do
-      If Copy(P.Env[j], 1, Length(Name)) = Name Then
-        Over := True;
-    If Not Over Then
-      EnvS.Add(W);
-    Inc(i);
-    End;
-  For j := 0 To P.Env.Count - 1 Do
-    EnvS.Add(P.Env[j]);
-  EnvS.Add('MKRUN=' + RunDir);
-  EnvS.Add('MKPORT=' + IntToStr(P.Port));
-  If P.Label_ <> '' Then
-    EnvS.Add('MKLABEL=' + P.Label_)
-  Else If P.Sysop Then
-    EnvS.Add('MKLABEL=sysop')
-  Else If P.Api Then
-    EnvS.Add('MKLABEL=api' + Copy('-tls', 1, 4 * Ord(P.Tls)))
-  Else If P.Tls Then
-    EnvS.Add('MKLABEL=' + P.SType + '-tls')
-  Else
-    EnvS.Add('MKLABEL=' + P.SType);
-  If P.Tls Then
-    Begin
-    EnvS.Add('MK_TLS_CERT=' + TlsCert);
-    EnvS.Add('MK_TLS_KEY=' + TlsKey);
-    End;
-  If P.Sysop Then
-    Begin
-    EnvS.Add('MKMON_PASSWORD=' + P.Password);
-    EnvS.Add('MKMON_MK=' + MkPath);                {for the L key: mk -L on this node}
-    If LocalNode > 0 Then
-      EnvS.Add('MKMON_NODE=' + IntToStr(LocalNode));
-    End;
-  SetLength(Envv, EnvS.Count + 1);
-  For i := 0 To EnvS.Count - 1 Do
-    Envv[i] := PChar(EnvS[i]);
-  Envv[EnvS.Count] := Nil;
-  If P.Sysop Then
-    fpExecve(MonPath, PPChar(@Argv[0]), PPChar(@Envv[0]))
-  Else If P.Api Then
-    fpExecve(ApiPath, PPChar(@Argv[0]), PPChar(@Envv[0]))
-  Else
-    fpExecve(MkPath, PPChar(@Argv[0]), PPChar(@Envv[0]));
-  Ch := fpGetErrno;
-  W := 'mklisten: cannot start ' + Argv[0] + ' (error ' + IntToStr(Ch) + ')' + #10;
-  fpWrite(2, W[1], Length(W));
-  fpExit(127);
+  Log('node ' + IntToStr(Node) + ' ' + P.SType + ':' + IntToStr(P.Port) + ' from ' +
+    Addr + ' pid ' + IntToStr(Pid));
   End;
 
 
@@ -3021,9 +2953,9 @@ Procedure Refuse(Client: LongInt; Const Why: String; Const Addr: String; Const M
     M := #13#10 + Msg + #13#10
   Else
     M := #13#10 + BusyMsg + #13#10;
-  fpWrite(Client, M[1], Length(M));
-  fpShutdown(Client, 2);
-  fpClose(Client);
+  fdWrite(Client, @M[1], Length(M));
+  fdShutdown(Client);
+  fdClose(Client);
   End;
 
 
@@ -3048,7 +2980,7 @@ Function Blocked(Const Addr: String): Boolean;
 
   Begin
   Blocked := False;
-  Now := fpTime;
+  Now := MKUnixTime;
   i := 0;
   While i <= High(BlockIp) Do
     Begin
@@ -3081,7 +3013,7 @@ Procedure NoteFailedLogon(Const Addr: String);
   Begin
   If (GuardFails <= 0) Or (Addr = '') Or GuardAllowed(Addr) Then
     Exit;
-  Now := fpTime;
+  Now := MKUnixTime;
   {what is older than the window goes}
   i := 0;
   While i <= High(GuardIp) Do
@@ -3133,7 +3065,6 @@ Procedure PeekProxy(C: LongInt; Var Addr: String);
    address of the caller before a node is used, so that maxperip, the login guard, the log and mkmon have it.  Waits a second at most.}
   Var
     Buf: Array[0..255] Of Byte;
-    P: TPollFd;
     N: LongInt;
     Tries: Integer;
     A: ShortString;
@@ -3142,12 +3073,9 @@ Procedure PeekProxy(C: LongInt; Var Addr: String);
   Begin
   Tries := 0;
   Repeat
-    P.fd := C;
-    P.events := POLLIN;
-    P.revents := 0;
-    If fpPoll(@P, 1, 200) > 0 Then
+    If fdWait(C, 200) Then
       Begin
-      N := fpRecv(C, @Buf, SizeOf(Buf), MSG_PEEK);
+      N := skPeek(C, @Buf, SizeOf(Buf));
       If N <= 0 Then
         Exit;
       A := Addr;
@@ -3179,7 +3107,7 @@ Function BanLookup(Const Addr: String; Var Why: String): Boolean;
   Result := False;
   If BanPath = '' Then
     Exit;
-  Now := fpTime;
+  Now := MKUnixTime;
   If Now <> BanLastLook Then
     Begin
     BanLastLook := Now;
@@ -3206,9 +3134,10 @@ Procedure Accept(PortNo: Integer);
     Node: Integer;
 
   Begin
-  C := fpAccept(Ports[PortNo].Fd, Nil, Nil);
+  C := skAccept(Ports[PortNo].Fd);
   If C < 0 Then
     Exit;
+  skSetNonBlock(C, False);                {the program that gets it reads and writes in the plain way}
   Addr := NetPeer(C);
   If Ports[PortNo].Proxy Then
     Begin
@@ -3248,18 +3177,13 @@ Procedure Accept(PortNo: Integer);
   End;
 
 
-Procedure OnStop(Sig: cInt); cdecl;
+Procedure OnStop;
   Begin
   Stopping := True;
   End;
 
 
-Procedure OnChild(Sig: cInt); cdecl;
-  Begin
-  End;
-
-
-Procedure OnHup(Sig: cInt); cdecl;
+Procedure OnHup;
   Begin
   SyncNow := True;
   End;
@@ -3267,14 +3191,16 @@ Procedure OnHup(Sig: cInt); cdecl;
 
 Procedure MainLoop;
   Var
-    Fds: Array Of TPollFd;
+    Fds: TFdArr;
+    Ready: Array Of Boolean;
     i: Integer;
-    R: cInt;
+    R: LongInt;
     LastStat, Tick: Int64;
     Status, LastStatus: String;
 
   Begin
   SetLength(Fds, Length(Ports));
+  SetLength(Ready, Length(Ports));
   WdMs := SdWatchdogMs;
   LastBeat := 0;
   LastStat := 0;
@@ -3287,20 +3213,12 @@ Procedure MainLoop;
     Else
       Log('systemd notified: ready');
     End;
-  fpSignal(SIGTERM, @OnStop);
-  fpSignal(SIGINT, @OnStop);
-  fpSignal(SIGHUP, @OnHup);
-  fpSignal(SIGPIPE, SignalHandler(SIG_IGN));
-  fpSignal(SIGCHLD, @OnChild);
+  sigHandle(@OnStop, @OnHup);
   While Not Stopping Do
     Begin
     For i := 0 To High(Ports) Do
-      Begin
-      Fds[i].fd := Ports[i].Fd;
-      Fds[i].events := POLLIN;
-      Fds[i].revents := 0;
-      End;
-    R := fpPoll(@Fds[0], Length(Fds), 1000);
+      Fds[i] := Ports[i].Fd;
+    R := skWaitAny(Fds, Ready, 1000);
     ReapChildren;
     MailerTick;
     EventsTick;
@@ -3319,7 +3237,7 @@ Procedure MainLoop;
       End;
     If R > 0 Then
       For i := 0 To High(Ports) Do
-        If (Fds[i].revents And POLLIN) <> 0 Then
+        If Ready[i] Then
           Accept(i);
     End;
   If SdActive Then
@@ -3327,7 +3245,8 @@ Procedure MainLoop;
   StopMailer;
   Log('stopping (' + IntToStr(Length(Children)) + ' callers stay connected)');
   For i := 0 To High(Ports) Do
-    fpClose(Ports[i].Fd);
+    If Ports[i].Fd >= 0 Then
+      fdClose(Ports[i].Fd);
   End;
 
 
@@ -3418,34 +3337,42 @@ Begin
     End;
   If MailLogPath <> '' Then
     Begin
-    MailLogFd := mfFpOpen(MailLogPath, O_WRONLY Or O_CREAT Or O_APPEND, &640);
+    MailLogFd := mfFpOpen(MailLogPath, mfO_WRONLY Or mfO_CREAT Or mfO_APPEND, &640);
     If MailLogFd < 0 Then
       Die('cannot open log file ' + MailLogPath);
+    {$IFDEF UNIX}
     If (fpGetUid = 0) And (RunUser <> '') Then
       mfFpChown(MailLogPath, GetUserID(RunUser), TGid(-1));
+    {$ENDIF}
     End;
   If LogPath <> '' Then
     Begin
-    LogFd := mfFpOpen(LogPath, O_WRONLY Or O_CREAT Or O_APPEND, &640);
+    LogFd := mfFpOpen(LogPath, mfO_WRONLY Or mfO_CREAT Or mfO_APPEND, &640);
     If LogFd < 0 Then
       Die('cannot open log file ' + LogPath);
+    {$IFDEF UNIX}
     If (fpGetUid = 0) And (RunUser <> '') Then
       mfFpChown(LogPath, GetUserID(RunUser), TGid(-1));
+    {$ENDIF}
     End;
   OpenListeners;
+  {$IFDEF UNIX}
   If Not Foreground Then
     Daemonize;
+  {$ENDIF}
   If PidPath <> '' Then
     Begin
     mfAssign(F, PidPath);
     {$I-}
     mfRewrite(F);
-    WriteLn(F, fpGetPid);
+    WriteLn(F, MKProcessID);
     Close(F);
     {$I+}
     If IOResult <> 0 Then ;
     End;
+  {$IFDEF UNIX}
   DropPrivileges;
+  {$ENDIF}
   CheckTlsPorts;
   PrepareRunDir;
   MainLoop;

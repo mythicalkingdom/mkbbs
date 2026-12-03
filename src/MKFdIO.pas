@@ -216,6 +216,9 @@ Const
   KindPipe    = 2;
   KindConsole = 3;
   KindFile    = 4;
+  KindOpaque  = 5;                      { a connection handed down that is no socket here (a Winsock layer, wine): only ReadFile / WriteFile work on it }
+  OpqSize     = 65536;
+  MaxOpq      = 8;
   CacheSize   = 16;
 
 Type
@@ -228,6 +231,22 @@ Type
 Var
   CacheFd: Array[0..CacheSize - 1] Of LongInt;
   CacheKind: Array[0..CacheSize - 1] Of Byte;
+
+Type
+  POpq = ^TOpq;
+  TOpq = Record                         { an opaque handle: a thread reads ahead, so that waiting with a time-out can be done }
+    Fd: LongInt;
+    H: THandle;
+    Count, Head: LongInt;
+    Eof: Boolean;
+    Lock: TRTLCriticalSection;
+    Ev: THandle;                        { set while there is data or the end of file }
+    Thr: TThreadID;
+    Buf: Array[0..OpqSize - 1] Of Byte;
+    End;
+
+Var
+  Opq: Array[0..MaxOpq - 1] Of POpq;
   CacheNext: Integer = 0;
 
 
@@ -250,6 +269,7 @@ Function KindOf(Fd: LongInt): Byte;
     L: LongInt;
     M: DWORD;
     K: Byte;
+    Avail: DWORD;
 
   Begin
   For i := 0 To CacheSize - 1 Do
@@ -262,7 +282,16 @@ Function KindOf(Fd: LongInt): Byte;
   If getsockopt(TSocket(HandleOf(Fd)), SOL_SOCKET, SO_TYPE, @T, L) = 0 Then
     K := KindSocket
   Else If GetFileType(HandleOf(Fd)) = FILE_TYPE_PIPE Then
-    K := KindPipe
+    Begin
+    Avail := 0;
+    If PeekNamedPipe(HandleOf(Fd), Nil, 0, Nil, @Avail, Nil) Then
+      K := KindPipe
+    Else
+      Case GetLastError Of
+        ERROR_BROKEN_PIPE, ERROR_NO_DATA, ERROR_PIPE_NOT_CONNECTED, ERROR_ACCESS_DENIED: K := KindPipe;   { a pipe (the write end gives "access denied") }
+        Else K := KindOpaque;
+        End;
+    End
   Else If (GetFileType(HandleOf(Fd)) = FILE_TYPE_CHAR) And GetConsoleMode(HandleOf(Fd), M) Then
     K := KindConsole
   Else
@@ -285,6 +314,168 @@ Procedure Forget(Fd: LongInt);
   End;
 
 
+Function OvIO(H: THandle; Buf: Pointer; Len: DWORD; Write: Boolean; Var N: DWORD): Boolean;
+  { one read or write on a handle that may have been opened for overlapped I/O (a socket handed down is): the call waits for it to be done }
+  Var
+    Ov: TOverlapped;
+
+  Begin
+  FillChar(Ov, SizeOf(Ov), 0);
+  Ov.hEvent := CreateEvent(Nil, True, False, Nil);
+  N := 0;
+  If Write Then
+    OvIO := WriteFile(H, Buf^, Len, N, @Ov)
+  Else
+    OvIO := ReadFile(H, Buf^, Len, N, @Ov);
+  If (Not OvIO) And (GetLastError = ERROR_IO_PENDING) Then
+    OvIO := GetOverlappedResult(H, Ov, N, True);
+  CloseHandle(Ov.hEvent);
+  End;
+
+
+Function OpqReader(P: Pointer): PtrInt;
+  Var
+    O: POpq;
+    Tmp: Array[0..4095] Of Byte;
+    N: DWORD;
+    K, Room, i: LongInt;
+
+  Begin
+  O := POpq(P);
+  While True Do
+    Begin
+    N := 0;
+    If (Not OvIO(O^.H, @Tmp, SizeOf(Tmp), False, N)) Or (N = 0) Then
+      Begin
+      EnterCriticalSection(O^.Lock);
+      O^.Eof := True;
+      SetEvent(O^.Ev);
+      LeaveCriticalSection(O^.Lock);
+      Break;
+      End;
+    K := 0;
+    While K < LongInt(N) Do
+      Begin
+      EnterCriticalSection(O^.Lock);
+      Room := OpqSize - O^.Count;
+      If Room > LongInt(N) - K Then
+        Room := LongInt(N) - K;
+      For i := 0 To Room - 1 Do
+        O^.Buf[(O^.Head + O^.Count + i) Mod OpqSize] := Tmp[K + i];
+      Inc(O^.Count, Room);
+      Inc(K, Room);
+      If Room > 0 Then
+        SetEvent(O^.Ev);
+      LeaveCriticalSection(O^.Lock);
+      If Room = 0 Then
+        Sleep(5);                                { the buffer is full: the reader has to catch up }
+      End;
+    End;
+  Result := 0;
+  End;
+
+
+Function OpqFor(Fd: LongInt): POpq;
+  Var
+    i: Integer;
+
+  Begin
+  For i := 0 To MaxOpq - 1 Do
+    If (Opq[i] <> Nil) And (Opq[i]^.Fd = Fd) Then
+      Begin
+      OpqFor := Opq[i];
+      Exit;
+      End;
+  OpqFor := Nil;
+  For i := 0 To MaxOpq - 1 Do
+    If Opq[i] = Nil Then
+      Begin
+      New(Opq[i]);
+      FillChar(Opq[i]^, SizeOf(TOpq), 0);
+      Opq[i]^.Fd := Fd;
+      Opq[i]^.H := HandleOf(Fd);
+      InitializeCriticalSection(Opq[i]^.Lock);
+      Opq[i]^.Ev := CreateEvent(Nil, True, False, Nil);
+      BeginThread(@OpqReader, Opq[i], Opq[i]^.Thr);
+      OpqFor := Opq[i];
+      Exit;
+      End;
+  End;
+
+
+Function OpqRead(Fd: LongInt; Buf: Pointer; Len: LongInt): LongInt;
+  Var
+    O: POpq;
+    N, i: LongInt;
+
+  Begin
+  O := OpqFor(Fd);
+  If O = Nil Then
+    Begin
+    OpqRead := -1;                               { too many of them }
+    Exit;
+    End;
+  While True Do
+    Begin
+    EnterCriticalSection(O^.Lock);
+    If O^.Count > 0 Then
+      Begin
+      N := O^.Count;
+      If N > Len Then
+        N := Len;
+      For i := 0 To N - 1 Do
+        PByte(Buf)[i] := O^.Buf[(O^.Head + i) Mod OpqSize];
+      O^.Head := (O^.Head + N) Mod OpqSize;
+      Dec(O^.Count, N);
+      If (O^.Count = 0) And (Not O^.Eof) Then
+        ResetEvent(O^.Ev);
+      LeaveCriticalSection(O^.Lock);
+      OpqRead := N;
+      Exit;
+      End;
+    If O^.Eof Then
+      Begin
+      LeaveCriticalSection(O^.Lock);
+      OpqRead := 0;
+      Exit;
+      End;
+    LeaveCriticalSection(O^.Lock);
+    WaitForSingleObject(O^.Ev, INFINITE);
+    End;
+  End;
+
+
+Function OpqWait(Fd: LongInt; TimeoutMs: LongInt): Boolean;
+  Var
+    O: POpq;
+    T: DWORD;
+
+  Begin
+  O := OpqFor(Fd);
+  If O = Nil Then
+    Begin
+    OpqWait := True;
+    Exit;
+    End;
+  If TimeoutMs < 0 Then
+    T := INFINITE
+  Else
+    T := TimeoutMs;
+  OpqWait := WaitForSingleObject(O^.Ev, T) = WAIT_OBJECT_0;
+  End;
+
+
+Procedure OpqForget(Fd: LongInt);
+  Var
+    i: Integer;
+
+  Begin
+  For i := 0 To MaxOpq - 1 Do
+    If (Opq[i] <> Nil) And (Opq[i]^.Fd = Fd) Then
+      Opq[i] := Nil;                             { the record stays (its thread may still be in ReadFile until the handle is closed) }
+  End;
+
+
 Function fdRead(Fd: LongInt; Buf: Pointer; Len: LongInt): LongInt;
   Var
     N: DWORD;
@@ -304,6 +495,7 @@ Function fdRead(Fd: LongInt; Buf: Pointer; Len: LongInt): LongInt;
         End;
       fdRead := R;
       End;
+    KindOpaque: fdRead := OpqRead(Fd, Buf, Len);
     Else
       Begin
       N := 0;
@@ -336,6 +528,13 @@ Function fdWrite(Fd: LongInt; Buf: Pointer; Len: LongInt): LongInt;
           R := -1;
         End;
       fdWrite := R;
+      End;
+    KindOpaque:
+      Begin
+      If OvIO(HandleOf(Fd), Buf, Len, True, N) Then
+        fdWrite := N
+      Else
+        fdWrite := -1;
       End;
     Else
       Begin
@@ -404,6 +603,7 @@ Function fdWait(Fd: LongInt; TimeoutMs: LongInt): Boolean;
         End;
       fdWait := select(0, @Rd, Nil, @Ex, P) > 0;
       End;
+    KindOpaque: fdWait := OpqWait(Fd, TimeoutMs);
     KindPipe:
       Begin
       H := HandleOf(Fd);
@@ -451,7 +651,11 @@ Procedure fdClose(Fd: LongInt);
   If KindOf(Fd) = KindSocket Then
     closesocket(TSocket(HandleOf(Fd)))
   Else
+    Begin
+    If KindOf(Fd) = KindOpaque Then
+      OpqForget(Fd);
     CloseHandle(HandleOf(Fd));
+    End;
   Forget(Fd);
   End;
 
@@ -543,7 +747,7 @@ Procedure fdIgnoreBrokenPipe;
 
 Function fdIsSocket(Fd: LongInt): Boolean;
   Begin
-  fdIsSocket := KindOf(Fd) = KindSocket;
+  fdIsSocket := (KindOf(Fd) = KindSocket) Or (KindOf(Fd) = KindOpaque);      { (an opaque handle is a connection handed down)}
   End;
 
 
