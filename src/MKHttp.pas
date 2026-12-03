@@ -38,7 +38,7 @@ Function JsonValue(Const Text, Key: String): String;                {the value o
 
 Implementation
 
-Uses MKFile, BaseUnix, Sockets, ctypes, openssl, MKTlsLib, MKPwd, MKNet;
+Uses MKFile, MKSock, ctypes, openssl, MKTlsLib, MKPwd, MKNet;
 
 Const
   MaxText = 2 * 1024 * 1024;
@@ -47,16 +47,12 @@ Const
 Function TcpConnect(Const H: String; Port: Word; Secs: LongInt; Var Err: String): LongInt;
   Var
     Fd: LongInt;
-    TV: TTimeVal;
 
   Begin
   Result := -1;
   If Not NetConnect(H, Port, Secs * 1000, Fd, Err) Then       {IPv4 and IPv6: every address of the name in turn}
     Exit;
-  TV.tv_sec := Secs;                      {a read or a write that waits longer than this fails: also for the TLS reads}
-  TV.tv_usec := 0;
-  fpSetSockOpt(Fd, SOL_SOCKET, SO_RCVTIMEO, @TV, SizeOf(TV));
-  fpSetSockOpt(Fd, SOL_SOCKET, SO_SNDTIMEO, @TV, SizeOf(TV));
+  skSetTimeouts(Fd, Secs * 1000, Secs * 1000);                      {a read or a write that waits longer than this fails: also for the TLS reads}
   Result := Fd;
   End;
 
@@ -80,7 +76,7 @@ Function SendAll(Var C: TConn; Const P: Pointer; Len: LongInt): Boolean;
     If C.Ssl <> Nil Then
       N := SslWrite(PSSL(C.Ssl), PByte(P) + Done, Len - Done)
     Else
-      N := fpSend(C.Fd, PByte(P) + Done, Len - Done, MSG_NOSIGNAL);
+      N := skSend(C.Fd, PByte(P) + Done, Len - Done);
     If N <= 0 Then
       Exit;
     Inc(Done, N);
@@ -94,7 +90,7 @@ Function RecvSome(Var C: TConn; Buf: Pointer; Len: LongInt): LongInt;
   If C.Ssl <> Nil Then
     Result := SslRead(PSSL(C.Ssl), Buf, Len)
   Else
-    Result := fpRecv(C.Fd, Buf, Len, 0);
+    Result := skRecv(C.Fd, Buf, Len);
   End;
 
 
@@ -187,7 +183,7 @@ Procedure CloseConn(Var C: TConn);
     C.Ctx := Nil;
     End;
   If C.Fd >= 0 Then
-    fpClose(C.Fd);
+    skClose(C.Fd);
   C.Fd := -1;
   End;
 

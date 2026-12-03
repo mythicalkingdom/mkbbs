@@ -25,7 +25,7 @@ Procedure TlsClose(Conn: Pointer);
 
 Implementation
 
-Uses SysUtils, BaseUnix, Sockets, ctypes, openssl, MKTlsLib;
+Uses SysUtils, MKSock, ctypes, openssl, MKTlsLib;
 
 Var
   Ctx: Pointer;
@@ -103,7 +103,6 @@ Function TlsCheckServer(const Cert, Key: String; var Why: String): Boolean;
 Function TlsAccept(Fd: LongInt; const Cert, Key: String; Secs: LongInt; var Conn: Pointer; var Err: String): Boolean;
   Var
     S: PSSL;
-    TV: TTimeVal;
     R: LongInt;
 
   Begin
@@ -124,14 +123,9 @@ Function TlsAccept(Fd: LongInt; const Cert, Key: String; Secs: LongInt; var Conn
     Exit;
     End;
   SslSetFd(S, Fd);
-  TV.tv_sec := Secs;                     {a caller that does not finish the handshake is let go}
-  TV.tv_usec := 0;
-  fpSetSockOpt(Fd, SOL_SOCKET, SO_RCVTIMEO, @TV, SizeOf(TV));
-  fpSetSockOpt(Fd, SOL_SOCKET, SO_SNDTIMEO, @TV, SizeOf(TV));
+  skSetTimeouts(Fd, Secs * 1000, Secs * 1000);                     {a caller that does not finish the handshake is let go}
   R := SslAccept(S);
-  TV.tv_sec := 0;
-  fpSetSockOpt(Fd, SOL_SOCKET, SO_RCVTIMEO, @TV, SizeOf(TV));
-  fpSetSockOpt(Fd, SOL_SOCKET, SO_SNDTIMEO, @TV, SizeOf(TV));
+  skSetTimeouts(Fd, 0, 0);
   If R <> 1 Then
     Begin
     Err := 'the TLS handshake with the caller failed (a caller that does not speak TLS?)';
@@ -146,7 +140,6 @@ Function TlsAccept(Fd: LongInt; const Cert, Key: String; Secs: LongInt; var Conn
 Function TlsConnect(Fd: LongInt; const Host: String; Secs: LongInt; var Conn: Pointer; var Err: String): Boolean;
   Var
     S: PSSL;
-    TV: TTimeVal;
     R: LongInt;
     H: AnsiString;
     IsIp: Boolean;
@@ -189,14 +182,9 @@ Function TlsConnect(Fd: LongInt; const Host: String; Secs: LongInt; var Conn: Po
     SslCtrl(S, 55, 0, PChar(H));         {SSL_CTRL_SET_TLSEXT_HOSTNAME, host_name: SNI}
     End;
   SslSetFd(S, Fd);
-  TV.tv_sec := Secs;
-  TV.tv_usec := 0;
-  fpSetSockOpt(Fd, SOL_SOCKET, SO_RCVTIMEO, @TV, SizeOf(TV));
-  fpSetSockOpt(Fd, SOL_SOCKET, SO_SNDTIMEO, @TV, SizeOf(TV));
+  skSetTimeouts(Fd, Secs * 1000, Secs * 1000);
   R := SslConnect(S);
-  TV.tv_sec := 0;
-  fpSetSockOpt(Fd, SOL_SOCKET, SO_RCVTIMEO, @TV, SizeOf(TV));
-  fpSetSockOpt(Fd, SOL_SOCKET, SO_SNDTIMEO, @TV, SizeOf(TV));
+  skSetTimeouts(Fd, 0, 0);
   If R <> 1 Then
     Begin
     Err := 'the TLS handshake failed (does the system speak TLS on this port?)';
@@ -224,7 +212,7 @@ Function TlsRead(Conn: Pointer; Buf: Pointer; N: LongInt): LongInt;
     TlsRead := -2                        {SSL_ERROR_WANT_READ / WANT_WRITE}
   Else If E = 6 Then
     TlsRead := 0                         {SSL_ERROR_ZERO_RETURN: the caller closed}
-  Else If (E = 5) And (fpGetErrno = 0) Then
+  Else If (E = 5) And (skLastError = 0) Then
     TlsRead := 0                         {the connection ended without the TLS close}
   Else
     TlsRead := -1;

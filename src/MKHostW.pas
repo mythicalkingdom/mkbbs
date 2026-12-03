@@ -30,7 +30,7 @@ Function HwNodeCommand(Const RunDir: String; Node: Integer; Tag: Char; Arg: Byte
 
 Implementation
 
-Uses MKFile, SysUtils, BaseUnix, Sockets, MKGlobT, MKCfgAbs, MKMsgAbs, MKMsgOpn, MKString, MKDos, MKName, MKFileList;
+Uses MKFile, SysUtils, MKSock, MKGlobT, MKCfgAbs, MKMsgAbs, MKMsgOpn, MKString, MKDos, MKName, MKFileList;
 
 
 Function HwPostMsg(Area: Integer; Const From_, To_, Subj: String; Priv: Boolean; Body: TStrings; Out Num: LongInt; Out Err: String): Boolean;
@@ -309,11 +309,9 @@ Function HwUserSet(Const Who, Field, Value: String; OnLine: TStrings; Out UserNa
 Function HwNodeCommand(Const RunDir: String; Node: Integer; Tag: Char; Arg: Byte; Out Reply: String): Boolean;
   Var
     S: LongInt;
-    A: TUnixSockAddr;
     Path, Buf, Hd: String;
     Raw: Array[0..4095] Of Char;
     N, p, q: LongInt;
-    P_: TPollFd;
     T: Integer;
 
   Begin
@@ -325,32 +323,23 @@ Function HwNodeCommand(Const RunDir: String; Node: Integer; Tag: Char; Arg: Byte
     Reply := 'the run directory is not known';
     Exit;
     End;
-  S := fpSocket(AF_UNIX, SOCK_STREAM, 0);
+  S := skUnixConnect(Path);
   If S < 0 Then
-    Exit;
-  FillChar(A, SizeOf(A), 0);
-  A.family := AF_UNIX;
-  Move(Path[1], A.path, Length(Path));
-  If fpConnect(S, @A, SizeOf(A)) <> 0 Then
     Begin
-    fpClose(S);
     Reply := 'node ' + IntToStr(Node) + ' cannot be reached';
     Exit;
     End;
   Hd := Tag;
   If (Tag = '+') Or (Tag = '-') Then
     Hd := Hd + Chr(Arg);
-  fpSend(S, @Hd[1], Length(Hd), MSG_NOSIGNAL);
+  skSend(S, @Hd[1], Length(Hd));
   Buf := '';
   T := 0;
   While T < 40 Do                                   {up to 2 seconds for the answer: ESC _ text ESC \ }
     Begin
-    P_.fd := S;
-    P_.events := POLLIN;
-    P_.revents := 0;
-    If fpPoll(@P_, 1, 50) > 0 Then
+    If skWait(S, False, 50) Then
       Begin
-      N := fpRecv(S, @Raw[0], SizeOf(Raw), MSG_NOSIGNAL);
+      N := skRecv(S, @Raw[0], SizeOf(Raw));
       If N <= 0 Then
         Break;
       SetLength(Hd, N);
@@ -370,7 +359,7 @@ Function HwNodeCommand(Const RunDir: String; Node: Integer; Tag: Char; Arg: Byte
       End;
     Inc(T);
     End;
-  fpClose(S);
+  skClose(S);
   If (Not Result) And (Reply = '') Then
     Reply := 'node ' + IntToStr(Node) + ' did not answer';
   End;

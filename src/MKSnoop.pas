@@ -127,7 +127,7 @@ Procedure SnoopNotify(Msg: String);    {Tell the monitors (shown in their bar)}
 
 Implementation
 
-Uses MKFile, BaseUnix, Sockets;
+Uses MKFile, MKSock;
 
 
 Type
@@ -136,9 +136,7 @@ Type
 
 Constructor SnoopComObj.Init(AInner: AbsComPtr; AOwns: Boolean; SockPath: String);
   Var
-    A: TUnixSockAddr;
     i: Word;
-    OldMask: TMode;
 
   Begin
   Inherited Init;
@@ -161,33 +159,7 @@ Constructor SnoopComObj.Init(AInner: AbsComPtr; AOwns: Boolean; SockPath: String
     End;
   If (Path = '') Or (Length(Path) > 100) Then
     Exit;
-  ListenFd := fpSocket(AF_UNIX, SOCK_STREAM, 0);
-  If ListenFd < 0 Then
-    Begin
-    ListenFd := -1;
-    Exit;
-    End;
-  FillChar(A, SizeOf(A), 0);
-  A.family := AF_UNIX;
-  Move(Path[1], A.path, Length(Path));
-  mfFpUnlink(Path);                      {left behind by a node that died}
-  OldMask := fpUmask($7F);
-  If fpBind(ListenFd, @A, SizeOf(A)) <> 0 Then
-    Begin
-    fpUmask(OldMask);
-    fpClose(ListenFd);
-    ListenFd := -1;
-    Exit;
-    End;
-  fpUmask(OldMask);
-  mfFpChmod(Path, $180);
-  fpFcntl(ListenFd, F_SetFl, fpFcntl(ListenFd, F_GetFl) Or O_NONBLOCK);
-  If fpListen(ListenFd, 2) <> 0 Then
-    Begin
-    fpClose(ListenFd);
-    mfFpUnlink(Path);
-    ListenFd := -1;
-    End;
+  ListenFd := skUnixListen(Path, 2);
   End;
 
 
@@ -200,10 +172,10 @@ Destructor SnoopComObj.Done;
     ActiveSnoop := Nil;
   For i := 1 To SnoopMax Do
     If Clients[i] >= 0 Then
-      fpClose(Clients[i]);
+      skClose(Clients[i]);
   If ListenFd >= 0 Then
     Begin
-    fpClose(ListenFd);
+    skClose(ListenFd);
     mfFpUnlink(Path);
     End;
   If OwnsInner And (Inner <> Nil) Then
@@ -234,10 +206,10 @@ Procedure Put(Var C: LongInt; Var Dt; N: LongInt);
   P := @Dt;
   While (N > 0) And (C >= 0) Do
     Begin
-    R := fpSend(C, P, N, MSG_NOSIGNAL);
+    R := skSend(C, P, N);
     If R <= 0 Then
       Begin
-      fpClose(C);
+      skClose(C);
       C := -1;
       End
     Else
@@ -260,7 +232,7 @@ Procedure SnoopComObj.Accept;
   If ListenFd < 0 Then
     Exit;
   ReadCmds;
-  C := fpAccept(ListenFd, Nil, Nil);
+  C := skAccept(ListenFd);
   If C < 0 Then
     Exit;
   i := 1;
@@ -268,10 +240,9 @@ Procedure SnoopComObj.Accept;
     Inc(i);
   If i > SnoopMax Then
     Begin
-    fpClose(C);
+    skClose(C);
     Exit;
     End;
-  fpFcntl(C, F_SetFl, fpFcntl(C, F_GetFl) Or O_NONBLOCK);
   Clients[i] := C;
   CSt[i] := 0;
   {the recent output, from the start of a line when the ring has wrapped}
@@ -418,10 +389,10 @@ Procedure SnoopComObj.ReadCmds;
   For i := 1 To SnoopMax Do
     If Clients[i] >= 0 Then
       Begin
-      N := fpRecv(Clients[i], @Buf, SizeOf(Buf), MSG_NOSIGNAL);
+      N := skRecv(Clients[i], @Buf, SizeOf(Buf));
       If N = 0 Then
         Begin
-        fpClose(Clients[i]);               {the monitor left}
+        skClose(Clients[i]);               {the monitor left}
         Clients[i] := -1;
         End
       Else If N > 0 Then

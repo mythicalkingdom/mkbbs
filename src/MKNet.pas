@@ -37,31 +37,42 @@ Function NetJoinHostPort(Const Host: String; Port: Integer): String;      {host:
 
 Implementation
 
-Uses SysUtils, BaseUnix, Sockets, ctypes;
+Uses SysUtils, Sockets, ctypes, MKSock;
 
 Const
-  AF_INET6_ = 10;
-  IPPROTO_IPV6_ = 41;
-  IPV6_V6ONLY_ = 26;
-  AI_NUMERICHOST_ = 4;
+  AF_INET6_ = skAF_INET6;
+  IPPROTO_IPV6_ = skIPPROTO_IPV6;
+  IPV6_V6ONLY_ = skIPV6_V6ONLY;
+  AI_NUMERICHOST_ = skAI_NUMERICHOST;
 
 Type
-  PAddrInfo = ^TAddrInfo;
-  TAddrInfo = Record                   {glibc and musl order}
-    ai_flags, ai_family, ai_socktype, ai_protocol: cint;
-    ai_addrlen: cuint;
-    ai_addr: Pointer;
-    ai_canonname: PChar;
-    ai_next: PAddrInfo;
-  End;
+  PAddrInfo = PSkAddrInfo;
+  TAddrInfo = TSkAddrInfo;
 
   TStorage = Array[0..127] Of Byte;
 
-Function getaddrinfo(node, service: PChar; hints: PAddrInfo; Var res: PAddrInfo): cint; cdecl; external 'c' name 'getaddrinfo';
-Procedure freeaddrinfo(res: PAddrInfo); cdecl; external 'c' name 'freeaddrinfo';
-Function gai_strerror(code: cint): PChar; cdecl; external 'c' name 'gai_strerror';
-Function inet_pton(af: cint; src: PChar; dst: Pointer): cint; cdecl; external 'c' name 'inet_pton';
-Function inet_ntop(af: cint; src: Pointer; dst: PChar; size: cuint): PChar; cdecl; external 'c' name 'inet_ntop';
+Function getaddrinfo(node, service: PChar; hints: PAddrInfo; Var res: PAddrInfo): cint;
+  Begin
+  getaddrinfo := skGetAddrInfo(StrPas(node), StrPas(service), hints, res);
+  End;
+
+
+Procedure freeaddrinfo(res: PAddrInfo);
+  Begin
+  skFreeAddrInfo(res);
+  End;
+
+
+Function inet_pton(af: cint; src: PChar; dst: Pointer): cint;
+  Begin
+  inet_pton := skInetPton(af, StrPas(src), dst);
+  End;
+
+
+Function inet_ntop(af: cint; src: Pointer; dst: PChar; size: cuint): PChar;
+  Begin
+  inet_ntop := skInetNtop(af, src, dst, size);
+  End;
 
 
 Function Binary(Const Addr: String; Out Bytes: Array Of Byte): Integer;
@@ -360,9 +371,8 @@ Function NetLocal(Fd: LongInt): String;
 Function TryConnect(Ai: PAddrInfo; TimeoutMs: Integer; Out Fd: LongInt; Out Code: Integer): Boolean;
   {Code when it fails: 0 = no answer in time, -1 = no socket for that family, else the errno of the connect}
   Var
-    Flags, Res, SoErr: LongInt;
+    Res, SoErr: LongInt;
     L: TSockLen;
-    P: TPollFd;
 
   Begin
   TryConnect := False;
@@ -373,25 +383,21 @@ Function TryConnect(Ai: PAddrInfo; TimeoutMs: Integer; Out Fd: LongInt; Out Code
     Code := -1;
     Exit;
     End;
-  Flags := fpFcntl(Fd, F_GETFL);
-  fpFcntl(Fd, F_SETFL, Flags Or O_NONBLOCK);
+  skSetNonBlock(Fd, True);
   Res := fpConnect(Fd, Ai^.ai_addr, Ai^.ai_addrlen);
-  If (Res < 0) And (fpGetErrno <> ESysEINPROGRESS) Then
+  If (Res < 0) And (skLastError <> skEInProgress) Then
     Begin
-    Code := fpGetErrno;
-    fpClose(Fd);
+    Code := skLastError;
+    skClose(Fd);
     Fd := -1;
     Exit;
     End;
   If Res < 0 Then
     Begin
-    P.fd := Fd;
-    P.events := POLLOUT;
-    P.revents := 0;
-    If fpPoll(@P, 1, TimeoutMs) <= 0 Then
+    If Not skWait(Fd, True, TimeoutMs) Then
       Begin
       Code := 0;
-      fpClose(Fd);
+      skClose(Fd);
       Fd := -1;
       Exit;
       End;
@@ -401,12 +407,12 @@ Function TryConnect(Ai: PAddrInfo; TimeoutMs: Integer; Out Fd: LongInt; Out Code
     If SoErr <> 0 Then
       Begin
       Code := SoErr;
-      fpClose(Fd);
+      skClose(Fd);
       Fd := -1;
       Exit;
       End;
     End;
-  fpFcntl(Fd, F_SETFL, Flags);
+  skSetNonBlock(Fd, False);
   TryConnect := True;
   End;
 
@@ -451,7 +457,7 @@ Function NetConnect(Const Host: String; Port: Word; TimeoutMs: Integer; Out Fd: 
     Where := NetJoinHostPort(H, Port);
     If Code = 0 Then
       Err := 'No answer from ' + Where
-    Else If Code = ESysECONNREFUSED Then
+    Else If Code = skEConnRefused Then
       Err := 'Connection refused by ' + Where
     Else
       Err := 'Cannot connect to ' + Where + ' (error ' + IntToStr(Code) + ')';       {of the last address tried}
@@ -475,7 +481,7 @@ Function NetListen(Const Bind: String; Port: Word; Out Fd: LongInt; Out What: St
     Begin
     What := Why;
     If Fd >= 0 Then
-      fpClose(Fd);
+      skClose(Fd);
     Fd := -1;
     End;
 
@@ -505,11 +511,11 @@ Function NetListen(Const Bind: String; Port: Word; Out Fd: LongInt; Out What: St
     Fd := fpSocket(AF_INET6_, SOCK_STREAM, 0);
     If Fd < 0 Then
       Begin
-      If (Want = '::') And ((fpGetErrno = ESysEAFNOSUPPORT) Or (fpGetErrno = ESysEPROTONOSUPPORT)) Then
+      If (Want = '::') And ((skLastError = skEAfNoSupport) Or (skLastError = skEProtoNoSupp)) Then
         V6 := False                      {no IPv6 in this kernel: IPv4 only}
       Else
         Begin
-        What := 'no IPv6 socket (error ' + IntToStr(fpGetErrno) + ')';
+        What := 'no IPv6 socket (error ' + IntToStr(skLastError) + ')';
         Exit;
         End;
       End;
@@ -529,7 +535,7 @@ Function NetListen(Const Bind: String; Port: Word; Out Fd: LongInt; Out What: St
       Move(B[0], A6[8], 16);
     If fpBind(Fd, @A6, SizeOf(A6)) <> 0 Then
       Begin
-      Fail('cannot bind ' + NetJoinHostPort(Bind, Port) + ' (error ' + IntToStr(fpGetErrno) + ')');
+      Fail('cannot bind ' + NetJoinHostPort(Bind, Port) + ' (error ' + IntToStr(skLastError) + ')');
       Exit;
       End;
     If Want = '::' Then
@@ -542,7 +548,7 @@ Function NetListen(Const Bind: String; Port: Word; Out Fd: LongInt; Out What: St
     Fd := fpSocket(AF_INET, SOCK_STREAM, 0);
     If Fd < 0 Then
       Begin
-      What := 'no socket (error ' + IntToStr(fpGetErrno) + ')';
+      What := 'no socket (error ' + IntToStr(skLastError) + ')';
       Exit;
       End;
     fpSetSockOpt(Fd, SOL_SOCKET, SO_REUSEADDR, @One, SizeOf(One));
@@ -555,7 +561,7 @@ Function NetListen(Const Bind: String; Port: Word; Out Fd: LongInt; Out What: St
       Move(B[0], A4.sin_addr, 4);
     If fpBind(Fd, @A4, SizeOf(A4)) <> 0 Then
       Begin
-      Fail('cannot bind ' + NetJoinHostPort(Bind, Port) + ' (error ' + IntToStr(fpGetErrno) + ')');
+      Fail('cannot bind ' + NetJoinHostPort(Bind, Port) + ' (error ' + IntToStr(skLastError) + ')');
       Exit;
       End;
     If Want = '::' Then
@@ -565,7 +571,7 @@ Function NetListen(Const Bind: String; Port: Word; Out Fd: LongInt; Out What: St
     End;
   If fpListen(Fd, 16) <> 0 Then
     Begin
-    Fail('listen: error ' + IntToStr(fpGetErrno));
+    Fail('listen: error ' + IntToStr(skLastError));
     Exit;
     End;
   NetListen := True;
@@ -581,7 +587,7 @@ Function NetHasIPv6: Boolean;
   NetHasIPv6 := False;
   If NetListen('::1', 0, Fd, What) Then
     Begin
-    fpClose(Fd);
+    skClose(Fd);
     NetHasIPv6 := True;
     End;
   End;

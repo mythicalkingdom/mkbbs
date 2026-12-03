@@ -43,7 +43,7 @@ Function ApiUser(Const Name, Query: String): TJSONObject;                 {Nil: 
 
 Implementation
 
-Uses BaseUnix, Unix, Sockets, DateUtils, StrUtils,
+Uses BaseUnix, Unix, MKSock, DateUtils, StrUtils,
   MKCfgAbs, MKMsgAbs, MKOpen, MKName, MKCp437, MKFile, MKFileList, MKFileIdx, MKApiScope;
 
 Type
@@ -373,11 +373,9 @@ Function ApiMailer(Const RunDir: String): TJSONObject;
   {the frame the mailer sends on its control socket (STATE .. END); nothing is sent to it}
   Var
     Sock: LongInt;
-    A: TUnixSockAddr;
     Path, Buf, Line: String;
     Raw: Array[0..4095] Of Char;
     N, p: Integer;
-    Fds: TPollFd;
     Start: TDateTime;
     Frame: TStringList;
     InFrame, Done: Boolean;
@@ -392,18 +390,7 @@ Function ApiMailer(Const RunDir: String): TJSONObject;
   Sock := -1;
   If (RunDir <> '') And (Length(Path) <= 100) Then
     Begin
-    Sock := fpSocket(AF_UNIX, SOCK_STREAM, 0);
-    If Sock >= 0 Then
-      Begin
-      FillChar(A, SizeOf(A), 0);
-      A.family := AF_UNIX;
-      Move(Path[1], A.path, Length(Path));
-      If fpConnect(Sock, @A, SizeOf(A)) <> 0 Then
-        Begin
-        fpClose(Sock);
-        Sock := -1;
-        End;
-      End;
+    Sock := skUnixConnect(Path);
     End;
   If Sock < 0 Then
     Begin
@@ -417,12 +404,9 @@ Function ApiMailer(Const RunDir: String): TJSONObject;
   Start := Now;
   While (Not Done) And ((Now - Start) * 86400 < 4) Do
     Begin
-    Fds.fd := Sock;
-    Fds.events := POLLIN;
-    Fds.revents := 0;
-    If fpPoll(@Fds, 1, 300) <= 0 Then
+    If Not skWait(Sock, False, 300) Then
       Continue;
-    N := fpRecv(Sock, @Raw[0], SizeOf(Raw), MSG_NOSIGNAL);
+    N := skRecv(Sock, @Raw[0], SizeOf(Raw));
     If N <= 0 Then
       Break;
     SetLength(L, N);
@@ -451,7 +435,7 @@ Function ApiMailer(Const RunDir: String): TJSONObject;
         End;
     Until (p = 0) Or Done;
     End;
-  fpClose(Sock);
+  skClose(Sock);
   Result.Add('running', True);
   If Not Done Then
     Begin

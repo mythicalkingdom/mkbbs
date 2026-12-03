@@ -57,7 +57,7 @@ function FtpOpen(const AHost: String; Port: Word; Tls: Boolean; const ACa: Strin
 
 Implementation
 
-Uses MKFile, SysUtils, Classes, BaseUnix, Sockets, DynLibs, ctypes, openssl, MKTlsLib, MKNet;
+Uses MKFile, SysUtils, Classes, MKSock, DynLibs, ctypes, openssl, MKTlsLib, MKNet;
 
 Const
   CrLf = #13#10;
@@ -65,16 +65,12 @@ Const
 function Connect(const H: String; Port: Word; Secs: LongInt; var Err: String): LongInt;
   Var
     Fd: LongInt;
-    TV: TTimeVal;
 
   Begin
   Connect := -1;
   If Not NetConnect(H, Port, Secs * 1000, Fd, Err) Then       {IPv4 and IPv6: every address of the name in turn}
     Exit;
-  TV.tv_sec := Secs;                      {a read or a write that waits longer than this fails: also for the TLS reads}
-  TV.tv_usec := 0;
-  fpSetSockOpt(Fd, SOL_SOCKET, SO_RCVTIMEO, @TV, SizeOf(TV));
-  fpSetSockOpt(Fd, SOL_SOCKET, SO_SNDTIMEO, @TV, SizeOf(TV));
+  skSetTimeouts(Fd, Secs * 1000, Secs * 1000);                      {a read or a write that waits longer than this fails: also for the TLS reads}
   Connect := Fd;
   End;
 
@@ -93,7 +89,7 @@ function TFtp.Send(const S: AnsiString): Boolean;
     If Ssl <> Nil Then
       N := SslWrite(Ssl, @S[Done + 1], Length(S) - Done)
     Else
-      N := fpSend(Fd, @S[Done + 1], Length(S) - Done, MSG_NOSIGNAL);
+      N := skSend(Fd, @S[Done + 1], Length(S) - Done);
     If N <= 0 Then
       Exit;
     Inc(Done, N);
@@ -110,7 +106,7 @@ function TFtp.RecvByte(var C: Char): Boolean;
   If Ssl <> Nil Then
     N := SslRead(Ssl, @C, 1)
   Else
-    N := fpRecv(Fd, @C, 1, 0);
+    N := skRecv(Fd, @C, 1);
   RecvByte := N = 1;
   End;
 
@@ -329,7 +325,7 @@ procedure TFtp.DataClose(DFd: LongInt; DSsl: Pointer);
     SslFree(PSSL(DSsl));
     End;
   If DFd >= 0 Then
-    fpClose(DFd);
+    skClose(DFd);
   End;
 
 
@@ -473,7 +469,7 @@ function TFtp.Retr(const Remote, Local: String): Integer;
     If DSsl <> Nil Then
       N := SslRead(PSSL(DSsl), @Buf2, SizeOf(Buf2))
     Else
-      N := fpRecv(DFd, @Buf2, SizeOf(Buf2), 0);
+      N := skRecv(DFd, @Buf2, SizeOf(Buf2));
     If N > 0 Then
       BlockWrite(Out, Buf2, N);
   Until N <= 0;
@@ -542,7 +538,7 @@ function TFtp.Stor(const Local, Remote: String): Boolean;
       If DSsl <> Nil Then
         W := SslWrite(PSSL(DSsl), @Buf2[Done], N - Done)
       Else
-        W := fpSend(DFd, @Buf2[Done], N - Done, MSG_NOSIGNAL);
+        W := skSend(DFd, @Buf2[Done], N - Done);
       If W <= 0 Then
         Good := False
       Else
@@ -585,7 +581,7 @@ destructor TFtp.Destroy;
   If Ctx <> Nil Then
     SslCtxFree(PSSL_CTX(Ctx));
   If Fd >= 0 Then
-    fpClose(Fd);
+    skClose(Fd);
   Inherited Destroy;
   End;
 
