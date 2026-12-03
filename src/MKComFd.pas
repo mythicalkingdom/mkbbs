@@ -83,9 +83,7 @@ Type FdComPtr = ^FdComObj;
 Implementation
 
 
-{$IFDEF UNIX}
-
-Uses BaseUnix, Sockets, MKPlat;
+Uses MKFdIO, MKPlat;
 
 
 Constructor FdComObj.Init;
@@ -107,7 +105,7 @@ Constructor FdComObj.InitFd(AIn, AOut: LongInt);
   RemoteAddr := '';
   Tls := Nil;
   OutLen := 0;
-  fpSignal(SIGPIPE, SignalHandler(SIG_IGN));   {a dropped caller is an error code, not a kill}
+  fdIgnoreBrokenPipe;                    {a dropped caller is an error code, not a kill}
   End;
 
 
@@ -151,11 +149,11 @@ Procedure FdComObj.DropFds;
     Begin
     If OutFd >= 0 Then
       Begin
-      fpShutdown(OutFd, 2);              {sockets: tell the peer; harmless otherwise}
-      fpClose(OutFd);
+      fdShutdown(OutFd);                 {sockets: tell the peer; harmless otherwise}
+      fdClose(OutFd);
       End;
     If (InFd >= 0) And (InFd <> OutFd) Then
-      fpClose(InFd);
+      fdClose(InFd);
     InFd := -1;
     OutFd := -1;
     End;
@@ -196,7 +194,7 @@ Procedure FdComObj.PutOut;
     If Tls <> Nil Then
       N := TlsWr(Tls, @OutBuf[Sent], Chunk)
     Else
-      N := fpWrite(OutFd, OutBuf[Sent], Chunk);
+      N := fdWrite(OutFd, @OutBuf[Sent], Chunk);
     If N > 0 Then
       Begin
       Inc(Sent, N);
@@ -205,10 +203,8 @@ Procedure FdComObj.PutOut;
       End
     Else If (Tls <> Nil) And (N = -2) Then
       MKDelay(5)
-    Else If (Tls = Nil) And (N < 0) And (fpGetErrno = ESysEINTR) Then
-      Continue
-    Else If (Tls = Nil) And (N < 0) And (fpGetErrno = ESysEAGAIN) Then
-      MKDelay(5)
+    Else If (Tls = Nil) And (N = -2) Then
+      MKDelay(5)                         {interrupted, or nothing can be written yet}
     Else
       Up := False;                       {broken pipe/socket: the caller dropped}
     End;
@@ -219,8 +215,6 @@ Procedure FdComObj.PutOut;
 Procedure FdComObj.Fill(WaitMs: LongInt);
   {Look for one input character, waiting up to WaitMs}
   Var
-    P: TPollFd;
-    R: cInt;
     N: LongInt;
     C: Char;
 
@@ -236,19 +230,13 @@ Procedure FdComObj.Fill(WaitMs: LongInt);
     End;
   If (Tls = Nil) Or (TlsPend(Tls) <= 0) Then
     Begin                                {(TLS: a character may already be decrypted and waiting: the descriptor shows nothing then)}
-    P.fd := InFd;
-    P.events := POLLIN;
-    P.revents := 0;
-    R := fpPoll(@P, 1, WaitMs);
-    If R <= 0 Then
-      Exit;
-    If (P.revents And (POLLIN Or POLLHUP Or POLLERR)) = 0 Then
+    If Not fdWait(InFd, WaitMs) Then
       Exit;
     End;
   If Tls <> Nil Then
     N := TlsRd(Tls, @C, 1)
   Else
-    N := fpRead(InFd, C, 1);
+    N := fdRead(InFd, @C, 1);
   If (Tls <> Nil) And (N = -2) Then
     Exit
   Else If N = 1 Then
@@ -260,8 +248,8 @@ Procedure FdComObj.Fill(WaitMs: LongInt);
     Up := False                          {end of file: the caller hung up}
   Else If Tls <> Nil Then
     Up := False                          {TLS: a failed read}
-  Else If (fpGetErrno <> ESysEINTR) And (fpGetErrno <> ESysEAGAIN) Then
-    Up := False;
+  Else If N <> -2 Then
+    Up := False;                         {a failed read (-2: interrupted, try again)}
   End;
 
 
@@ -400,10 +388,6 @@ Procedure FdComObj.SetRemoteAddr(Addr: String);
   Begin
   RemoteAddr := Addr;
   End;
-
-{$ELSE}
-{$ERROR MKComFd needs Unix file descriptors}
-{$ENDIF}
 
 
 End.

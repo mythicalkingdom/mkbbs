@@ -37,7 +37,7 @@ Function ConnectTcp(Host: String; Port: Word; TimeoutMs: LongInt; Telnet: Boolea
 Implementation
 
 
-Uses BaseUnix, SysUtils, MKComFd, MKComTelnet, MKNet, MKTls;
+Uses SysUtils, MKComFd, MKComTelnet, MKNet, MKTls;
 
 
 Function ConnectTcp(Host: String; Port: Word; TimeoutMs: LongInt; Telnet: Boolean; Var Err: String): AbsComPtr;

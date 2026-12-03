@@ -46,12 +46,10 @@ Type StdComPtr = ^StdComObj;
 Implementation
 
 
-{$IFDEF UNIX}
-
-Uses BaseUnix, Termio, Dos;
+Uses MKFdIO, Dos;
 
 Var
-  SaveTio: Termios;
+  SaveTio: TFdTty;
 
 
 Constructor StdComObj.Init;
@@ -64,23 +62,13 @@ Constructor StdComObj.Init;
 
 
 Function StdComObj.OpenSession: Boolean;
-  Var
-    Tio: Termios;
-
   Begin
   Up := True;
   HavePeek := False;
-  IsTty := (TCGetAttr(0, SaveTio) = 0);
+  IsTty := fdIsTerminal(0);
   CloseFds := Not IsTty;                 {a socket: closing it drops the caller}
   If IsTty And (Not RawOn) Then
-    Begin
-    Tio := SaveTio;
-    CFMakeRaw(Tio);
-    Tio.c_cc[VMIN] := 0;
-    Tio.c_cc[VTIME] := 0;
-    If TCSetAttr(0, TCSANOW, Tio) = 0 Then
-      RawOn := True;
-    End;
+    RawOn := fdTtyRaw(0, SaveTio);
   OpenSession := True;
   End;
 
@@ -89,7 +77,7 @@ Procedure StdComObj.RestoreTty;
   Begin
   If RawOn Then
     Begin
-    TCSetAttr(0, TCSANOW, SaveTio);
+    fdTtyRestore(0, SaveTio);
     RawOn := False;
     End;
   End;
@@ -146,10 +134,6 @@ Function StdComObj.GetRemoteAddr: String;
     S := Copy(S, 1, i - 1);              {SSH_CLIENT: "addr port port"}
   GetRemoteAddr := S;
   End;
-
-{$ELSE}
-{$ERROR MKComStd needs Unix standard input/output}
-{$ENDIF}
 
 
 End.

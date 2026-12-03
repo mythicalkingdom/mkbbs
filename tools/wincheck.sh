@@ -8,15 +8,15 @@ if [ -z "$U" ] || [ ! -f "$U/sysutils.ppu" ]; then echo "wincheck: skipped (no w
 cd "$(dirname "$0")/.." || exit 1
 # the packages of the FPC source tree that the ported units use (Sockets for Windows, ...): the source tree is three folders above the units
 SRC=$(cd "$U/../../.." 2>/dev/null && pwd)
-PK="-Fu$SRC/packages/rtl-extra/src/win -Fu$SRC/packages/rtl-extra/src/inc -Fi$SRC/packages/rtl-extra/src/win -Fi$SRC/packages/rtl-extra/src/inc -Fu$SRC/packages/winunits-base/src"
+PK="-Fu$SRC/packages/rtl-extra/src/win -Fu$SRC/packages/rtl-extra/src/inc -Fi$SRC/packages/rtl-extra/src/win -Fi$SRC/packages/rtl-extra/src/inc -Fu$SRC/packages/winunits-base/src -Fu$SRC/packages/hash/src -Fu$SRC/packages/fcl-base/src -Fu$SRC/packages/openssl/src"
 O=build/win/o
 mkdir -p $O
 fail=0
-for u in MKFileWin MKPlat MKFile MKSock MKNet; do
+for u in MKFileWin MKPlat MKFile MKSock MKNet MKFdIO MKComFd MKComStd MKComTelnet MKComWS MKTls MKSess MKComClient; do
   if ! fpc -Twin64 -Px86_64 -B -Fu"$U" $PK -Fusrc -FU$O -XPx86_64-w64-mingw32- -vewn -s src/$u.pas > build/win/$u.log 2>&1; then echo "wincheck: $u FAILED"; grep -E "Error|Fatal" build/win/$u.log | head -5; fail=1; fi
-  if grep "Warning" build/win/$u.log | grep -v "ShortNetToHost" | grep -q .; then echo "wincheck: $u has warnings"; grep Warning build/win/$u.log | grep -v ShortNetToHost | head -3; fi   # (ShortNetToHost: a warning inside the FPC package)
+  if grep "Warning" build/win/$u.log | grep -v -e ShortNetToHost -e "base64.pp" | grep -q .; then echo "wincheck: $u has warnings"; grep Warning build/win/$u.log | grep -v -e ShortNetToHost -e "base64.pp" | head -3; fi   # (ShortNetToHost: a warning inside the FPC package)
 done
-[ $fail = 0 ] && echo "wincheck: MKFileWin MKPlat MKFile MKSock MKNet compile for win64"
+[ $fail = 0 ] && echo "wincheck: MKFileWin MKPlat MKFile MKSock MKNet MKFdIO MKComFd MKComStd MKComTelnet MKComWS MKTls MKSess MKComClient compile for win64"
 if [ $fail = 0 ] && command -v wine > /dev/null 2>&1; then
   # run the file-call test as a Windows program (wine)
   mkdir -p build/win/t build/win/work
@@ -32,5 +32,12 @@ if [ $fail = 0 ] && command -v wine > /dev/null 2>&1; then
     echo "wincheck: socktest under wine: $r" | tr '\n' ' '; echo
     case "$r" in *"failures: 0"*) ;; *) fail=1;; esac
   else echo "wincheck: socktest did not compile"; fail=1; fi
+fi
+if [ $fail = 0 ] && command -v wine > /dev/null 2>&1; then
+  if fpc -Twin64 -Px86_64 -B -Fu"$U" $PK -Fusrc -FEbuild/win/t -FU$O -XPx86_64-w64-mingw32- -vew tests/fdtest.pas > build/win/fdtest.log 2>&1; then
+    r=$(cd build/win/t && WINEDEBUG=-all timeout 300 wine fdtest.exe 2>&1 | tr -d '\r' | grep -E "^FAIL|^failures")
+    echo "wincheck: fdtest under wine: $r" | tr '\n' ' '; echo
+    case "$r" in *"failures: 0"*) ;; *) fail=1;; esac
+  else echo "wincheck: fdtest did not compile"; fail=1; fi
 fi
 exit $fail

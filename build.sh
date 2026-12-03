@@ -90,7 +90,7 @@ fpc -B -Fusrc -FEbuild -FUbuild -vew -omkconnect src/MKConnect.pas
 fpc -B -Fusrc -FEbuild -FUbuild -vew -obuild/pkttest tests/pkttest.pas 2>&1 | grep -E "Error|Fatal" || true
 for t in tosssetup tossdump tossmake tosscfg qwkmsgtest netsetup prottest clienttest clientxfer scripttest postmsg useradd setlr pwdtest pwusertest pwstate eventtest hubexectest hubreplayunit nettest; do fpc -B -Fusrc -FEbuild -FUbuild -vew -o$t tests/$t.pas 2>&1 | grep -E "Error|Fatal" || true; done
 if [ "$1" = "--build-only" ]; then touch build/.built; exit 0; fi   # make / make install
-for t in smoke mertest merstress comtest dupetest doortest stdtest opentest winfiletest socktest syntest wctest wc2test teltest wstest fakemk listentest charsettest; do
+for t in smoke mertest merstress comtest dupetest doortest stdtest opentest winfiletest socktest fdtest syntest wctest wc2test teltest wstest fakemk listentest charsettest; do
   fpc -B -Fusrc -FEbuild -FUbuild -vew tests/$t.pas
 done
 mkdir -p build/work
@@ -99,6 +99,7 @@ if [ -f bbs/bbsc/ra/config.mk ]; then python3 tests/fixture.py make > /dev/null;
 build/smoke build/work
 mkdir -p build/work/winfile; build/winfiletest build/work/winfile | grep -E "^(FAIL|failures)"
 mkdir -p build/work/sock; build/socktest build/work/sock | grep -E "^(FAIL|skip|failures)"
+build/fdtest | grep -E "^(FAIL|failures)"
 # The slow tests run in four lanes at the same time (a lane runs its tests one after the other, in the order they are given here),
 # next to the rest of the tests, which run one after the other.  Each lane writes its own log; the logs are shown, and the build
 # fails if a lane failed, at the end.  The tests of different lanes use other ports and other work directories.
