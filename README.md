@@ -72,6 +72,7 @@ telnet localhost 2323                      # a caller
 | [`DOS-DOORS.md`](DOS-DOORS.md) | doors: `doors.cfg`, DOS doors in dosemu2, `DOOR32.SYS`, the sandbox |
 | [`API.md`](API.md) | the JSON API |
 | [`SSH.md`](SSH.md), [`PASSWORDS.md`](PASSWORDS.md) | SSH access, hashed passwords |
+| [`WINDOWS.md`](WINDOWS.md) | the Windows (win64) port: status, building, what is untested |
 | [`MAINT.md`](MAINT.md), [`BACKUP.md`](BACKUP.md), [`STATS.md`](STATS.md) | housekeeping, backups, statistics |
 
 ## License

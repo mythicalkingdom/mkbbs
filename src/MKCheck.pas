@@ -20,7 +20,7 @@ Program MKCheck;
      The exit code: 0 nothing FAIL (WARN is possible), 1 not usable (no configuration), 2 something FAIL.
 }
 
-Uses MKFile, SysUtils, Classes, MKProc, MKPlat, Process,
+Uses MKFile, SysUtils, Classes, MKSpawn, MKProc, MKPlat, Process,
   MKGlobT, MKCfgAbs, MKRCfgMK, MKCfgNew, MKRCfgRA, MKCfgQB, MKCfgSB, MKOpen, MKMsgAbs, MKPwd, MKDoorCfg, MKSandbox, MKUpCfg, MKExtCfg, MKNet, MKApiTok;
 
 Var
@@ -78,7 +78,7 @@ Function Rel(P: String): String;
   {a path from the configuration or a menu: DOS slashes become /, a relative one is relative to the BBS folder}
   Begin
   Result := StringReplace(P, '\', '/', [rfReplaceAll]);
-  If (Result <> '') And (Result[1] <> '/') Then
+  If (Result <> '') And Not mfIsAbsPath(Result) Then
     Result := BbsDir + Result;
   End;
 
@@ -1006,9 +1006,9 @@ Procedure CheckListener;
       Exit;
       End;
     End;
-  Prog := ExtractFilePath(ParamStr(0)) + 'mklisten';
+  Prog := ExtractFilePath(ParamStr(0)) + spExeName('mklisten');
   If Not mfFileExists(Prog) Then
-    Prog := ExeSearch('mklisten', GetEnvironmentVariable('PATH'));
+    Prog := ExeSearch(spExeName('mklisten'), GetEnvironmentVariable('PATH'));
   If Prog = '' Then
     Begin
     Info('mklisten was not found: the listener configuration ' + ListenFile + ' was not checked');

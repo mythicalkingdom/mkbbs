@@ -186,7 +186,7 @@ Function Absolute(Dir: String): String;
   Dir := StripTrail(Dir, '/');
   If (Dir = '') Then
     Absolute := WithBackSlash(StartUpPath)
-  Else If Dir[1] = '/' Then
+  Else If mfIsAbsPath(Dir) Then
     Absolute := WithBackSlash(Dir)
   Else
     Absolute := WithBackSlash(WithBackSlash(StartUpPath) + Dir);
@@ -1253,7 +1253,7 @@ Function LoadHubScript(Var Text: AnsiString): Boolean;
   If HubScript <> '' Then
     Begin
     Line := HubScript;
-    If (Line[1] <> '/') Then
+    If Not mfIsAbsPath(Line) Then
       Line := MapDir + Line;
     If Not ReadTextFile(Line, Text) Then
       Begin
@@ -1371,7 +1371,7 @@ Function HubLogPath(Id: String): String;
   Begin
   If HubLog = '' Then
     HubLog := MapDir + Id + '.hub.log'
-  Else If HubLog[1] <> '/' Then
+  Else If Not mfIsAbsPath(HubLog) Then
     HubLog := MapDir + HubLog;
   HubLogPath := HubLog;
   End;

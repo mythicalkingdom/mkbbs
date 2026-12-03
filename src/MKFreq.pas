@@ -169,7 +169,7 @@ Function Mask(Const S: String): String;
 
 Function AbsPath(P: String): String;
   Begin
-  If (P <> '') And (P[1] <> '/') Then
+  If (P <> '') And Not mfIsAbsPath(P) Then
     P := Config^.GetBbsPath + P;
   AbsPath := P;
   End;

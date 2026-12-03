@@ -436,7 +436,7 @@ Function BanFileOfConfig(Const CfgFile: String): String;
       F.Free;
     End;
     End;
-  If (Name <> '') And (Name[1] = '/') Then
+  If mfIsAbsPath(Name) Then
     Result := Name
   Else
     Result := Dir + Name;

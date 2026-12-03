@@ -203,7 +203,7 @@ Function FindProgram(Name, Dir: String): String;
   FindProgram := Name;
   If Pos('/', Name) > 0 Then
     Begin
-    If (Name[1] <> '/') And (Dir <> '') Then
+    If Not mfIsAbsPath(Name) And (Dir <> '') Then
       FindProgram := IncludeTrailingPathDelimiter(Dir) + Name;
     Exit;
     End;

@@ -340,7 +340,7 @@ Function FindProgramFile(Name: String): String;
   Result := '';
   If FileExist(Name) Then
     Result := Name
-  Else If (Name <> '') And (Name[1] <> '/') And
+  Else If (Name <> '') And Not mfIsAbsPath(Name) And
           FileExist(Config^.GetBbsPath + Name) Then
     Result := Config^.GetBbsPath + Name;
   End;

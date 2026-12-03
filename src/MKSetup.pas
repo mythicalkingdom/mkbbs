@@ -23,7 +23,7 @@ Program MKSetup;
      has a configuration already.
 }
 
-Uses MKFile, SysUtils, Classes, 
+Uses MKFile, MKSpawn, SysUtils, Classes,
   MKGlobT, MKCfgAbs, MKCfgMK, MKCfgNew, Default, MKOpen, MKMsgAbs, MKMsgMer, MKDoor, MKPwd, sha1;
 
 Var
@@ -290,10 +290,10 @@ Procedure MakeListenFile(Dir: String);
     T: TStringList;
 
   Begin
-  MkPath := ExeDir + 'mk';
+  MkPath := ExeDir + spExeName('mk');
   If Not mfFileExists(MkPath) Then
     Begin
-    MkPath := ExeSearch('mk', GetEnvironmentVariable('PATH'));
+    MkPath := ExeSearch(spExeName('mk'), GetEnvironmentVariable('PATH'));
     If MkPath = '' Then
       MkPath := '/usr/bin/mk';
     End;
@@ -303,7 +303,7 @@ Procedure MakeListenFile(Dir: String);
   T := TStringList.Create;
   Try
     T.Add('{');
-    T.Add('  "_note": "made by mksetup: check it with   mklisten -c ' + Dir + 'mklisten.json -t   start it with   mklisten -c ' + Dir + 'mklisten.json   (MKLISTEN.md)",');
+    T.Add('  "_note": "made by mksetup: check it with   mklisten -c ' + JsonStr(Dir) + 'mklisten.json -t   start it with   mklisten -c ' + JsonStr(Dir) + 'mklisten.json   (MKLISTEN.md)",');
     T.Add('  "mk": "' + JsonStr(MkPath) + '",');
     T.Add('  "logfile": "' + JsonStr(Dir + 'logs/mklisten.log') + '",');
     T.Add('  "rundir": "' + JsonStr(Dir + 'run') + '",');

@@ -147,7 +147,7 @@ Function OffProgram(CmdLine: String; Base: String; Var Prog: String; Var Args: S
   Else
     Begin
     Prog := First;
-    If (Base <> '') And (First[1] <> '/') Then
+    If (Base <> '') And Not mfIsAbsPath(First) Then
       Prog := WithBackSlash(Base) + First;
     End;
   OffProgram := FileExist(Prog);

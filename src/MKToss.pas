@@ -1965,7 +1965,7 @@ Procedure ParseAttach(Subj: String; Var L: AttachList);
 Function AttachPath(Name: String): String;
   {where an attached file is: a full path as it is, else in the file attach directory (General > Paths)}
   Begin
-  If (Name <> '') And (Name[1] = '/') Then
+  If mfIsAbsPath(Name) Then
     AttachPath := Name
   Else
     AttachPath := AttachDir + Name;
@@ -3396,7 +3396,7 @@ If (BbsPath <> '') And (BbsPath[Length(BbsPath)] <> '/') Then
 AttachDir := StripBoth(Config^.GetAttachPath, ' ');
 If AttachDir = '' Then
   AttachDir := 'attach/';
-If AttachDir[1] <> '/' Then
+If Not mfIsAbsPath(AttachDir) Then
   AttachDir := BbsPath + AttachDir;
 If AttachDir[Length(AttachDir)] <> '/' Then
   AttachDir := AttachDir + '/';

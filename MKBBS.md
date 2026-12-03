@@ -247,6 +247,7 @@ of the sample BBS, never on the sample itself.
 | `MAINT.md` | message base maintenance: the purge rules, a dry run, what never goes |
 | `BACKUP.md` | backing up and restoring the BBS: what is held, `mkbackup`, the `.bak` of the configuration files, an event for it |
 | `SSH.md` | SSH for callers: OpenSSH or Dropbear in front, `mkbbsssh`, no password at the SSH level |
+| `WINDOWS.md` | the Windows port: portable units, building with `wincheck.sh`, differences, what is untested |
 | `UPLOADS.md` | Uploads: command 173 and `uploads.cfg` (tests, scanner, FILE_ID.DIZ, quarantine) |
 | `DOS-DOORS.md` | Doors on Linux: command 172 and `doors.cfg`, DOS doors in dosemu2, the old `mkdosdoor` |
 | `TIC-PLAN.md` | file echoes (TIC): how they work, what each part does, the decisions |

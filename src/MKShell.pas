@@ -659,7 +659,7 @@ Procedure TypeSeven(Cmd: String);
    directory first, then the path) and made a full path, since the directory changes; a parameter that is a relative path is not changed}
   HomeDir := GetCurrentPath;
   Prog := ShellProgram(ExtractWord(CmdStr, 1));
-  If (Prog <> '') And (Prog[1] <> '/') And FileExist(Prog) Then
+  If (Prog <> '') And Not mfIsAbsPath(Prog) And FileExist(Prog) Then
     Begin
     If Copy(Prog, 1, 2) = './' Then
       Delete(Prog, 1, 2);

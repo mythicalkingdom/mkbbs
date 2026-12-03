@@ -210,6 +210,8 @@ Procedure mfFindClose(Var SR: TSearchRec); Overload;
 Function  mfFileOpen(Const N: String; Mode: LongInt): THandle;
 Function  mfFpOpen(Const N: String; Flags: LongInt): LongInt; Overload;
 Function  mfFpOpen(Const N: String; Flags: LongInt; Mode: LongInt): LongInt; Overload;
+Function  mfIsAbsPath(Const P: String): Boolean;
+  { a full path: Linux starts with /; Windows also with \ (a share) or a drive letter (C:) }
 Function  mfS_ISDIR(Mode: LongInt): Boolean;                   {the Mode of a TMKStat is a folder}
 
 Type
@@ -1719,6 +1721,16 @@ Function mfSetCurrentDir(Const D: String): Boolean;
 Function mfGetCurrentDir: String;
   Begin
   mfGetCurrentDir := SysUtils.GetCurrentDir;
+  End;
+
+
+Function mfIsAbsPath(Const P: String): Boolean;
+  Begin
+  mfIsAbsPath := (P <> '') And ((P[1] = '/')
+  {$IFDEF WINDOWS}
+    Or (P[1] = '\') Or ((Length(P) >= 2) And (P[2] = ':'))
+  {$ENDIF}
+    );
   End;
 
 

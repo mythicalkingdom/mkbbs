@@ -116,7 +116,7 @@ Function TExtCfg.Find(Const Name: String): Integer;
 
 Function TExtCfg.FullPath(Const E: TExtEntry): String;
   Begin
-  If (E.FileName <> '') And (E.FileName[1] = '/') Then
+  If mfIsAbsPath(E.FileName) Then
     Result := E.FileName
   Else
     Result := BbsDir + E.FileName;

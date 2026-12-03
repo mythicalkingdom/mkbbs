@@ -129,7 +129,7 @@ Function AbsPath(P: String): String;
     AbsPath := '';
     Exit;
     End;
-  If P[1] <> '/' Then
+  If Not mfIsAbsPath(P) Then
     P := BbsPath + P;
   P := FExpand(P);
   While (Length(P) > 1) And (P[Length(P)] = '/') Do
