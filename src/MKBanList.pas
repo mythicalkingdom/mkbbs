@@ -65,12 +65,12 @@ Function BanFileOfConfig(Const CfgFile: String): String;
 
 Implementation
 
-Uses MKFile, SysUtils, Classes, BaseUnix, DateUtils, fpjson, jsonparser, MKNet;
+Uses MKFile, MKPlat, SysUtils, Classes, DateUtils, fpjson, jsonparser, MKNet;
 
 
 Function BanFileStamp(Const FileName: String): Int64;
   Var
-    St: Stat;
+    St: TMKStat;
 
   Begin
   If mfFpStat(FileName, St) = 0 Then
@@ -302,7 +302,7 @@ Procedure Save(Const FileName: String; Lines: TStringList);
     Tmp: String;
 
   Begin
-  Tmp := FileName + '.' + IntToStr(fpGetPid) + '.new';
+  Tmp := FileName + '.' + IntToStr(MKProcessID) + '.new';
   mfSaveList(Lines, Tmp);
   If Not mfRenameFile(Tmp, FileName) Then
     Begin

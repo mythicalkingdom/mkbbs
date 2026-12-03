@@ -47,4 +47,11 @@ if [ $fail = 0 ] && command -v wine > /dev/null 2>&1; then
     case "$r" in *"failures: 0"*) ;; *) fail=1;; esac
   else echo "wincheck: proctest did not compile"; fail=1; fi
 fi
+# the whole of mk (MK.pas and every unit it uses) for win64: it must compile; linking is not tried (-s)
+HOSTREG="${MKHOSTREG:-../mkhostreg-fpc/src}"
+if [ $fail = 0 ]; then
+  if fpc -Twin64 -Px86_64 -Fu"$U" $PK -Fu$SRC/packages/fcl-json/src -Fu$SRC/packages/rtl-objpas/src/inc -Fu$SRC/packages/rtl-objpas/src/win -Fi$SRC/packages/fcl-json/src -Fi$SRC/packages/rtl-objpas/src/win -Fi$SRC/packages/rtl-objpas/src/inc -Fu$SRC/packages/fcl-process/src -Fu$SRC/packages/fcl-process/src/win -Fi$SRC/packages/fcl-process/src -Fi$SRC/packages/fcl-process/src/win -Fu"$HOSTREG" -Fusrc -FU$O -XPx86_64-w64-mingw32- -vewn -s src/MK.pas > build/win/mk.log 2>&1; then
+    echo "wincheck: MK.pas and all its units compile for win64"
+  else echo "wincheck: MK.pas FAILED for win64"; grep -E "Error|Fatal" build/win/mk.log | head -5; fail=1; fi
+fi
 exit $fail

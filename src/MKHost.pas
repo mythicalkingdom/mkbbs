@@ -62,7 +62,7 @@ Const
 
 Implementation
 
-Uses MKFile, fpjson, DateUtils, BaseUnix, MKCp437, MKApiData, MKChatCore, MKLogEnt, MKGlobT, MKCfgAbs, MKHostW;
+Uses MKFile, MKProc, fpjson, DateUtils, MKCp437, MKApiData, MKChatCore, MKLogEnt, MKGlobT, MKCfgAbs, MKHostW;
 
 
 Function HostCaps(Const List: String): TStringList;
@@ -428,7 +428,7 @@ Function NodeIsUp(Const RunDir: String; Node: Integer): Boolean;
     Try
       mfLoadList(L, RunDir + '/node' + IntToStr(Node) + '.info');
       Pid := StrToIntDef(L.Values['pid'], 0);
-      Result := (Pid > 0) And ((fpKill(Pid, 0) = 0) Or (fpGetErrno = ESysEPERM));
+      Result := procAlive(Pid);
     Except
       Result := False;
     End;

@@ -63,7 +63,7 @@ Function IndexSummary(Var Areas, Files: Integer; Var Bytes: Int64; Var Made: Int
 
 Implementation
 
-Uses MKFile, SysUtils, Classes, BaseUnix, contnrs, MKGlobT, MKCfgAbs, MKFileList;
+Uses MKFile, MKPlat, SysUtils, Classes, contnrs, MKGlobT, MKCfgAbs, MKFileList;
 
 Type
   TStamp = Record
@@ -127,7 +127,7 @@ Function ListOfArea(Area: Integer): String;
 
 Procedure StampOf(Area: Integer; Var S: TStamp);
   Var
-    St: Stat;
+    St: TMKStat;
 
   Begin
   S.Dir := Slash(Config^.GetFileAreaPath(Area));
@@ -603,7 +603,7 @@ Procedure WriteIndex(Const AreasNow: Array Of TPend; Keep: Boolean);
     Mark2: LongInt;
 
   Begin
-  Tmp := IndexPath + '.' + IntToStr(fpGetPid) + '.tmp';
+  Tmp := IndexPath + '.' + IntToStr(MKProcessID) + '.tmp';
   Old := Nil;
   OB := 0;
   If Keep Then
@@ -714,7 +714,7 @@ Function IndexSummary(Var Areas, Files: Integer; Var Bytes: Int64; Var Made: Int
   Var
     F: TFileStream;
     Blocks, k, A, L, N: LongInt;
-    St: Stat;
+    St: TMKStat;
     S: TStamp;
     E: TFileEnts;
 

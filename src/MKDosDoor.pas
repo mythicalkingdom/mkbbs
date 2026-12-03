@@ -18,7 +18,7 @@ Procedure RunDoor(DoorName: ShortString);
 
 Implementation
 
-Uses SysUtils, Classes, BaseUnix, Unix,
+Uses SysUtils, Classes, MKPlat, Dos,
   MKDoor, MKGlobT, MKCfgAbs, MKComAbs, MKLogEnt, MKShell, MKDoorCfg, MKSandbox, MKFile, MKString, MKVCrt;
 
 
@@ -27,7 +27,7 @@ Procedure RemoveTree(Const Dir: String);
   Var
     SR: TSearchRec;
     P: String;
-    St: Stat;
+    St: TMKStat;
 
   Begin
   If mfFindFirst(IncludeTrailingPathDelimiter(Dir) + '*', faAnyFile, SR) = 0 Then
@@ -36,7 +36,7 @@ Procedure RemoveTree(Const Dir: String);
       If (SR.Name <> '.') And (SR.Name <> '..') Then
         Begin
         P := IncludeTrailingPathDelimiter(Dir) + SR.Name;
-        If (mfFpLStat(P, St) = 0) And fpS_ISDIR(St.st_mode) Then
+        If (mfFpLStat(P, St) = 0) And mfS_ISDIR(St.st_mode) Then
           RemoveTree(P)
         Else
           mfFpUnlink(P);
@@ -175,7 +175,7 @@ Function WorkBase(Cfg: TDoorCfg): String;
   If WorkBase = '' Then
     WorkBase := GetEnvironmentVariable('MKDOS_TMP');
   If WorkBase = '' Then
-    WorkBase := '/tmp/mkdosdoor-' + IntToStr(fpGetUid);
+    WorkBase := MKTempDir + 'mkdosdoor-' + MKUserTag;
   If mfForceDirs(WorkBase) Then
     mfFpChmod(WorkBase, &700);
   End;
@@ -301,6 +301,7 @@ Procedure RunNative(Const D: TDoorDef; Cfg: TDoorCfg);
   End;
 
 
+{$IFDEF UNIX}
 Procedure RunDos(Const D: TDoorDef; Cfg: TDoorCfg);
   Var
     HomeDir, NodeDir, Base, Work, Dosemu, Bat, S, Cmd, Bwrap, Why: String;
@@ -347,7 +348,7 @@ Procedure RunDos(Const D: TDoorDef; Cfg: TDoorCfg);
   If Base = '' Then
     Base := GetEnvironmentVariable('MKDOS_TMP');
   If Base = '' Then
-    Base := '/tmp/mkdosdoor-' + IntToStr(fpGetUid);
+    Base := MKTempDir + 'mkdosdoor-' + MKUserTag;
   If Not mfForceDirs(Base) Then
     Begin
     Unavailable(D.Name, 'cannot make ' + Base);
@@ -486,6 +487,16 @@ Procedure RunDos(Const D: TDoorDef; Cfg: TDoorCfg);
     User.PressEnter;
     End;
   End;
+
+{$ELSE}
+
+Procedure RunDos(Const D: TDoorDef; Cfg: TDoorCfg);
+  {a DOS door needs dosemu2 and a Unix pseudo terminal: not in the Windows build}
+  Begin
+  Unavailable(D.Name, 'DOS doors are not available in the Windows build');
+  End;
+
+{$ENDIF}
 
 
 Procedure RunDoor(DoorName: ShortString);

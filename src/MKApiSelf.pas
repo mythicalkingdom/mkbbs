@@ -22,7 +22,7 @@ Procedure DoApiToken(Data: ShortString);
 
 Implementation
 
-Uses SysUtils, Classes, BaseUnix, Unix, MKGlobT, MKDoor, MKCfgAbs, MKString, MKLogEnt, MKApiTok;
+Uses SysUtils, Classes, MKGlobT, MKDoor, MKCfgAbs, MKString, MKLogEnt, MKApiTok;
 
 Const
   Marker = 'self-service';

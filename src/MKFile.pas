@@ -209,6 +209,11 @@ Procedure mfFindClose(Var SR: TSearchRec); Overload;
 Function  mfFileOpen(Const N: String; Mode: LongInt): THandle;
 Function  mfFpOpen(Const N: String; Flags: LongInt): LongInt; Overload;
 Function  mfFpOpen(Const N: String; Flags: LongInt; Mode: LongInt): LongInt; Overload;
+Function  mfS_ISDIR(Mode: LongInt): Boolean;                   {the Mode of a TMKStat is a folder}
+
+Type
+  TMKStat = Stat;                        {the file information of mfFpStat (st_size, st_mtime, st_mode ...), the same name on both platforms}
+
 Function  mfFpStat(Const N: String; Var Info: Stat): LongInt;
 Function  mfFpLStat(Const N: String; Var Info: Stat): LongInt;
 Function  mfFpUnlink(Const N: String): LongInt;
@@ -1691,6 +1696,12 @@ Function mfSetCurrentDir(Const D: String): Boolean;
 Function mfGetCurrentDir: String;
   Begin
   mfGetCurrentDir := SysUtils.GetCurrentDir;
+  End;
+
+
+Function mfS_ISDIR(Mode: LongInt): Boolean;
+  Begin
+  mfS_ISDIR := (Mode And $F000) = $4000;
   End;
 
 

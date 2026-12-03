@@ -81,12 +81,12 @@ Function SysMsgNext(Const RunDir: ShortString; Var Offset: Int64; ForNode: Integ
 
 Implementation
 
-Uses MKFile, BaseUnix, DateUtils;
+Uses MKFile, MKFdIO, MKProc, MKPlat, DateUtils;
 
 
 Function Now_: Int64;
   Begin
-  Result := fpTime;
+  Result := MKUnixTime;
   End;
 
 
@@ -126,7 +126,7 @@ Function Field(Const S: String; N: Integer): String;
 
 Function PidAlive(Pid: LongInt): Boolean;
   Begin
-  Result := (Pid > 0) And ((fpKill(Pid, 0) = 0) Or (fpGetErrno = ESysEPERM));
+  Result := procAlive(Pid);
   End;
 
 
@@ -140,20 +140,20 @@ Function ReadAll(Const FN: String; Var S: String; From: Int64): Boolean;
   Begin
   Result := False;
   S := '';
-  Fd := mfFpOpen(FN, O_RDONLY);
+  Fd := mfFpOpen(FN, mfO_RDONLY);
   If Fd < 0 Then
     Exit;
-  Size := fpLSeek(Fd, 0, SEEK_END);
+  Size := fdSeek(Fd, 0, 2);
   If (Size > From) And (Size - From < 4000000) Then
     Begin
     SetLength(S, Size - From);
-    fpLSeek(Fd, From, SEEK_SET);
-    N := fpRead(Fd, S[1], Size - From);
+    fdSeek(Fd, From, 0);
+    N := fdRead(Fd, @S[1], Size - From);
     If N < 0 Then
       N := 0;
     SetLength(S, N);
     End;
-  fpClose(Fd);
+  fdClose(Fd);
   Result := True;
   End;
 
@@ -222,11 +222,11 @@ Procedure TChatRoom.LogLine(Const S: String);
   If (Not Cfg.LogChat) Or (LogName = '') Then
     Exit;
   L := FormatDateTime('yyyy-mm-dd hh:nn:ss', Now) + ' ' + S + #10;
-  Fd := mfFpOpen(LogName, O_WRONLY Or O_CREAT Or O_APPEND, &640);
+  Fd := mfFpOpen(LogName, mfO_WRONLY Or mfO_CREAT Or mfO_APPEND, &640);
   If Fd >= 0 Then
     Begin
-    fpWrite(Fd, L[1], Length(L));
-    fpClose(Fd);
+    fdWrite(Fd, @L[1], Length(L));
+    fdClose(Fd);
     End;
   End;
 
@@ -238,11 +238,11 @@ Procedure TChatRoom.Put(Kind: Char; Target: Integer; Const Text: String);
 
   Begin
   L := IntToStr(Now_) + #9 + Kind + #9 + IntToStr(Node) + #9 + IntToStr(Target) + #9 + Name + #9 + Text + #10;
-  Fd := mfFpOpen(Dir + 'room.log', O_WRONLY Or O_CREAT Or O_APPEND, &660);
+  Fd := mfFpOpen(Dir + 'room.log', mfO_WRONLY Or mfO_CREAT Or mfO_APPEND, &660);
   If Fd >= 0 Then
     Begin
-    fpWrite(Fd, L[1], Length(L));
-    fpClose(Fd);
+    fdWrite(Fd, @L[1], Length(L));
+    fdClose(Fd);
     End;
   Case Kind Of
     'S': LogLine('n' + IntToStr(Node) + ' ' + Name + ': ' + Text);
@@ -262,7 +262,7 @@ Procedure TChatRoom.Join(Const AName, ARealName: String);
     Fd: LongInt;
     FN: String;
     Sz: Int64;
-    St: Stat;
+    St: TMKStat;
 
   Begin
   Name := AName;
@@ -294,14 +294,14 @@ Procedure TChatRoom.Join(Const AName, ARealName: String);
     End;
   If (Not Others) And (mfFpStat(Dir + 'room.log', St) = 0) And (St.st_size > 65536) Then
     Begin                                {nobody is here: the old lines are not needed (chat.log has them), a new room starts}
-    Fd := mfFpOpen(Dir + 'room.log', O_WRONLY Or O_TRUNC);
+    Fd := mfFpOpen(Dir + 'room.log', mfO_WRONLY Or mfO_TRUNC);
     If Fd >= 0 Then
-      fpClose(Fd);
+      fdClose(Fd);
     End;
   L := TStringList.Create;
   L.Add(Name);
   L.Add(IntToStr(Now_));
-  L.Add(IntToStr(fpGetPid));
+  L.Add(IntToStr(MKProcessID));
   L.Add(RealName);
   Try
     mfSaveList(L, Dir + 'in' + IntToStr(Node));
@@ -798,11 +798,11 @@ Procedure AppendLine(Const FN, L: String);
     Fd: LongInt;
 
   Begin
-  Fd := mfFpOpen(FN, O_WRONLY Or O_CREAT Or O_APPEND, &660);
+  Fd := mfFpOpen(FN, mfO_WRONLY Or mfO_CREAT Or mfO_APPEND, &660);
   If Fd >= 0 Then
     Begin
-    fpWrite(Fd, L[1], Length(L));
-    fpClose(Fd);
+    fdWrite(Fd, @L[1], Length(L));
+    fdClose(Fd);
     End;
   End;
 
@@ -910,7 +910,7 @@ Procedure SysMsgSend(Const RunDir, Text: String; ToNode: Integer);
   Var
     T: String;
     i: Integer;
-    St: Stat;
+    St: TMKStat;
     Fd: LongInt;
 
   Begin
@@ -922,9 +922,9 @@ Procedure SysMsgSend(Const RunDir, Text: String; ToNode: Integer);
     Exit;
   If (mfFpStat(RunDir + '/sysopmsg.log', St) = 0) And (St.st_size > 65536) Then
     Begin
-    Fd := mfFpOpen(RunDir + '/sysopmsg.log', O_WRONLY Or O_TRUNC);
+    Fd := mfFpOpen(RunDir + '/sysopmsg.log', mfO_WRONLY Or mfO_TRUNC);
     If Fd >= 0 Then
-      fpClose(Fd);
+      fdClose(Fd);
     End;
   AppendLine(RunDir + '/sysopmsg.log', IntToStr(Now_) + #9 + Copy(T, 1, 250) + #9 + IntToStr(ToNode) + #10);
   End;
@@ -932,7 +932,7 @@ Procedure SysMsgSend(Const RunDir, Text: String; ToNode: Integer);
 
 Function SysMsgNext(Const RunDir: ShortString; Var Offset: Int64; ForNode: Integer; Var Line: ShortString): Boolean;
   Var
-    St: Stat;
+    St: TMKStat;
     S, One: String;
     p, Used, T: Integer;
 

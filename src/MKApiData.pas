@@ -43,7 +43,7 @@ Function ApiUser(Const Name, Query: String): TJSONObject;                 {Nil: 
 
 Implementation
 
-Uses BaseUnix, Unix, MKSock, DateUtils, StrUtils,
+Uses MKSock, MKProc, MKPlat, DateUtils, StrUtils,
   MKCfgAbs, MKMsgAbs, MKOpen, MKName, MKCp437, MKFile, MKFileList, MKFileIdx, MKApiScope;
 
 Type
@@ -263,7 +263,7 @@ Function ApiNodes(Const RunDir, BbsDir: String): TJSONObject;
         mfLoadList(L, RunDir + '/' + SR.Name);
         Node := StrToIntDef(L.Values['node'], 0);
         Pid := StrToIntDef(L.Values['pid'], 0);
-        If (Node > 0) And (Pid > 0) And ((fpKill(Pid, 0) = 0) Or (fpGetErrno = ESysEPERM)) Then
+        If (Node > 0) And procAlive(Pid) Then
           Begin
           O := TJSONObject.Create;
           O.Add('node', Node);
@@ -309,7 +309,7 @@ Function ApiEvents(Const RunDir: String): TJSONObject;
     O: TJSONObject;
     i, k, Mn, Dm, Nx, Lr, Res: Integer;
     Line: String;
-    St: Stat;
+    St: TMKStat;
     Have: Boolean;
 
   Begin
@@ -360,7 +360,7 @@ Function ApiEvents(Const RunDir: String): TJSONObject;
         End;
       End;
     If mfFpStat(RunDir + '/events.info', St) = 0 Then
-      Result.Add('stale', fpTime - St.st_mtime > 15);
+      Result.Add('stale', MKUnixTime - St.st_mtime > 15);
     End;
   L.Free;
   Result.Add('events', Arr);

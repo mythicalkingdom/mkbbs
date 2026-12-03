@@ -21,25 +21,24 @@ Function HubTalk(Var H: HubScriptObj; S: AbsComPtr; Xfer: HubXferProc; Cols, Row
 
 Implementation
 
-Uses BaseUnix, termio, SysUtils, MKString, MKPlat;
+Uses MKFdIO, SysUtils, MKString, MKPlat;
 
 
 Procedure Out(Const T: AnsiString);
   Begin
   If T <> '' Then
-    fpWrite(1, T[1], Length(T));
+    fdWrite(1, @T[1], Length(T));
   End;
 
 
 Function HubTalk(Var H: HubScriptObj; S: AbsComPtr; Xfer: HubXferProc; Cols, Rows: Word): Boolean;
   Var
-    Saved, Raw: Termios;
+    Saved, Scratch: TFdTty;
     IsTty, Done: Boolean;
     Pending: AnsiString;
     PendAt: Int64;
     Buf: Array[0..1023] Of Byte;
     Tail: String;
-    P: TPollFd;
     N, i: LongInt;
     C: Char;
     Line: String;
@@ -57,13 +56,13 @@ Function HubTalk(Var H: HubScriptObj; S: AbsComPtr; Xfer: HubXferProc; Cols, Row
   Procedure Cooked;
     Begin
     If IsTty Then
-      TCSetAttr(0, TCSANOW, Saved);
+      fdTtyRestore(0, Saved);
     End;
 
   Procedure RawMode;
     Begin
     If IsTty Then
-      TCSetAttr(0, TCSANOW, Raw);
+      fdTtyRaw(0, Scratch);
     End;
 
   Procedure DoXfer(Upload: Boolean);
@@ -81,7 +80,7 @@ Function HubTalk(Var H: HubScriptObj; S: AbsComPtr; Xfer: HubXferProc; Cols, Row
       Out(#13#10'File to send: ');
       Line := '';
       Repeat
-        N := fpRead(0, Buf, 1);
+        N := fdRead(0, @Buf, 1);
         If (N = 1) And (Buf[0] <> 10) And (Buf[0] <> 13) Then
           Line := Line + Chr(Buf[0]);
       Until (N <> 1) Or (Buf[0] = 10) Or (Buf[0] = 13);
@@ -120,13 +119,9 @@ Function HubTalk(Var H: HubScriptObj; S: AbsComPtr; Xfer: HubXferProc; Cols, Row
 
   Begin
   HubTalk := True;
-  IsTty := TCGetAttr(0, Saved) = 0;
+  IsTty := fdIsTerminal(0);
   If IsTty Then
-    Begin
-    Raw := Saved;
-    CFMakeRaw(Raw);
-    TCSetAttr(0, TCSANOW, Raw);
-    End;
+    IsTty := fdTtyRaw(0, Saved);
   Out('[talking to the hub: Ctrl-] ends, Ctrl-U sends a file; a Zmodem send of the hub is received]'#13#10);
   H.AutoReply := False;                  {the terminal of the person answers its queries}
   Pending := '';
@@ -153,13 +148,9 @@ Function HubTalk(Var H: HubScriptObj; S: AbsComPtr; Xfer: HubXferProc; Cols, Row
         Break;
         End;
       End;
-    P.fd := 0;
-    P.events := POLLIN;
-    P.revents := 0;
-    N := fpPoll(@P, 1, 100);
-    If (N > 0) And ((P.revents And (POLLIN Or POLLHUP)) <> 0) Then
+    If fdWait(0, 100) Then
       Begin
-      N := fpRead(0, Buf, SizeOf(Buf));
+      N := fdRead(0, @Buf, SizeOf(Buf));
       If N <= 0 Then
         Begin
         Done := True;                    {the end of the input: what the hub says to the last thing is still wanted}

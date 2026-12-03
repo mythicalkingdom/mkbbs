@@ -84,7 +84,7 @@ Procedure Sha256Final(Var C: Sha256Ctx; Var Dig: Sha256Digest);
 Implementation
 
 
-Uses BaseUnix, MKString, MKFile, MKCfgAbs;
+Uses MKPlat, MKString, MKFile, MKCfgAbs;
 
 
 Const
@@ -389,7 +389,7 @@ Function PwdHashSet(Var H: PwHashType; Const Typed: String; Upper: Boolean): Boo
 
 Function PwdNow: LongInt;
   Begin
-  PwdNow := fpTime;
+  PwdNow := MKUnixTime;
   End;
 
 

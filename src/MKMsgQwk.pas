@@ -321,7 +321,7 @@ Type QwkMsgPtr = ^QwkMsgObj;
 Implementation
 
 
-Uses MKFile, MKString, MKCp437, BaseUnix, Unix;
+Uses MKFile, MKString, MKCp437, MKFdIO, MKPlat;
 
 
 Const
@@ -1286,13 +1286,13 @@ Function QwkMsgObj.LockMsgBase: Boolean;
       End;
     For Tries := 1 To 100 Do
       Begin
-      If fpFlock(FileRec(F).Handle, LOCK_EX Or LOCK_NB) = 0 Then
+      If fdLock(FileRec(F).Handle, True) Then
         Begin
         Locked := True;
         LockMsgBase := True;
         Exit;
         End;
-      fpSelect(0, Nil, Nil, Nil, 50);
+      MKDelay(50);
       End;
     Error := 1015;
     End;
@@ -1305,7 +1305,7 @@ Function QwkMsgObj.UnLockMsgBase: Boolean;
   With PI^ Do
     If Opened And Locked Then
       Begin
-      fpFlock(FileRec(F).Handle, LOCK_UN);
+      fdUnlock(FileRec(F).Handle);
       Locked := False;
       UnLockMsgBase := True;
       End;

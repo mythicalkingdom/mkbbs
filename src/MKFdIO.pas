@@ -27,6 +27,17 @@ Procedure fdClose(Fd: LongInt);
 Procedure fdShutdown(Fd: LongInt);
   { a socket: tell the other end that this one is done; anything else: nothing }
 
+Function  fdSeek(Fd: LongInt; Pos: Int64; Whence: LongInt): Int64;
+  { Whence: 0 from the start, 1 from here, 2 from the end; the new position, or -1 }
+Function  fdSetSize(Fd: LongInt; Size: Int64): Boolean;
+  { cuts (or extends) the file to Size bytes; the position is not moved }
+Function  fdLock(Fd: LongInt; NoWait: Boolean): Boolean;
+  { the lock of a whole file for this descriptor, exclusive; other processes that take the same lock wait (or, with NoWait, fail); it does not stop others from
+    reading or writing (advisory: on Windows a byte far beyond the end is locked, not the file); False when taken by another }
+Procedure fdUnlock(Fd: LongInt);
+Function  fdTtySize(Fd: LongInt; Var Cols, Rows: Word): Boolean;
+  { the size of the terminal window }
+
 Procedure fdIgnoreBrokenPipe;
   { a write to a connection that is gone must be an error result, not a signal that ends the program (Linux); Windows has no such signal }
 
@@ -41,7 +52,7 @@ Implementation
 
 {$IFDEF UNIX}
 
-Uses BaseUnix, Termio, Sockets;
+Uses BaseUnix, Unix, Termio, Sockets;
 
 
 Function fdRead(Fd: LongInt; Buf: Pointer; Len: LongInt): LongInt;
@@ -100,6 +111,49 @@ Procedure fdClose(Fd: LongInt);
 Procedure fdShutdown(Fd: LongInt);
   Begin
   fpShutdown(Fd, 2);                     {sockets: tell the peer; harmless otherwise}
+  End;
+
+
+Function fdSeek(Fd: LongInt; Pos: Int64; Whence: LongInt): Int64;
+  Begin
+  fdSeek := fpLSeek(Fd, Pos, Whence);
+  End;
+
+
+Function fdSetSize(Fd: LongInt; Size: Int64): Boolean;
+  Begin
+  fdSetSize := fpFTruncate(Fd, Size) = 0;
+  End;
+
+
+Function fdLock(Fd: LongInt; NoWait: Boolean): Boolean;
+  Begin
+  If NoWait Then
+    fdLock := fpFlock(Fd, LOCK_EX Or LOCK_NB) = 0
+  Else
+    fdLock := fpFlock(Fd, LOCK_EX) = 0;
+  End;
+
+
+Procedure fdUnlock(Fd: LongInt);
+  Begin
+  fpFlock(Fd, LOCK_UN);
+  End;
+
+
+Function fdTtySize(Fd: LongInt; Var Cols, Rows: Word): Boolean;
+  Var
+    W: TWinSize;
+
+  Begin
+  fdTtySize := False;
+  If fpIoctl(Fd, TIOCGWINSZ, @W) = 0 Then
+    If (W.ws_col > 0) And (W.ws_row > 0) Then
+      Begin
+      Cols := W.ws_col;
+      Rows := W.ws_row;
+      fdTtySize := True;
+      End;
   End;
 
 
@@ -178,8 +232,14 @@ Var
 
 
 Function HandleOf(Fd: LongInt): THandle;
+  { 0, 1 and 2 are standard input, output and error (as on Linux; real handles are never that small); anything else is the handle }
   Begin
-  HandleOf := THandle(PtrInt(Fd));
+  Case Fd Of
+    0: HandleOf := GetStdHandle(STD_INPUT_HANDLE);
+    1: HandleOf := GetStdHandle(STD_OUTPUT_HANDLE);
+    2: HandleOf := GetStdHandle(STD_ERROR_HANDLE);
+    Else HandleOf := THandle(PtrInt(Fd));
+    End;
   End;
 
 
@@ -199,7 +259,7 @@ Function KindOf(Fd: LongInt): Byte;
       Exit;
       End;
   L := SizeOf(T);
-  If getsockopt(TSocket(Fd), SOL_SOCKET, SO_TYPE, @T, L) = 0 Then
+  If getsockopt(TSocket(HandleOf(Fd)), SOL_SOCKET, SO_TYPE, @T, L) = 0 Then
     K := KindSocket
   Else If GetFileType(HandleOf(Fd)) = FILE_TYPE_PIPE Then
     K := KindPipe
@@ -234,7 +294,7 @@ Function fdRead(Fd: LongInt; Buf: Pointer; Len: LongInt): LongInt;
   Case KindOf(Fd) Of
     KindSocket:
       Begin
-      R := recv(TSocket(Fd), Buf^, Len, 0);
+      R := recv(TSocket(HandleOf(Fd)), Buf^, Len, 0);
       If R < 0 Then
         Begin
         If WSAGetLastError = WSAEWOULDBLOCK Then
@@ -267,7 +327,7 @@ Function fdWrite(Fd: LongInt; Buf: Pointer; Len: LongInt): LongInt;
   Case KindOf(Fd) Of
     KindSocket:
       Begin
-      R := send(TSocket(Fd), Buf^, Len, 0);
+      R := send(TSocket(HandleOf(Fd)), Buf^, Len, 0);
       If R < 0 Then
         Begin
         If WSAGetLastError = WSAEWOULDBLOCK Then
@@ -332,8 +392,8 @@ Function fdWait(Fd: LongInt; TimeoutMs: LongInt): Boolean;
       Begin
       FD_ZERO(Rd);
       FD_ZERO(Ex);
-      FD_SET(TSocket(Fd), Rd);
-      FD_SET(TSocket(Fd), Ex);
+      FD_SET(TSocket(HandleOf(Fd)), Rd);
+      FD_SET(TSocket(HandleOf(Fd)), Ex);
       If TimeoutMs < 0 Then
         P := Nil
       Else
@@ -389,7 +449,7 @@ Function fdWait(Fd: LongInt; TimeoutMs: LongInt): Boolean;
 Procedure fdClose(Fd: LongInt);
   Begin
   If KindOf(Fd) = KindSocket Then
-    closesocket(TSocket(Fd))
+    closesocket(TSocket(HandleOf(Fd)))
   Else
     CloseHandle(HandleOf(Fd));
   Forget(Fd);
@@ -399,7 +459,80 @@ Procedure fdClose(Fd: LongInt);
 Procedure fdShutdown(Fd: LongInt);
   Begin
   If KindOf(Fd) = KindSocket Then
-    shutdown(TSocket(Fd), 2);
+    shutdown(TSocket(HandleOf(Fd)), 2);
+  End;
+
+
+Function fdSeek(Fd: LongInt; Pos: Int64; Whence: LongInt): Int64;
+  Var
+    NewPos: Int64;
+
+  Begin
+  NewPos := 0;
+  If SetFilePointerEx(HandleOf(Fd), Pos, @NewPos, Whence) Then
+    fdSeek := NewPos
+  Else
+    fdSeek := -1;
+  End;
+
+
+Function fdSetSize(Fd: LongInt; Size: Int64): Boolean;
+  Var
+    Cur: Int64;
+
+  Begin
+  fdSetSize := False;
+  Cur := 0;
+  If Not SetFilePointerEx(HandleOf(Fd), 0, @Cur, 1) Then
+    Exit;
+  If Not SetFilePointerEx(HandleOf(Fd), Size, Nil, 0) Then
+    Exit;
+  fdSetSize := SetEndOfFile(HandleOf(Fd));
+  SetFilePointerEx(HandleOf(Fd), Cur, Nil, 0);
+  End;
+
+
+Function fdLock(Fd: LongInt; NoWait: Boolean): Boolean;
+  Var
+    O: TOverlapped;
+    Fl: DWORD;
+
+  Begin
+  FillChar(O, SizeOf(O), 0);
+  O.Offset := $FFFFFFFF;                 { one byte far beyond any end of file: the lock is a flag between the programs, readers are not stopped }
+  O.OffsetHigh := $7FFFFFFF;
+  Fl := LOCKFILE_EXCLUSIVE_LOCK;
+  If NoWait Then
+    Fl := Fl Or LOCKFILE_FAIL_IMMEDIATELY;
+  fdLock := LockFileEx(HandleOf(Fd), Fl, 0, 1, 0, @O);
+  End;
+
+
+Procedure fdUnlock(Fd: LongInt);
+  Var
+    O: TOverlapped;
+
+  Begin
+  FillChar(O, SizeOf(O), 0);
+  O.Offset := $FFFFFFFF;
+  O.OffsetHigh := $7FFFFFFF;
+  UnlockFileEx(HandleOf(Fd), 0, 1, 0, @O);
+  End;
+
+
+Function fdTtySize(Fd: LongInt; Var Cols, Rows: Word): Boolean;
+  Var
+    Info: TConsoleScreenBufferInfo;
+
+  Begin
+  fdTtySize := False;
+  If GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), Info) Then
+    Begin
+    Cols := Info.srWindow.Right - Info.srWindow.Left + 1;
+    Rows := Info.srWindow.Bottom - Info.srWindow.Top + 1;
+    If (Cols > 0) And (Rows > 0) Then
+      fdTtySize := True;
+    End;
   End;
 
 

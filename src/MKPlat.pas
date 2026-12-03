@@ -48,6 +48,12 @@ Function  MKProcessID: LongInt;
 Function  MKTicks: Int64;
   { Milliseconds from a monotonic clock (only differences mean anything) }
 
+Function  MKUserTag: String;
+  { a name for this user that is safe in a file name: the user id (Linux), the user name (Windows) }
+
+Function  MKTempDir: String;
+  { the folder for temporary files, with the closing separator }
+
 Function  MKUnixTime: Int64;
   { Seconds since 1970-01-01 00:00:00 UTC }
 
@@ -95,6 +101,18 @@ Function MKLocalUtcOffset: LongInt;
 
 
 {$IFDEF UNIX}
+
+Function MKUserTag: String;
+  Begin
+  MKUserTag := IntToStr(fpGetUid);
+  End;
+
+
+Function MKTempDir: String;
+  Begin
+  MKTempDir := '/tmp/';
+  End;
+
 
 Function MKUnixTime: Int64;
   Begin
@@ -207,6 +225,20 @@ Function MKFileStamp(Handle: THandle; Var Size, MTimeNs: Int64): Boolean;
   End;
 
 {$ELSE}  { Windows }
+
+Function MKUserTag: String;
+  Begin
+  MKUserTag := GetEnvironmentVariable('USERNAME');
+  If MKUserTag = '' Then
+    MKUserTag := 'user';
+  End;
+
+
+Function MKTempDir: String;
+  Begin
+  MKTempDir := IncludeTrailingPathDelimiter(GetTempDir);
+  End;
+
 
 Function MKUnixTime: Int64;
   Var

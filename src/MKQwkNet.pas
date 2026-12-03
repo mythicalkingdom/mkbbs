@@ -128,7 +128,7 @@ Procedure QwkNetProfiles(RemoteId, Name: String);   {mk -G -P: list the profiles
 Implementation
 
 
-Uses BaseUnix, termio, MKString, MKFile, MKGlobT, MKCfgAbs, MKDoor, MKOpen, MKMsgAbs,
+Uses MKFdIO, MKString, MKFile, MKGlobT, MKCfgAbs, MKDoor, MKOpen, MKMsgAbs,
   MKOffAbs, MKOffQwk, MKQwkImp, MKOffDL, MKOffXfer, MKOfflin,
   MKNet, MKComAbs, MKComClient, MKFtp, MKHttp, MKHubScr, MKHubExec, MKHubReplay, MKHubTalk, MKProt, MKVideo, MKPlat,
   Dos;
@@ -2275,7 +2275,6 @@ Function TalkPass(Id: String): Integer;
     H: HubScriptObj;
     OldPort: Word;
     OldRate: LongInt;
-    W: TWinSize;
 
   Begin
   TalkPass := 0;
@@ -2293,12 +2292,7 @@ Function TalkPass(Id: String): Integer;
     ClientTerm := 'ansi';
   ClientCols := 80;
   ClientRows := 24;
-  If fpIoctl(0, TIOCGWINSZ, @W) = 0 Then
-    If (W.ws_col > 0) And (W.ws_row > 0) Then
-      Begin
-      ClientCols := W.ws_col;
-      ClientRows := W.ws_row;
-      End;
+  fdTtySize(0, ClientCols, ClientRows);
   S := ConnectTcp(HubHost, HubPort, 20000, True, Err);
   If S = Nil Then
     Begin

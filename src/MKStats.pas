@@ -30,7 +30,7 @@ Procedure StatsEnd(Failed: Boolean);
 
 Implementation
 
-Uses BaseUnix, MKGlobT, MKCfgAbs, MKDoor, MKString, MKFile,
+Uses MKFdIO, MKPlat, MKGlobT, MKCfgAbs, MKDoor, MKString, MKFile,
   Dos;
 
 Var
@@ -44,7 +44,7 @@ Var
 
 Procedure StatsBegin(SessType, Addr: String; Node: Word; LocalCall: Boolean);
   Begin
-  StartAt := fpTime;
+  StartAt := MKUnixTime;
   SType := Lower(SessType);
   If SType = '' Then
     SType := 'std';
@@ -103,7 +103,7 @@ Procedure StatsEnd(Failed: Boolean);
     Ul, Dl, Ulk, Dlk, Msgs, Reason: LongInt;
 
   Begin
-  Now_ := fpTime;
+  Now_ := MKUnixTime;
   Reason := 0;
   If User.UserIsLoaded And Not User.Ok Then
     Reason := User.GetNotOkReason;                {0 while the user is ok: the reason is only set when the call is ended by something}
@@ -149,13 +149,13 @@ Procedure StatsEnd(Failed: Boolean);
     'ulfiles' + #9 + 'dlfiles' + #9 + 'ulk' + #9 + 'dlk' + #9 + 'msgs' + #9 + 'reason' + #10;
   Line := Long2Str(StartAt) + #9 + Long2Str(Now_) + #9 + Date_ + #9 + Long2Str(SNode) + #9 + SType + #9 + Clean(SLabel) + #9 + Clean(SPort) + #9 + Clean(SAddr) + #9 + Clean(UserName) + #9 +
     Result_ + #9 + Long2Str(Now_ - StartAt) + #9 + Long2Str(Ul) + #9 + Long2Str(Dl) + #9 + Long2Str(Ulk) + #9 + Long2Str(Dlk) + #9 + Long2Str(Msgs) + #9 + Long2Str(Reason) + #10;
-  Fd := mfFpOpen(FN, O_WRONLY Or O_CREAT Or O_APPEND, 436);
+  Fd := mfFpOpen(FN, mfO_WRONLY Or mfO_CREAT Or mfO_APPEND, 436);
   If Fd < 0 Then
     Exit;
   If Fresh Then
     Line := Head + Line;
-  fpWrite(Fd, Line[1], Length(Line));
-  fpClose(Fd);
+  fdWrite(Fd, @Line[1], Length(Line));
+  fdClose(Fd);
   End;
 
 

@@ -66,7 +66,7 @@ Function LastUse(Const UseFile, Id: String; Var When_, Addr: String): Boolean;
 
 Implementation
 
-Uses MKFile, BaseUnix, Unix, DateUtils, fpjson, jsonparser, MKPwd, MKApiScope;
+Uses MKFile, MKFdIO, MKPlat, DateUtils, fpjson, jsonparser, MKPwd, MKApiScope;
 
 Const
   B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
@@ -280,16 +280,16 @@ Function TokensLock(Const FN: String): LongInt;
     T: Integer;
 
   Begin
-  Result := mfFpOpen(PChar(FN + '.lock'), O_RDWR Or O_CREAT, &600);
+  Result := mfFpOpen(PChar(FN + '.lock'), mfO_RDWR Or mfO_CREAT, &600);
   If Result < 0 Then
     Exit;
   T := 0;
-  While fpFlock(Result, LOCK_EX Or LOCK_NB) <> 0 Do
+  While Not fdLock(Result, True) Do
     Begin
     Inc(T);
     If T > 100 Then
       Begin
-      fpClose(Result);
+      fdClose(Result);
       Result := -1;
       Exit;
       End;
@@ -302,8 +302,8 @@ Procedure TokensUnlock(Fd: LongInt);
   Begin
   If Fd >= 0 Then
     Begin
-    fpFlock(Fd, LOCK_UN);
-    fpClose(Fd);
+    fdUnlock(Fd);
+    fdClose(Fd);
     End;
   End;
 
@@ -616,19 +616,19 @@ Function SaveTokens(FN: String; Const T: TApiTokens; Var Err: String): Boolean;
     End;
   Txt := Root.FormatJSON([foSingleLineArray, foSkipWhiteSpaceOnlyLeading], 2) + LineEnding;
   Root.Free;
-  Fd := mfFpOpen(PChar(FN + '.new'), O_WRONLY Or O_CREAT Or O_TRUNC, &600);
+  Fd := mfFpOpen(PChar(FN + '.new'), mfO_WRONLY Or mfO_CREAT Or mfO_TRUNC, &600);
   If Fd < 0 Then
     Begin
     Err := 'cannot write ' + FN + '.new';
     Exit;
     End;
-  If (Txt <> '') And (fpWrite(Fd, Txt[1], Length(Txt)) <> Length(Txt)) Then
+  If (Txt <> '') And (fdWrite(Fd, @Txt[1], Length(Txt)) <> Length(Txt)) Then
     Begin
-    fpClose(Fd);
+    fdClose(Fd);
     Err := 'cannot write ' + FN + '.new';
     Exit;
     End;
-  fpClose(Fd);
+  fdClose(Fd);
   mfFpChmod(PChar(FN + '.new'), &600);
   If mfFpRename(PChar(FN + '.new'), PChar(FN)) <> 0 Then
     Begin
@@ -756,16 +756,16 @@ Procedure NoteUse(Const UseFile, Id, Addr: String);
     Done: Boolean;
 
   Begin
-  Fd := mfFpOpen(PChar(UseFile), O_RDWR Or O_CREAT, &600);
+  Fd := mfFpOpen(PChar(UseFile), mfO_RDWR Or mfO_CREAT, &600);
   If Fd < 0 Then
     Exit;
-  If fpFlock(Fd, LOCK_EX) <> 0 Then
+  If Not fdLock(Fd, False) Then
     Begin
-    fpClose(Fd);
+    fdClose(Fd);
     Exit;
   End;
   SetLength(Buf, 65536);
-  N := fpRead(Fd, Buf[1], Length(Buf));
+  N := fdRead(Fd, @Buf[1], Length(Buf));
   If N < 0 Then
     N := 0;
   SetLength(Buf, N);
@@ -782,12 +782,12 @@ Procedure NoteUse(Const UseFile, Id, Addr: String);
     L.Add(Id + #9 + IntToStr(DateTimeToUnix(LocalTimeToUniversal(Now))) + #9 + Addr);
   Buf := L.Text;
   L.Free;
-  fpLseek(Fd, 0, SEEK_SET);
-  fpFtruncate(Fd, 0);
+  fdSeek(Fd, 0, 0);
+  fdSetSize(Fd, 0);
   If Buf <> '' Then
-    fpWrite(Fd, Buf[1], Length(Buf));
-  fpFlock(Fd, LOCK_UN);
-  fpClose(Fd);
+    fdWrite(Fd, @Buf[1], Length(Buf));
+  fdUnlock(Fd);
+  fdClose(Fd);
   End;
 
 
