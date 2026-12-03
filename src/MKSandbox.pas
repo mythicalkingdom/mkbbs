@@ -35,7 +35,7 @@ Function QuoteArg(Const S: String): String;
 
 Implementation
 
-Uses MKFile, SysUtils, Process, BaseUnix;
+Uses MKFile, SysUtils, Process;
 
 Var
   TestedFor: String = '-';

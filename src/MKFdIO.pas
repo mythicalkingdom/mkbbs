@@ -30,6 +30,7 @@ Procedure fdShutdown(Fd: LongInt);
 Procedure fdIgnoreBrokenPipe;
   { a write to a connection that is gone must be an error result, not a signal that ends the program (Linux); Windows has no such signal }
 
+Function  fdIsSocket(Fd: LongInt): Boolean;
 Function  fdIsTerminal(Fd: LongInt): Boolean;
 Function  fdTtyRaw(Fd: LongInt; Var Saved: TFdTty): Boolean;
   { the terminal as a BBS needs it: no echo, no line editing, no conversion, a read gives what is there (Windows: also the keys as ANSI sequences, and ANSI
@@ -105,6 +106,15 @@ Procedure fdShutdown(Fd: LongInt);
 Procedure fdIgnoreBrokenPipe;
   Begin
   fpSignal(SIGPIPE, SignalHandler(SIG_IGN));
+  End;
+
+
+Function fdIsSocket(Fd: LongInt): Boolean;
+  Var
+    St: Stat;
+
+  Begin
+  fdIsSocket := (fpFStat(Fd, St) = 0) And fpS_ISSOCK(St.st_mode);
   End;
 
 
@@ -395,6 +405,12 @@ Procedure fdShutdown(Fd: LongInt);
 
 Procedure fdIgnoreBrokenPipe;
   Begin
+  End;
+
+
+Function fdIsSocket(Fd: LongInt): Boolean;
+  Begin
+  fdIsSocket := KindOf(Fd) = KindSocket;
   End;
 
 

@@ -214,6 +214,16 @@ Function  mfFpLStat(Const N: String; Var Info: Stat): LongInt;
 Function  mfFpUnlink(Const N: String): LongInt;
 Function  mfFpRename(Const Old, New: String): LongInt;
 Function  mfFpAccess(Const N: String; Mode: LongInt): LongInt;
+Const
+  mfF_OK = 0;  mfX_OK = 1;  mfW_OK = 2;  mfR_OK = 4;           {the Mode of mfFpAccess, on both platforms}
+Const                                                                   {the Flags of mfFpOpen, on both platforms (on Linux the ones of BaseUnix)}
+  mfO_RDONLY = {$IFDEF UNIX}O_RDONLY{$ELSE}0{$ENDIF};
+  mfO_WRONLY = {$IFDEF UNIX}O_WRONLY{$ELSE}1{$ENDIF};
+  mfO_RDWR   = {$IFDEF UNIX}O_RDWR{$ELSE}2{$ENDIF};
+  mfO_CREAT  = {$IFDEF UNIX}O_CREAT{$ELSE}$40{$ENDIF};
+  mfO_EXCL   = {$IFDEF UNIX}O_EXCL{$ELSE}$80{$ENDIF};
+  mfO_TRUNC  = {$IFDEF UNIX}O_TRUNC{$ELSE}$200{$ENDIF};
+  mfO_APPEND = {$IFDEF UNIX}O_APPEND{$ELSE}$400{$ENDIF};
 Function  mfFpMkDir(Const N: String; Mode: LongInt): LongInt;
 Function  mfFpRmDir(Const N: String): LongInt;
 Function  mfFpChDir(Const N: String): LongInt;

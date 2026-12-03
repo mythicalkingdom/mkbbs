@@ -32,7 +32,7 @@ Function HubExecWords(Line: String; Var Words: Array Of String; Max: Word): Word
 
 Implementation
 
-Uses MKFile, BaseUnix, Unix, SysUtils;
+Uses MKFile, MKProc, SysUtils;
 
 Const
   MaxVars = 30;
@@ -229,17 +229,8 @@ Function HubExecRun(Line, Dir: String; Secs: LongInt; Var Output: AnsiString): L
     W: Array[0..39] Of String;
     N, i: Word;
     Prog: String;
-    Argv, Envv: Array[0..79] Of PChar;
-    ArgS: Array[0..39] Of AnsiString;
-    EnvS: Array[0..79] Of AnsiString;
-    NE, k: Word;
-    Pipe: TFilDes;
-    Pid: TPid;
-    Buf: Array[0..4095] Of Char;
-    Rd, Status, Waited: LongInt;
-    P: TPollFd;
-    Deadline: Int64;
-    Done, TimedOut, Reaped: Boolean;
+    ArgS: Array Of AnsiString;
+    EnvS: Array Of AnsiString;
 
   Begin
   Output := '';
@@ -250,6 +241,7 @@ Function HubExecRun(Line, Dir: String; Secs: LongInt; Var Output: AnsiString): L
     Output := 'no command';
     Exit;
     End;
+  SetLength(ArgS, N);
   For i := 0 To N - 1 Do
     ArgS[i] := Subst(W[i]);
   Prog := FindProgram(ArgS[0], Dir);
@@ -258,111 +250,16 @@ Function HubExecRun(Line, Dir: String; Secs: LongInt; Var Output: AnsiString): L
     Output := 'cannot run ' + Prog + ': no such file';
     Exit;
     End;
-  If mfFpAccess(Prog, X_OK) <> 0 Then
+  If mfFpAccess(Prog, mfX_OK) <> 0 Then
     Begin
     Output := 'cannot run ' + Prog + ': not executable';
     Exit;
     End;
   ArgS[0] := Prog;
-  For i := 0 To N - 1 Do
-    Argv[i] := PChar(ArgS[i]);
-  Argv[N] := Nil;
-  NE := 0;
-  For k := 1 To GetEnvironmentVariableCount Do
-    If NE < 60 Then
-      Begin
-      EnvS[NE] := GetEnvironmentString(k);
-      Inc(NE);
-      End;
-  For k := 1 To NumEnv Do
-    Begin
-    EnvS[NE] := EnvName[k] + '=' + EnvVal[k];
-    Inc(NE);
-    End;
-  For k := 0 To NE - 1 Do
-    Envv[k] := PChar(EnvS[k]);
-  Envv[NE] := Nil;
-  If fpPipe(Pipe) <> 0 Then
-    Begin
-    Output := 'no pipe';
-    Exit;
-    End;
-  Pid := fpFork;
-  If Pid < 0 Then
-    Begin
-    fpClose(Pipe[0]);
-    fpClose(Pipe[1]);
-    Output := 'cannot fork';
-    Exit;
-    End;
-  If Pid = 0 Then
-    Begin
-    fpSetsid;                            {its own group: a time out kills what it started, too}
-    fpClose(Pipe[0]);
-    fpDup2(Pipe[1], 1);
-    fpDup2(Pipe[1], 2);
-    If Pipe[1] > 2 Then
-      fpClose(Pipe[1]);
-    k := mfFpOpen('/dev/null', O_RDONLY);
-    If k <> 0 Then
-      Begin
-      fpDup2(k, 0);
-      If k > 2 Then
-        fpClose(k);
-      End;
-    If Dir <> '' Then
-      If mfFpChDir(Dir) <> 0 Then;
-    fpExecve(Prog, PPChar(@Argv[0]), PPChar(@Envv[0]));
-    fpExit(127);
-    End;
-  fpClose(Pipe[1]);
-  Deadline := Int64(GetTickCount64) + Int64(Secs) * 1000;
-  TimedOut := False;
-  Reaped := False;
-  Done := False;
-  While Not Done Do
-    Begin
-    P.fd := Pipe[0];
-    P.events := POLLIN;
-    P.revents := 0;
-    Rd := fpPoll(@P, 1, 500);
-    If Rd > 0 Then
-      Begin
-      Rd := fpRead(Pipe[0], Buf, SizeOf(Buf));
-      If Rd <= 0 Then
-        Done := True
-      Else If Length(Output) < MaxOut Then
-        Begin
-        k := Length(Output);
-        SetLength(Output, k + Rd);
-        Move(Buf, Output[k + 1], Rd);
-        End;
-      End;
-    If (Not Done) And (Rd = 0) And (Not Reaped) Then
-      If fpWaitPid(Pid, Status, WNOHANG) = Pid Then
-        Begin
-        Reaped := True;                  {it has ended and said all it had: a child it left must not keep us}
-        Done := True;
-        End;
-    If (Not Done) And (Int64(GetTickCount64) > Deadline) Then
-      Begin
-      TimedOut := True;
-      fpKill(-Pid, SIGKILL);
-      fpKill(Pid, SIGKILL);
-      Done := True;
-      End;
-    End;
-  fpClose(Pipe[0]);
-  If Not Reaped Then
-    Repeat
-      Waited := fpWaitPid(Pid, Status, 0);
-    Until (Waited = Pid) Or ((Waited < 0) And (fpGetErrno <> ESysEINTR));
-  If TimedOut Then
-    HubExecRun := -2
-  Else If wifexited(Status) Then
-    HubExecRun := wexitstatus(Status)
-  Else
-    HubExecRun := -1;
+  SetLength(EnvS, NumEnv);
+  For i := 1 To NumEnv Do
+    EnvS[i - 1] := EnvName[i] + '=' + EnvVal[i];
+  HubExecRun := procRunCapture(Prog, ArgS, EnvS, Dir, Secs, MaxOut, Output);
   End;
 
 

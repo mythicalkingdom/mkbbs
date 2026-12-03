@@ -32,7 +32,7 @@ Function ScriptShortName(Const Script: String): String;
 
 Implementation
 
-Uses MKFile, SysUtils, Math, BaseUnix, MKHost, MKExtCfg, MKCfgAbs, MKLogEnt, MKDoor, MKGlobT
+Uses MKFile, MKProc, MKFdIO, MKPlat, SysUtils, Math, MKHost, MKExtCfg, MKCfgAbs, MKLogEnt, MKDoor, MKGlobT
 {$IFDEF MKBASIC}, BasicNum, BasicFiles, BasicTerm, BasicConsole, Basic{$ENDIF}
 {$IFDEF MKPASCAL}, mkp_harness, mkpascal{$ENDIF};
 
@@ -42,7 +42,7 @@ Var
 
 Function Alive(Pid: LongInt): Boolean;
   Begin
-  Result := (Pid > 0) And ((fpKill(Pid, 0) = 0) Or (fpGetErrno = ESysEPERM));
+  Result := procAlive(Pid);
   End;
 
 
@@ -91,13 +91,13 @@ Function ScriptPickNode(Const RunDir: String): Integer;
         Continue;
       mfDeleteFile(NodeFile);               {left by a script that is gone}
       End;
-    Info := 'node=' + IntToStr(N) + #10 + 'pid=' + IntToStr(fpGetPid) + #10 + 'port=0' + #10 + 'type=script' + #10 + 'baud=0' + #10 + 'addr=script' + #10 +
-      'start=' + IntToStr(fpTime) + #10;
-    Fd := mfFpOpen(NodeFile, O_WRONLY Or O_CREAT Or O_EXCL, &644);
+    Info := 'node=' + IntToStr(N) + #10 + 'pid=' + IntToStr(MKProcessID) + #10 + 'port=0' + #10 + 'type=script' + #10 + 'baud=0' + #10 + 'addr=script' + #10 +
+      'start=' + IntToStr(MKUnixTime) + #10;
+    Fd := mfFpOpen(NodeFile, mfO_WRONLY Or mfO_CREAT Or mfO_EXCL, &644);
     If Fd < 0 Then
       Continue;                           {another script took it in the meantime}
-    fpWrite(Fd, Info[1], Length(Info));
-    fpClose(Fd);
+    fdWrite(Fd, @Info[1], Length(Info));
+    fdClose(Fd);
     Exit(N);
     End;
   NodeFile := '';

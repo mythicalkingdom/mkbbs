@@ -31,7 +31,7 @@ Function DosFromUtf8(Const S: String): String;
 
 Implementation
 
-Uses SysUtils, BaseUnix, Unix, Process, MKDoorCfg, MKSandbox, MKGlobT, MKDoor, MKCfgAbs, MKFile, MKString, MKFileList, MKCp437;
+Uses SysUtils, MKPlat, Process, MKDoorCfg, MKSandbox, MKGlobT, MKDoor, MKCfgAbs, MKFile, MKString, MKFileList, MKCp437;
 
 Procedure ULog(Const S: String);
   Begin
@@ -265,12 +265,13 @@ Procedure CleanDiz(Const Raw: String; Desc: TStrings);
 Function FreeMB(Const Dir: String): Int64;
   {MB free on the disk of Dir for the BBS user; -1 when it cannot be told}
   Var
-    B: TStatFS;
+    F: Int64;
 
   Begin
   FreeMB := -1;
-  If fpStatFS(PChar(ExcludeTrailingPathDelimiter(Dir)), @B) = 0 Then
-    FreeMB := (Int64(B.bavail) * B.bsize) Div 1048576;
+  F := MKFreeBytes(ExcludeTrailingPathDelimiter(Dir));
+  If F >= 0 Then
+    FreeMB := F Div 1048576;
   End;
 
 

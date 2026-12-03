@@ -34,7 +34,7 @@ Procedure DoUpload(Data: ShortString);
 
 Implementation
 
-Uses SysUtils, BaseUnix, Unix, Process, MKUpCfg, MKDoorCfg, MKSandbox,
+Uses SysUtils, Process, MKUpCfg, MKDoorCfg, MKSandbox,
   MKGlobT, MKDoor, MKCfgAbs, MKComAbs, MKFile, MKString, MKProt, MKCFile, MKOffXfer, MKLogEnt, MKExtRun, MKFileList, MKUpCore;
 
 

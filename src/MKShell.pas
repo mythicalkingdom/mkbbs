@@ -36,7 +36,7 @@ Implementation
 
 Uses MKFile, MKString, MKCfgAbs, MKDoor, MKGlobT, MKComAbs, MKDos, MKLogEnt,
   MKRCfgMK,
-  BaseUnix,
+  MKFdIO,
   MKScrn,
     MKVCrt,
   Dos;
@@ -535,7 +535,6 @@ Function WriteDoor32(Raw: Boolean): Word;
     F: Text;
     Error: Word;
     Sec: SecType;
-    St: Stat;
     CommType: Byte;
     Ansi: Byte;
     Nm, Hd: String;
@@ -545,7 +544,7 @@ Function WriteDoor32(Raw: Boolean): Word;
   If Raw And CommActive Then
     Begin
     {a socket as standard input: the program can use it as it is; behind SSH or a front end it is a pipe or a terminal: local}
-    If (fpFStat(0, St) = 0) And fpS_ISSOCK(St.st_mode) Then
+    If fdIsSocket(0) Then
       CommType := 2;
     End;
   User.GetUserSec(Sec);

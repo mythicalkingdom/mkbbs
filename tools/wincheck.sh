@@ -12,11 +12,11 @@ PK="-Fu$SRC/packages/rtl-extra/src/win -Fu$SRC/packages/rtl-extra/src/inc -Fi$SR
 O=build/win/o
 mkdir -p $O
 fail=0
-for u in MKFileWin MKPlat MKFile MKSock MKNet MKFdIO MKComFd MKComStd MKComTelnet MKComWS MKTls MKSess MKComClient; do
+for u in MKFileWin MKPlat MKFile MKSock MKNet MKFdIO MKComFd MKComStd MKComTelnet MKComWS MKTls MKSess MKComClient MKProc MKPty MKHubExec MKSandbox; do
   if ! fpc -Twin64 -Px86_64 -B -Fu"$U" $PK -Fusrc -FU$O -XPx86_64-w64-mingw32- -vewn -s src/$u.pas > build/win/$u.log 2>&1; then echo "wincheck: $u FAILED"; grep -E "Error|Fatal" build/win/$u.log | head -5; fail=1; fi
   if grep "Warning" build/win/$u.log | grep -v -e ShortNetToHost -e "base64.pp" | grep -q .; then echo "wincheck: $u has warnings"; grep Warning build/win/$u.log | grep -v -e ShortNetToHost -e "base64.pp" | head -3; fi   # (ShortNetToHost: a warning inside the FPC package)
 done
-[ $fail = 0 ] && echo "wincheck: MKFileWin MKPlat MKFile MKSock MKNet MKFdIO MKComFd MKComStd MKComTelnet MKComWS MKTls MKSess MKComClient compile for win64"
+[ $fail = 0 ] && echo "wincheck: MKFileWin MKPlat MKFile MKSock MKNet MKFdIO MKComFd MKComStd MKComTelnet MKComWS MKTls MKSess MKComClient MKProc MKPty MKHubExec MKSandbox compile for win64"
 if [ $fail = 0 ] && command -v wine > /dev/null 2>&1; then
   # run the file-call test as a Windows program (wine)
   mkdir -p build/win/t build/win/work
@@ -39,5 +39,12 @@ if [ $fail = 0 ] && command -v wine > /dev/null 2>&1; then
     echo "wincheck: fdtest under wine: $r" | tr '\n' ' '; echo
     case "$r" in *"failures: 0"*) ;; *) fail=1;; esac
   else echo "wincheck: fdtest did not compile"; fail=1; fi
+fi
+if [ $fail = 0 ] && command -v wine > /dev/null 2>&1; then
+  if fpc -Twin64 -Px86_64 -B -Fu"$U" $PK -Fu$SRC/packages/fcl-process/src -Fu$SRC/packages/fcl-process/src/win -Fusrc -FEbuild/win/t -FU$O -XPx86_64-w64-mingw32- -vew tests/proctest.pas > build/win/proctest.log 2>&1; then
+    r=$(cd build/win/t && WINEDEBUG=-all timeout 300 wine proctest.exe 2>&1 | tr -d '\r' | grep -E "^FAIL|^skip|^failures")
+    echo "wincheck: proctest under wine: $r" | tr '\n' ' '; echo
+    case "$r" in *"failures: 0"*) ;; *) fail=1;; esac
+  else echo "wincheck: proctest did not compile"; fail=1; fi
 fi
 exit $fail
