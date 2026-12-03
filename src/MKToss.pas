@@ -73,7 +73,7 @@ Program MKToss;
 }
 
 Uses
-  BaseUnix, Unix, Dos, MKString, MKGlobT, MKFile, MKCfgAbs, MKCfgMK, MKCfgNew, MKMsgAbs, MKMsgPkt, MKOpen, MKDupe, Crc32, MKTicToss, MKBinkQ;
+  Dos, MKProc, MKPlat, MKFdIO, MKString, MKGlobT, MKFile, MKCfgAbs, MKCfgMK, MKCfgNew, MKMsgAbs, MKMsgPkt, MKOpen, MKDupe, Crc32, MKTicToss, MKBinkQ;
 
 
 Type
@@ -708,10 +708,10 @@ Function HexStr(N: LongInt; Width: Word): String;
 Function NextSerial: LongInt;
   {message ids and packet names: the time, and always more than the last one, also over runs (mktoss.ser)}
   Var
-    T: TTime;
+    T: LongInt;
 
   Begin
-  T := fpTime;
+  T := MKUnixTime;
   If T <= LastSerial Then
     LastSerial := LastSerial + 1
   Else
@@ -2282,18 +2282,14 @@ Function PackerOf(Path: String): Word;
 
 
 Function ShellQuote(S: String): String;
-  Var
-    i: Word;
-    R: String;
-
   Begin
-  R := '''';
-  For i := 1 To Length(S) Do
-    If S[i] = '''' Then
-      R := R + '''\'''''
-    Else
-      R := R + S[i];
-  ShellQuote := R + '''';
+  ShellQuote := procShellQuote(S);
+  End;
+
+
+Function procShell0(Const Line: String): LongInt;
+  Begin
+  procShell0 := procShell(Line, 0);
   End;
 
 
@@ -2322,7 +2318,7 @@ Function Unpack(Path: String): Boolean;
     Log('no unpack command for ' + Config^.GetPackName(PN));
     Exit;
     End;
-  Rc := fpSystem('cd ' + ShellQuote(WorkDir) + ' && ' + Cmd + ' ' + ShellQuote(Path) + ' >/dev/null 2>&1');
+  Rc := procShell0(procShellCd(WorkDir) + Cmd + ' ' + ShellQuote(Path) + procShellNull);
   If Rc <> 0 Then
     Log('unpacking ' + Path + ' failed (' + Cmd + ', status ' + Long2Str(Rc) + ')')
   Else
@@ -2872,7 +2868,7 @@ Function FileRequest(M: AbsMsgPtr; Var C: MsgCopy; Sys: Word; Var D: AddrType): 
     If Upds[i] <> '' Then
       Cmd := Cmd + ' ' + ShellQuote(Upds[i]);
     End;
-  Rc := fpSystem(Cmd + ' >/dev/null 2>&1');
+  Rc := procShell0(Cmd + procShellNull);
   If Rc <> 0 Then
     Begin
     Log('file request #' + Long2Str(M^.GetMsgNum) + ' to ' + AddrStr(D) + ': mkbink queue -R failed (status ' + Long2Str(Rc) +
@@ -3270,8 +3266,8 @@ Procedure PackAll;
     If Cmd <> '' Then
       Begin
       Bundle := BundleName(Sys, Aka, False);
-      Rc := fpSystem('cd ' + ShellQuote(Copy(SpoolDir, 1, Length(SpoolDir) - 1)) + ' && ' + Cmd + ' ' +
-        ShellQuote(Bundle) + ' ' + ShellQuote(Pkt) + ' >/dev/null 2>&1');
+      Rc := procShell0(procShellCd(Copy(SpoolDir, 1, Length(SpoolDir) - 1)) + Cmd + ' ' +
+        ShellQuote(Bundle) + ' ' + ShellQuote(Pkt) + procShellNull);
       If (Rc <> 0) Or (Not FileExist(Bundle)) Then
         Begin
         Log('packing ' + Pkt + ' failed (' + Cmd + ', status ' + Long2Str(Rc) + '): the packet stays in the spool');
@@ -3292,8 +3288,8 @@ Procedure PackAll;
         End;
       End;
     Q := ShellQuote(BinkPath) + ' queue -O ' + ShellQuote(Copy(OutDir, 1, Length(OutDir) - 1)) + ' -Z ' + Long2Str(Ours[1].Zone) +
-      ' -t ' + AddrStr(A) + ' -F ' + Flav + ' -x ' + ShellQuote(Bundle) + ' >/dev/null 2>&1';
-    Rc := fpSystem(Q);
+      ' -t ' + AddrStr(A) + ' -F ' + Flav + ' -x ' + ShellQuote(Bundle) + procShellNull;
+    Rc := procShell0(Q);
     If Rc <> 0 Then
       Begin
       Log('mkbink queue failed (status ' + Long2Str(Rc) + ') for ' + Bundle + ' to ' + AddrStr(A) + ': the bundle stays in the spool');
@@ -3314,9 +3310,9 @@ Procedure LockInbound;
     Fd: LongInt;
 
   Begin
-  Fd := mfFpOpen(InDir + 'mktoss.lock', O_WRONLY Or O_CREAT, $1B6);
+  Fd := mfFpOpen(InDir + 'mktoss.lock', mfO_WRONLY Or mfO_CREAT, $1B6);
   If Fd >= 0 Then
-    fpFlock(Fd, LOCK_EX);
+    fdLock(Fd, False);
   End;
 
 

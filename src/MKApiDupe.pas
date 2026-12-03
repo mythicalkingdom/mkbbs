@@ -31,7 +31,7 @@ Procedure DupeUnlock(Fd: LongInt);
 
 Implementation
 
-Uses MKFile, SysUtils, BaseUnix, Unix, MKPwd;
+Uses MKFile, SysUtils, MKFdIO, MKPlat, MKPwd;
 
 
 Function DupeKey(Area: Integer; Const From_, To_, Subj: String; Priv: Boolean; Body: TStrings): String;
@@ -56,16 +56,16 @@ Function DupeLock(Const FileName: String): LongInt;
     T: Integer;
 
   Begin
-  Result := mfFpOpen(PChar(FileName), O_RDWR Or O_CREAT, &600);
+  Result := mfFpOpen(PChar(FileName), mfO_RDWR Or mfO_CREAT, &600);
   If Result < 0 Then
     Exit;
   T := 0;
-  While fpFlock(Result, LOCK_EX Or LOCK_NB) <> 0 Do
+  While Not fdLock(Result, True) Do
     Begin
     Inc(T);
     If T > 50 Then
       Begin
-      fpClose(Result);
+      fdClose(Result);
       Result := -1;
       Exit;
       End;
@@ -81,12 +81,12 @@ Function ReadAll(Fd: LongInt): String;
 
   Begin
   Result := '';
-  Size := fpLSeek(Fd, 0, SEEK_END);
+  Size := fdSeek(Fd, 0, 2);
   If Size <= 0 Then
     Exit;
-  fpLSeek(Fd, 0, SEEK_SET);
+  fdSeek(Fd, 0, 0);
   SetLength(Result, Size);
-  N := fpRead(Fd, Result[1], Size);
+  N := fdRead(Fd, @Result[1], Size);
   If N < 0 Then
     N := 0;
   SetLength(Result, N);
@@ -102,7 +102,7 @@ Function DupeFind(Fd: LongInt; Const Key: String; Area: Integer): LongInt;
 
   Begin
   Result := 0;
-  Old := Int64(fpTime) - DupeDays * 86400;
+  Old := Int64(MKUnixTime) - DupeDays * 86400;
   L := TStringList.Create;
   Try
     L.Text := ReadAll(Fd);
@@ -137,7 +137,7 @@ Procedure DupeAdd(Fd: LongInt; Const Key: String; Area: Integer; Number: LongInt
     Keep: String;
 
   Begin
-  Old := Int64(fpTime) - DupeDays * 86400;
+  Old := Int64(MKUnixTime) - DupeDays * 86400;
   Raw := ReadAll(Fd);
   L := TStringList.Create;
   Try
@@ -152,11 +152,11 @@ Procedure DupeAdd(Fd: LongInt; Const Key: String; Area: Integer; Number: LongInt
   Finally
     L.Free;
   End;
-  Line := Key + ' ' + IntToStr(Area) + ' ' + IntToStr(Number) + ' ' + IntToStr(fpTime) + #10;
+  Line := Key + ' ' + IntToStr(Area) + ' ' + IntToStr(Number) + ' ' + IntToStr(MKUnixTime) + #10;
   Keep := Keep + Line;
-  fpFTruncate(Fd, 0);
-  fpLSeek(Fd, 0, SEEK_SET);
-  fpWrite(Fd, Keep[1], Length(Keep));
+  fdSetSize(Fd, 0);
+  fdSeek(Fd, 0, 0);
+  fdWrite(Fd, @Keep[1], Length(Keep));
   End;
 
 
@@ -164,8 +164,8 @@ Procedure DupeUnlock(Fd: LongInt);
   Begin
   If Fd >= 0 Then
     Begin
-    fpFlock(Fd, LOCK_UN);
-    fpClose(Fd);
+    fdUnlock(Fd);
+    fdClose(Fd);
     End;
   End;
 

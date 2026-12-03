@@ -29,7 +29,7 @@ Program MKBinkCfg;
 }
 
 Uses
-  BaseUnix, Dos, MKString, MKGlobT, MKFile, MKCfgAbs, MKCfgMK, MKCfgNew, MKNSrch, MKNodeHost;
+  Dos, MKString, MKGlobT, MKFile, MKCfgAbs, MKCfgMK, MKCfgNew, MKNSrch, MKNodeHost;
 
 
 Const

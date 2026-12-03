@@ -33,6 +33,7 @@ Type  { the names BaseUnix has on Linux, for the routines below and for their ca
     End;
   Stat = Record
     st_mode: LongInt;
+    st_dev: Int64;
     st_ino: Int64;
     st_size: Int64;
     st_mtime: Int64;
@@ -212,6 +213,7 @@ Function  mfFpOpen(Const N: String; Flags: LongInt; Mode: LongInt): LongInt; Ove
 Function  mfS_ISDIR(Mode: LongInt): Boolean;                   {the Mode of a TMKStat is a folder}
 
 Type
+  {$IFDEF UNIX}TUtimBuf = UtimBuf;{$ENDIF}
   TMKStat = Stat;                        {the file information of mfFpStat (st_size, st_mtime, st_mode ...), the same name on both platforms}
 
 Function  mfFpStat(Const N: String; Var Info: Stat): LongInt;
@@ -233,6 +235,7 @@ Function  mfFpMkDir(Const N: String; Mode: LongInt): LongInt;
 Function  mfFpRmDir(Const N: String): LongInt;
 Function  mfFpChDir(Const N: String): LongInt;
 Function  mfFpChmod(Const N: String; Mode: LongInt): LongInt;
+Function  mfFpLink(Const Src, Dst: String): LongInt;
 Function  mfFpSymlink(Const Target, Link: String): LongInt;
 Function  mfFpReadLink(Const N: String): String;
 Function  mfFpChown(Const N: String; Owner: TUid; Group: TGid): LongInt;
@@ -1556,6 +1559,12 @@ Function mfFpChmod(Const N: String; Mode: LongInt): LongInt;
   End;
 
 
+Function mfFpLink(Const Src, Dst: String): LongInt;
+  Begin
+  mfFpLink := BaseUnix.fpLink(PChar(AnsiString(Src)), PChar(AnsiString(Dst)));
+  End;
+
+
 Function mfFpSymlink(Const Target, Link: String): LongInt;
   Begin
   mfFpSymlink := BaseUnix.fpSymlink(PChar(AnsiString(Target)), PChar(AnsiString(Link)));
@@ -1603,6 +1612,8 @@ Function mfFpStat(Const N: String; Var Info: Stat): LongInt;
   Begin
   FillChar(Info, SizeOf(Info), 0);
   mfFpStat := wfStat(N, Info.st_mode, Info.st_size, Info.st_mtime, Info.st_mtime_nsec);
+  If Info.st_mode <> 0 Then
+    wfFileId(N, Info.st_dev, Info.st_ino);   {the identity of the file: volume and file index}
   End;
 
 
@@ -1651,6 +1662,18 @@ Function mfFpChDir(Const N: String): LongInt;
 Function mfFpChmod(Const N: String; Mode: LongInt): LongInt;
   Begin
   mfFpChmod := wfChmod(N, Mode);
+  End;
+
+
+Function CreateHardLinkW(NewName, Existing: PWideChar; Attr: Pointer): LongBool; stdcall; external 'kernel32' name 'CreateHardLinkW';
+
+
+Function mfFpLink(Const Src, Dst: String): LongInt;
+  Begin
+  If CreateHardLinkW(PWideChar(UnicodeString(Src)), PWideChar(UnicodeString(Dst)), Nil) Then
+    mfFpLink := 0
+  Else
+    mfFpLink := -1;
   End;
 
 

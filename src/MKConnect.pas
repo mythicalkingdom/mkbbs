@@ -22,7 +22,7 @@ Program MKConnect;
      In a call: Ctrl-] is the attention key (a menu), Alt-P sends the password of the system, Alt-N its login name, Alt-H hangs up, Alt-X hangs up and leaves, Alt-D goes to the dialer, Alt-C is capture.
 }
 
-Uses MKFile, SysUtils, BaseUnix, Termio, MKCp437, MKConnBook, MKConnCall, MKConnUi;
+Uses MKFile, SysUtils, Termio, MKCp437, MKConnBook, MKConnCall, MKConnUi;
 
 Var
   i: Integer;

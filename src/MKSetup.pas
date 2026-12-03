@@ -23,7 +23,7 @@ Program MKSetup;
      has a configuration already.
 }
 
-Uses MKFile, SysUtils, Classes, BaseUnix,
+Uses MKFile, SysUtils, Classes, 
   MKGlobT, MKCfgAbs, MKCfgMK, MKCfgNew, Default, MKOpen, MKMsgAbs, MKMsgMer, MKDoor, MKPwd, sha1;
 
 Var

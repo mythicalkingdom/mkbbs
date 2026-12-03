@@ -12,7 +12,7 @@ Unit MKTarGz;        {tar archives (ustar) inside gzip: written and read here, n
 
 Interface
 
-Uses SysUtils, Classes, zstream, BaseUnix;
+Uses SysUtils, Classes, zstream, MKPlat;
 
 Type
   TTarWriter = class
@@ -191,7 +191,7 @@ function TTarWriter.AddFile(const DiskPath, ArcName: String; var Sha: String; va
     Zero: array[0..Blk - 1] of Byte;
     Mode: LongInt;
     MT: Int64;
-    St: Stat;
+    St: TMKStat;
 
   Begin
   AddFile := False;
@@ -267,7 +267,7 @@ function TTarWriter.AddText(const ArcName, Text: String): Boolean;
   AddText := False;
   If Failed Then
     Exit;
-  PutHeader(ArcName, Length(Text), &600, fpTime);
+  PutHeader(ArcName, Length(Text), &600, MKUnixTime);
   If Failed Then
     Exit;
   If Length(Text) > 0 Then

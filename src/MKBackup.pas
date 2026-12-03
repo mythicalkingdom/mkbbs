@@ -24,7 +24,7 @@ Program MKBackup;
      The exit code: 0 done, 1 not usable (options, no configuration), 2 the archive could not be written, 3 the test found something wrong, 4 the restore was refused.
 }
 
-Uses MKFile, SysUtils, Classes, BaseUnix, Unix, StrUtils, DateUtils, sha1,
+Uses MKFile, SysUtils, Classes, MKProc, MKPlat, StrUtils, DateUtils, sha1,
   MKGlobT, MKCfgAbs, MKRCfgMK, MKCfgNew, MKRCfgRA, MKCfgQB, MKCfgSB, MKMsgAbs, MKOpen, MKTarGz;
 
 Const
@@ -594,7 +594,7 @@ Function Running(Dir: String): Boolean;
   If mfFindFirst('/proc/*', faDirectory, SR) = 0 Then
     Begin
     Repeat
-      If (SR.Name[1] In ['0'..'9']) And (StrToIntDef(SR.Name, 0) <> fpGetPid) Then
+      If (SR.Name[1] In ['0'..'9']) And (StrToIntDef(SR.Name, 0) <> MKProcessID) Then
         Begin
         mfAssign(F, '/proc/' + SR.Name + '/comm');
         {$I-}
@@ -825,36 +825,7 @@ While i <= ParamCount Do
   End;
 If (ConfDir <> '') And (GetEnvironmentVariable('MK') <> ConfDir) Then
   Begin                                                    {-c names the configuration directory: this program starts again with MK set to it}
-  Argv := TStringList.Create;
-  Argv.Add(ParamStr(0));
-  i := 1;
-  While i <= ParamCount Do
-    Begin
-    If ParamStr(i) = '-c' Then
-      Inc(i)
-    Else
-      Argv.Add(ParamStr(i));
-    Inc(i);
-    End;
-  SetLength(PArgv, Argv.Count + 1);
-  For i := 0 To Argv.Count - 1 Do
-    PArgv[i] := PChar(Argv[i]);
-  PArgv[Argv.Count] := Nil;
-  SetLength(EnvP, GetEnvironmentVariableCount + 2);
-  SetLength(EnvS, GetEnvironmentVariableCount + 2);
-  k := 0;
-  For i := 1 To GetEnvironmentVariableCount Do
-    If Copy(GetEnvironmentString(i), 1, 3) <> 'MK=' Then
-      Begin
-      EnvS[k] := GetEnvironmentString(i);
-      Inc(k);
-      End;
-  EnvS[k] := 'MK=' + ConfDir;
-  Inc(k);
-  For i := 0 To k - 1 Do
-    EnvP[i] := PChar(EnvS[i]);
-  EnvP[k] := Nil;
-  fpExecve(ParamStr(0), PPChar(@PArgv[0]), PPChar(@EnvP[0]));
+  procRestartWithMK(ConfDir);
   Die(1, 'cannot start again with MK set');
   End;
 Manifest := TStringList.Create;

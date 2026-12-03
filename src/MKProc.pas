@@ -29,6 +29,21 @@ Function procCmdLine(Const Args: Array Of String): UnicodeString;
   { the command line of the program Args[0] with the arguments Args[1..] }
 {$ENDIF}
 
+Function procShell(Const Line: String; Secs: LongInt): LongInt;
+  { runs a command line through the shell of the system (Linux: sh, as fpSystem does; Windows: cmd.exe /C), output not collected; Secs > 0: stopped when it takes longer
+    (Windows; on Linux put "timeout N" in the line).  Result: the exit status; -1 could not be started; -2 too slow }
+Function procShellQuote(Const S: String): String;
+  { one word for a command line of procShell (Linux: in single quotes; Windows: in double quotes) }
+Function procShellNull: String;
+  { the redirection that throws the output away: ' >/dev/null 2>&1' or ' >NUL 2>&1' }
+Function procShellCd(Const Dir: String): String;
+  { 'cd dir && ' for the start of a command line (Windows: cd /d) }
+
+Function procRestartWithMK(Const ConfDir: String): Boolean;
+  { a tool that was given "-c dir" starts again as itself, without that option and with MK = dir in its environment (the configuration is read once, when the
+    program starts).  Linux: the process is replaced (it returns only when that fails).  Windows: the copy is run with the same standard input and output,
+    waited for, and this program ends with its exit status (it returns only when the copy could not be started). }
+
 Function procQuoteArg(Const A: String): String;
   { one argument as a Windows command line holds it (CommandLineToArgvW rules); the same on Linux, where it is not needed }
 
@@ -173,6 +188,51 @@ Function procAlive(Pid: LongInt): Boolean;
   procAlive := (Pid > 0) And ((fpKill(Pid, 0) = 0) Or (fpGetErrno = ESysEPERM));
   End;
 
+Function procRestartWithMK(Const ConfDir: String): Boolean;
+  Var
+    Argv, Envv: Array Of PChar;
+    ArgS, EnvS: Array Of AnsiString;
+    NA, NE, i: Integer;
+
+  Begin
+  SetLength(ArgS, ParamCount + 1);
+  NA := 0;
+  ArgS[NA] := ParamStr(0);
+  Inc(NA);
+  i := 1;
+  While i <= ParamCount Do
+    Begin
+    If ParamStr(i) = '-c' Then
+      Inc(i)
+    Else
+      Begin
+      ArgS[NA] := ParamStr(i);
+      Inc(NA);
+      End;
+    Inc(i);
+    End;
+  SetLength(Argv, NA + 1);
+  For i := 0 To NA - 1 Do
+    Argv[i] := PChar(ArgS[i]);
+  Argv[NA] := Nil;
+  SetLength(EnvS, GetEnvironmentVariableCount + 1);
+  NE := 0;
+  For i := 1 To GetEnvironmentVariableCount Do
+    If Copy(GetEnvironmentString(i), 1, 3) <> 'MK=' Then
+      Begin
+      EnvS[NE] := GetEnvironmentString(i);
+      Inc(NE);
+      End;
+  EnvS[NE] := 'MK=' + ConfDir;
+  Inc(NE);
+  SetLength(Envv, NE + 1);
+  For i := 0 To NE - 1 Do
+    Envv[i] := PChar(EnvS[i]);
+  Envv[NE] := Nil;
+  fpExecve(ParamStr(0), PPChar(@Argv[0]), PPChar(@Envv[0]));
+  procRestartWithMK := False;
+  End;
+
 {$ELSE}  { Windows }
 
 Uses MKFile, SysUtils, Windows;
@@ -272,7 +332,10 @@ Function procRunCapture(Const Prog: String; Const Args: Array Of String; Const E
   Begin
   Output := '';
   procRunCapture := -1;
-  Cmd := procCmdLine(Args);
+  If (Length(Args) > 0) And (Copy(Args[0], 1, 1) = #1) Then
+    Cmd := UnicodeString(Copy(Args[0], 2, MaxInt))         { procShell: the command line is given as it is }
+  Else
+    Cmd := procCmdLine(Args);
   Env := procEnvBlock([], EnvAdd);
 
   FillChar(SA, SizeOf(SA), 0);
@@ -398,7 +461,123 @@ Function procAlive(Pid: LongInt): Boolean;
   CloseHandle(H);
   End;
 
+Function procRestartWithMK(Const ConfDir: String): Boolean;
+  Var
+    Args: Array Of String;
+    NA, i: Integer;
+    SI: TStartupInfoW;
+    PI: TProcessInformation;
+    Env, Cmd: UnicodeString;
+    Code: DWORD;
+
+  Begin
+  procRestartWithMK := False;
+  SetLength(Args, ParamCount + 1);
+  NA := 0;
+  Args[NA] := ParamStr(0);
+  Inc(NA);
+  i := 1;
+  While i <= ParamCount Do
+    Begin
+    If ParamStr(i) = '-c' Then
+      Inc(i)
+    Else
+      Begin
+      Args[NA] := ParamStr(i);
+      Inc(NA);
+      End;
+    Inc(i);
+    End;
+  SetLength(Args, NA);
+  Cmd := procCmdLine(Args);
+  UniqueString(Cmd);
+  Env := procEnvBlock(['MK='], ['MK=' + ConfDir]);
+  FillChar(SI, SizeOf(SI), 0);
+  SI.cb := SizeOf(SI);
+  If Not CreateProcessW(Nil, PWideChar(Cmd), Nil, Nil, True, CREATE_UNICODE_ENVIRONMENT, PWideChar(Env), Nil, @SI, @PI) Then
+    Exit;
+  CloseHandle(PI.hThread);
+  WaitForSingleObject(PI.hProcess, INFINITE);
+  Code := 1;
+  GetExitCodeProcess(PI.hProcess, Code);
+  CloseHandle(PI.hProcess);
+  Halt(Code);
+  End;
+
 {$ENDIF}
+
+Function procShellQuote(Const S: String): String;
+  Var
+    i: Integer;
+    R: String;
+
+  Begin
+  {$IFDEF UNIX}
+  R := '''';
+  For i := 1 To Length(S) Do
+    If S[i] = '''' Then
+      R := R + '''\'''''
+    Else
+      R := R + S[i];
+  procShellQuote := R + '''';
+  {$ELSE}
+  R := '"';
+  For i := 1 To Length(S) Do
+    If S[i] = '"' Then
+      R := R + '""'
+    Else
+      R := R + S[i];
+  procShellQuote := R + '"';
+  {$ENDIF}
+  End;
+
+
+Function procShellNull: String;
+  Begin
+  {$IFDEF UNIX}
+  procShellNull := ' >/dev/null 2>&1';
+  {$ELSE}
+  procShellNull := ' >NUL 2>&1';
+  {$ENDIF}
+  End;
+
+
+Function procShellCd(Const Dir: String): String;
+  Begin
+  {$IFDEF UNIX}
+  procShellCd := 'cd ' + procShellQuote(Dir) + ' && ';
+  {$ELSE}
+  procShellCd := 'cd /d ' + procShellQuote(Dir) + ' && ';
+  {$ENDIF}
+  End;
+
+
+{$IFDEF UNIX}
+Function procShell(Const Line: String; Secs: LongInt): LongInt;
+  Var
+    St: LongInt;
+
+  Begin
+  St := fpSystem(Line);
+  If St < 0 Then
+    procShell := -1
+  Else If (St And $7F) = 0 Then
+    procShell := (St Shr 8) And $FF
+  Else
+    procShell := 128 + (St And $7F);
+  End;
+{$ELSE}
+Function procShell(Const Line: String; Secs: LongInt): LongInt;
+  Var
+    Out: AnsiString;
+
+  Begin
+  If Secs <= 0 Then
+    Secs := 3600;
+  procShell := procRunCapture('cmd.exe', [#1 + 'cmd.exe /S /C "' + Line + '"'], [], '', Secs, 1000, Out);
+  End;
+{$ENDIF}
+
 
 Function procQuoteArg(Const A: String): String;
   { one argument as CommandLineToArgvW (and the C run-time library) reads it back }

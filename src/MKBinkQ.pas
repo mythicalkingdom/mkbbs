@@ -22,22 +22,12 @@ Function QuoteForShell(S: String): String;
 
 Implementation
 
-Uses BaseUnix, Unix, MKString, MKFile, MKCfgAbs;
+Uses MKProc, MKString, MKFile, MKCfgAbs;
 
 
 Function QuoteForShell(S: String): String;
-  Var
-    i: Word;
-    R: String;
-
   Begin
-  R := '''';
-  For i := 1 To Length(S) Do
-    If S[i] = '''' Then
-      R := R + '''\'''''
-    Else
-      R := R + S[i];
-  QuoteForShell := R + '''';
+  QuoteForShell := procShellQuote(S);
   End;
 
 
@@ -90,8 +80,8 @@ Function BinkQueue(Sys: Word; Flav: Char; Path: String; Act: Char): Boolean;
   O := BinkOutDir;
   If (O <> '') And (O[Length(O)] = '/') Then
     Delete(O, Length(O), 1);
-  Rc := fpSystem(QuoteForShell(BinkPath) + ' queue -O ' + QuoteForShell(O) + ' -Z ' + Long2Str(BinkZone) + ' -t ' + AddrStr(A) +
-    ' -F ' + Flav + Opt + ' ' + QuoteForShell(Path) + ' >/dev/null 2>&1');
+  Rc := procShell(QuoteForShell(BinkPath) + ' queue -O ' + QuoteForShell(O) + ' -Z ' + Long2Str(BinkZone) + ' -t ' + AddrStr(A) +
+    ' -F ' + Flav + Opt + ' ' + QuoteForShell(Path) + procShellNull, 0);
   BinkQueue := Rc = 0;
   If (Rc <> 0) And (@BinkLog <> Nil) Then
     BinkLog('mkbink queue failed (status ' + Long2Str(Rc) + ') for ' + Path + ' to ' + AddrStr(A));

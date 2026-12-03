@@ -39,7 +39,7 @@ Function ApiPostMessage(Area: Integer; Const UserName: String; CanSetSender, Che
 
 Implementation
 
-Uses SysUtils, Classes, BaseUnix, Unix, Sockets, MKJsonSafe, MKChatCore, MKCfgAbs, MKName, MKCp437, MKDoor, MKFile, MKString, MKUpCore, MKApiDupe, MKDupe, Crc32, MKFileIdx, MKFileList, MKApiData, MKHostW;
+Uses SysUtils, Classes, MKFdIO, MKSock, MKPlat, MKJsonSafe, MKChatCore, MKCfgAbs, MKName, MKCp437, MKDoor, MKFile, MKString, MKUpCore, MKApiDupe, MKDupe, Crc32, MKFileIdx, MKFileList, MKApiData, MKHostW;
 
 
 Function ApiRunEvent(Const RunDir: String; N: Integer; Var Code: Integer; Var Err: String): TJSONObject;
@@ -47,7 +47,7 @@ Function ApiRunEvent(Const RunDir: String; N: Integer; Var Code: Integer; Var Er
     L: TStringList;
     i: Integer;
     Found: Boolean;
-    St: Stat;
+    St: TMKStat;
     Fd: LongInt;
     S: String;
 
@@ -59,7 +59,7 @@ Function ApiRunEvent(Const RunDir: String; N: Integer; Var Code: Integer; Var Er
     Err := 'the scheduler is not running (no events.info)';
     Exit;
     End;
-  If (mfFpStat(RunDir + '/events.info', St) = 0) And (fpTime - St.st_mtime > 15) Then
+  If (mfFpStat(RunDir + '/events.info', St) = 0) And (MKUnixTime - St.st_mtime > 15) Then
     Begin
     Code := 503;
     Err := 'the scheduler does not answer (events.info is old)';
@@ -87,16 +87,16 @@ Function ApiRunEvent(Const RunDir: String; N: Integer; Var Code: Integer; Var Er
     Exit;
     End;
   S := 'RUN ' + IntToStr(N) + #10;
-  Fd := mfFpOpen(PChar(RunDir + '/events.cmd'), O_WRONLY Or O_CREAT Or O_APPEND, &600);
-  If (Fd < 0) Or (fpWrite(Fd, S[1], Length(S)) <> Length(S)) Then
+  Fd := mfFpOpen(PChar(RunDir + '/events.cmd'), mfO_WRONLY Or mfO_CREAT Or mfO_APPEND, &600);
+  If (Fd < 0) Or (fdWrite(Fd, @S[1], Length(S)) <> Length(S)) Then
     Begin
     If Fd >= 0 Then
-      fpClose(Fd);
+      fdClose(Fd);
     Code := 500;
     Err := 'the request to the scheduler could not be written';
     Exit;
     End;
-  fpClose(Fd);
+  fdClose(Fd);
   Result := TJSONObject.Create;
   Result.Add('queued', True);
   Result.Add('event', N);
@@ -120,11 +120,9 @@ Function MailerCmd(Const RunDir, Cmd: String; Var Code: Integer; Var Err: String
   {one command line to the control socket of the mailer, and its ACK or ERR line}
   Var
     Sock: LongInt;
-    A: TUnixSockAddr;
     Path, Buf, Line, Reply: String;
     Raw: Array[0..4095] Of Char;
     N, p: Integer;
-    Fds: TPollFd;
     Start: TDateTime;
 
   Begin
@@ -133,18 +131,7 @@ Function MailerCmd(Const RunDir, Cmd: String; Var Code: Integer; Var Err: String
   Sock := -1;
   If (RunDir <> '') And (Length(Path) <= 100) Then
     Begin
-    Sock := fpSocket(AF_UNIX, SOCK_STREAM, 0);
-    If Sock >= 0 Then
-      Begin
-      FillChar(A, SizeOf(A), 0);
-      A.family := AF_UNIX;
-      Move(Path[1], A.path, Length(Path));
-      If fpConnect(Sock, @A, SizeOf(A)) <> 0 Then
-        Begin
-        fpClose(Sock);
-        Sock := -1;
-        End;
-      End;
+    Sock := skUnixConnect(Path);
     End;
   If Sock < 0 Then
     Begin
@@ -153,18 +140,15 @@ Function MailerCmd(Const RunDir, Cmd: String; Var Code: Integer; Var Err: String
     Exit;
     End;
   Line := Cmd + #10;
-  fpSend(Sock, @Line[1], Length(Line), MSG_NOSIGNAL);
+  skSend(Sock, @Line[1], Length(Line));
   Buf := '';
   Reply := '';
   Start := Now;
   While (Reply = '') And ((Now - Start) * 86400 < 4) Do
     Begin
-    Fds.fd := Sock;
-    Fds.events := POLLIN;
-    Fds.revents := 0;
-    If fpPoll(@Fds, 1, 300) <= 0 Then
+    If Not skWait(Sock, False, 300) Then
       Continue;
-    N := fpRecv(Sock, @Raw[0], SizeOf(Raw), MSG_NOSIGNAL);
+    N := skRecv(Sock, @Raw[0], SizeOf(Raw));
     If N <= 0 Then
       Break;
     SetLength(Line, N);
@@ -181,7 +165,7 @@ Function MailerCmd(Const RunDir, Cmd: String; Var Code: Integer; Var Err: String
         End;
     Until (p = 0) Or (Reply <> '');
     End;
-  fpClose(Sock);
+  fdClose(Sock);
   If Reply = '' Then
     Begin
     Code := 504;
@@ -779,7 +763,7 @@ Function ApiFileDownload(Area: Integer; Const Name, UserName: String; Var Path, 
     Dir: String;
     Ents: TFileEnts;
     k, i, Hits: Integer;
-    St: Stat;
+    St: TMKStat;
     Left: Int64;
 
   Begin

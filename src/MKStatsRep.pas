@@ -19,7 +19,7 @@ Program MKStatsRep;
      The exit code: 0 done, 1 not usable (options, nothing to report on).
 }
 
-Uses MKFile, SysUtils, Classes, DateUtils, BaseUnix, Unix;
+Uses MKFile, SysUtils, Classes, DateUtils;
 
 Type
   TAgg = Class

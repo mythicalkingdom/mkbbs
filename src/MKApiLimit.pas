@@ -37,7 +37,7 @@ Function SecondsToReset(Const LimitName: String): LongInt;
 
 Implementation
 
-Uses MKFile, SysUtils, Classes, BaseUnix, Unix;
+Uses MKFile, MKFdIO, SysUtils, Classes;
 
 
 Function HourNow: String;
@@ -121,28 +121,28 @@ Function UsageOpen(Const BbsDir, TokenId: String; Var Fd: LongInt; Var U: TUsage
   Result := False;
   mfForceDirs(BbsDir + 'apilimits');
   mfFpChmod(BbsDir + 'apilimits', &700);
-  Fd := mfFpOpen(PChar(FileOf(BbsDir, TokenId)), O_RDWR Or O_CREAT, &600);
+  Fd := mfFpOpen(PChar(FileOf(BbsDir, TokenId)), mfO_RDWR Or mfO_CREAT, &600);
   If Fd < 0 Then
     Exit;
   T := 0;
-  While fpFlock(Fd, LOCK_EX Or LOCK_NB) <> 0 Do
+  While Not fdLock(Fd, True) Do
     Begin
     Inc(T);
     If T > 50 Then
       Begin
-      fpClose(Fd);
+      fdClose(Fd);
       Fd := -1;
       Exit;
       End;
     Sleep(50);
     End;
-  Size := fpLSeek(Fd, 0, SEEK_END);
+  Size := fdSeek(Fd, 0, 2);
   Raw := '';
   If Size > 0 Then
     Begin
-    fpLSeek(Fd, 0, SEEK_SET);
+    fdSeek(Fd, 0, 0);
     SetLength(Raw, Size);
-    N := fpRead(Fd, Raw[1], Size);
+    N := fdRead(Fd, @Raw[1], Size);
     If N < 0 Then
       N := 0;
     SetLength(Raw, N);
@@ -159,9 +159,9 @@ Procedure UsageSave(Fd: LongInt; Const U: TUsage);
   Begin
   S := 'hour=' + U.HourKey + ' requests=' + IntToStr(U.Requests) + ' actions=' + IntToStr(U.Actions) + #10 +
        'day=' + U.DayKey + ' posts=' + IntToStr(U.Posts) + ' upload_files=' + IntToStr(U.UpFiles) + ' upload_bytes=' + IntToStr(U.UpBytes) + ' download_bytes=' + IntToStr(U.DlBytes) + #10;
-  fpFTruncate(Fd, 0);
-  fpLSeek(Fd, 0, SEEK_SET);
-  fpWrite(Fd, S[1], Length(S));
+  fdSetSize(Fd, 0);
+  fdSeek(Fd, 0, 0);
+  fdWrite(Fd, @S[1], Length(S));
   End;
 
 
@@ -169,8 +169,8 @@ Procedure UsageClose(Fd: LongInt);
   Begin
   If Fd >= 0 Then
     Begin
-    fpFlock(Fd, LOCK_UN);
-    fpClose(Fd);
+    fdUnlock(Fd);
+    fdClose(Fd);
     End;
   End;
 

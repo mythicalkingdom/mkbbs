@@ -21,7 +21,7 @@ Program MKApiTokenTool;
      The exit code: 0 done, 1 not usable.
 }
 
-Uses MKFile, SysUtils, Classes, BaseUnix, Unix,
+Uses MKFile, SysUtils, Classes, MKProc, MKPlat,
   MKGlobT, MKCfgAbs, MKRCfgMK, MKCfgNew, MKRCfgRA, MKCfgQB, MKCfgSB, MKApiTok, MKApiLimit, MKApiScope;
 
 Var
@@ -503,40 +503,7 @@ If Cmd = 'profiles' Then
   End;
 If (ConfDir <> '') And (GetEnvironmentVariable('MK') <> ConfDir) Then
   Begin                                    {started again with MK set: the environment of this process is read once}
-  SetLength(PArgv, ParamCount + 2);
-  SetLength(ArgS, ParamCount + 2);
-  ArgS[0] := ParamStr(0);
-  PArgv[0] := PChar(ArgS[0]);
-  k := 1;
-  i := 1;
-  While i <= ParamCount Do
-    Begin
-    If ParamStr(i) = '-c' Then
-      Inc(i)
-    Else
-      Begin
-      ArgS[k] := ParamStr(i);
-      PArgv[k] := PChar(ArgS[k]);
-      Inc(k);
-      End;
-    Inc(i);
-    End;
-  PArgv[k] := Nil;
-  SetLength(EnvP, GetEnvironmentVariableCount + 2);
-  SetLength(EnvS, GetEnvironmentVariableCount + 2);
-  k := 0;
-  For i := 1 To GetEnvironmentVariableCount Do
-    If Copy(GetEnvironmentString(i), 1, 3) <> 'MK=' Then
-      Begin
-      EnvS[k] := GetEnvironmentString(i);
-      Inc(k);
-      End;
-  EnvS[k] := 'MK=' + ConfDir;
-  Inc(k);
-  For i := 0 To k - 1 Do
-    EnvP[i] := PChar(EnvS[i]);
-  EnvP[k] := Nil;
-  fpExecve(ParamStr(0), PPChar(@PArgv[0]), PPChar(@EnvP[0]));
+  procRestartWithMK(ConfDir);
   Die('cannot start again with MK set');
   End;
 BbsType := DetectBbsType;

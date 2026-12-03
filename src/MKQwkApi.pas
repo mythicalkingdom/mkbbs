@@ -35,7 +35,7 @@ Function QwkReply(Const UserName, BodyFile: String; KeepDays: Int64; CrashTest: 
 
 Implementation
 
-Uses BaseUnix, Unix, DateUtils, sha1, MKGlobT, MKString, MKCfgAbs, MKDoor, MKFile, MKStr, MKMsgAbs, MKOffAbs, MKOffQwk, MKOffXfer, MKQwkImp, MKOffDL, MKOfflin, MKApiTok, MKApiData;
+Uses MKFdIO, MKPlat, DateUtils, sha1, MKGlobT, MKString, MKCfgAbs, MKDoor, MKFile, MKStr, MKMsgAbs, MKOffAbs, MKOffQwk, MKOffXfer, MKQwkImp, MKOffDL, MKOfflin, MKApiTok, MKApiData;
 
 Var
   LockFd: LongInt = -1;
@@ -103,8 +103,8 @@ Function QwkNodeLoad(Const UserName: String; Var Code: Integer; Var Err: String)
 Function TakeLock(Const Dir: String): Boolean;
   Begin
   mfForceDirs(Dir);
-  LockFd := mfFpOpen(PChar(Dir + '.lock'), O_RDWR Or O_CREAT, &600);
-  Result := (LockFd >= 0) And (fpFlock(LockFd, LOCK_EX Or LOCK_NB) = 0);
+  LockFd := mfFpOpen(PChar(Dir + '.lock'), mfO_RDWR Or mfO_CREAT, &600);
+  Result := (LockFd >= 0) And (fdLock(LockFd, True));
   End;
 
 
@@ -112,8 +112,8 @@ Procedure DropLock;
   Begin
   If LockFd >= 0 Then
     Begin
-    fpFlock(LockFd, LOCK_UN);
-    fpClose(LockFd);
+    fdUnlock(LockFd);
+    fdClose(LockFd);
     LockFd := -1;
     End;
   End;

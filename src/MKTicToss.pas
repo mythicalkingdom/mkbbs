@@ -66,7 +66,7 @@ Function TicHatch(Var H: HatchSpec; Var Msg: String): Boolean;
 
 Implementation
 
-Uses BaseUnix, Unix, Dos, MKString, MKGlobT, MKFile, MKCfgAbs;
+Uses MKProc, MKPlat, Dos, MKString, MKGlobT, MKFile, MKCfgAbs;
 
 Const
   DupeDays = 30;
@@ -88,23 +88,13 @@ Function Now_: LongInt;
   If TicNow <> 0 Then
     Now_ := TicNow
   Else
-    Now_ := fpTime;
+    Now_ := MKUnixTime;
   End;
 
 
 Function Quote(S: String): String;
-  Var
-    i: Word;
-    R: String;
-
   Begin
-  R := '''';
-  For i := 1 To Length(S) Do
-    If S[i] = '''' Then
-      R := R + '''\'''''
-    Else
-      R := R + S[i];
-  Quote := R + '''';
+  Quote := procShellQuote(S);
   End;
 
 
@@ -142,7 +132,7 @@ Function FindNoCase(D, Name: String): String;
 
 Function FileTime(Path: String): LongInt;
   Var
-    St: Stat;
+    St: TMKStat;
 
   Begin
   FileTime := 0;
@@ -153,7 +143,7 @@ Function FileTime(Path: String): LongInt;
 
 Procedure SetFileTime(Path: String; Secs: LongInt);
   Var
-    U: UtimBuf;
+    U: TUtimBuf;
 
   Begin
   U.actime := Secs;
@@ -418,9 +408,11 @@ Function CheckFile(Cmd: String; Secs: Word; FileP, TicP: String; Var Status: Lon
     End;
   If Secs = 0 Then
     Secs := 60;
-  Status := fpSystem('timeout ' + Long2Str(Secs) + ' sh -c ' + Quote(C) + ' >/dev/null 2>&1');
-  If (Status And $7F) = 0 Then
-    Status := (Status Shr 8) And $FF;     {the exit status, not the wait status}
+  {$IFDEF UNIX}
+  Status := procShell('timeout ' + Long2Str(Secs) + ' sh -c ' + Quote(C) + procShellNull, 0);
+  {$ELSE}
+  Status := procShell(C + procShellNull, Secs);
+  {$ENDIF}
   CheckFile := Status = 0;
   End;
 
@@ -490,7 +482,7 @@ Function MakeDirs(D: String): Boolean;
 
 Function LinkOrCopy(Src, Dst: String): Boolean;
   Begin
-  If fpLink(Src, Dst) = 0 Then
+  If mfFpLink(Src, Dst) = 0 Then
     LinkOrCopy := True
   Else
     LinkOrCopy := CopyFile(Src, Dst);
@@ -929,7 +921,7 @@ Procedure TicTossInbound(InDir: String; Var R: TicTossResult);
 
 Function SamePath(A, B: String): Boolean;
   Var
-    SA, SB: Stat;
+    SA, SB: TMKStat;
 
   Begin
   SamePath := False;

@@ -24,7 +24,7 @@ Program MKAllFiles;
      An area whose folder is not there is left out.  The exit code: 0 done, 1 not usable.
 }
 
-Uses MKFile, SysUtils, Classes, BaseUnix, Unix, DateUtils, fpjson,
+Uses MKFile, SysUtils, Classes, MKProc, MKPlat, DateUtils, fpjson,
   MKGlobT, MKCfgAbs, MKRCfgMK, MKCfgNew, MKRCfgRA, MKCfgQB, MKCfgSB, MKCp437, MKFileList, MKFileIdx;
 
 Var
@@ -369,36 +369,7 @@ If Not (MkIndex Or ShowIndex) And (Level < 0) Then
   Die(1, '-l LEVEL is needed (the security level of the list)');
 If (ConfDir <> '') And (GetEnvironmentVariable('MK') <> ConfDir) Then
   Begin
-  Argv := TStringList.Create;
-  Argv.Add(ParamStr(0));
-  i := 1;
-  While i <= ParamCount Do
-    Begin
-    If ParamStr(i) = '-c' Then
-      Inc(i)
-    Else
-      Argv.Add(ParamStr(i));
-    Inc(i);
-    End;
-  SetLength(PArgv, Argv.Count + 1);
-  For i := 0 To Argv.Count - 1 Do
-    PArgv[i] := PChar(Argv[i]);
-  PArgv[Argv.Count] := Nil;
-  SetLength(EnvP, GetEnvironmentVariableCount + 2);
-  SetLength(EnvS, GetEnvironmentVariableCount + 2);
-  k := 0;
-  For i := 1 To GetEnvironmentVariableCount Do
-    If Copy(GetEnvironmentString(i), 1, 3) <> 'MK=' Then
-      Begin
-      EnvS[k] := GetEnvironmentString(i);
-      Inc(k);
-      End;
-  EnvS[k] := 'MK=' + ConfDir;
-  Inc(k);
-  For i := 0 To k - 1 Do
-    EnvP[i] := PChar(EnvS[i]);
-  EnvP[k] := Nil;
-  fpExecve(ParamStr(0), PPChar(@PArgv[0]), PPChar(@EnvP[0]));
+  procRestartWithMK(ConfDir);
   Die(1, 'cannot start again with MK set');
   End;
 BbsType := DetectBbsType;
@@ -446,7 +417,7 @@ If ShowIndex Then
   End;
 If OutName <> '' Then
   Begin
-  Tmp := OutName + '.' + IntToStr(fpGetPid) + '.new';
+  Tmp := OutName + '.' + IntToStr(MKProcessID) + '.new';
   Try
     F := mfOpenStream(Tmp, fmCreate);
   Except

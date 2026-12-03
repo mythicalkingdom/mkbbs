@@ -52,7 +52,7 @@ Program MKFreq;
 }
 
 Uses
-  BaseUnix, Dos, MKString, MKFile, MKGlobT, MKCfgAbs, MKRCfgMK, MKCfgNew, MKWild, MKFileIdx;
+  Dos, MKString, MKFile, MKGlobT, MKCfgAbs, MKRCfgMK, MKCfgNew, MKWild, MKFileIdx;
 
 
 Const
@@ -260,7 +260,7 @@ Function AddFile(Const Path: String; Delete: Boolean; Const Req: String): Boolea
 { the modification time of a file, UNIX seconds (UTC) }
 Function FileTime(Const P: String): Int64;
   Var
-    St: Stat;
+    St: TMKStat;
 
   Begin
   FileTime := 0;
@@ -356,7 +356,7 @@ Function SearchAreas(Pattern, Req: String): Word;
     i: Word;
     Found: Word;
     V, D: SecType;
-    St: Stat;
+    St: TMKStat;
 
   Begin
   Found := 0;

@@ -4,7 +4,7 @@ Unit MKApiIdem;   {Idempotency keys of the JSON API: a request that acts (a post
 {$mode objfpc}{$H+}
 
 {
-     The records are files apiidem/<token id>/<key hash>.idm in the BBS directory (mode 600), made with O_EXCL as the claim of the request:
+     The records are files apiidem/<token id>/<key hash>.idm in the BBS directory (mode 600), made with mfO_EXCL as the claim of the request:
 
          line 1   started | done
          line 2   the fingerprint of the request: SHA-256 of  method, path, query and the SHA-256 of the body
@@ -41,7 +41,7 @@ Procedure IdemEnd(Var St: TIdem; Code: Integer; Const Body, ContentType: String)
 
 Implementation
 
-Uses MKFile, SysUtils, Classes, BaseUnix, MKPwd, MKApiTok;
+Uses MKFile, SysUtils, Classes, MKFdIO, MKPlat, MKPwd, MKApiTok;
 
 
 Function IdemKeyValid(Const K: String): Boolean;
@@ -126,7 +126,7 @@ Procedure Purge(Const Dir: String);
     Old: LongInt;
 
   Begin
-  Old := fpTime - IdemHours * 3600;
+  Old := MKUnixTime - IdemHours * 3600;
   If mfFindFirst(Dir + '*.idm', faAnyFile, SR) = 0 Then
     Begin
     Repeat
@@ -146,7 +146,7 @@ Function WriteRecord(Const FN: String; Const Lines: Array Of String; Const Body:
 
   Begin
   Result := False;
-  Tmp := FN + '.' + IntToStr(fpGetPid) + '.new';
+  Tmp := FN + '.' + IntToStr(MKProcessID) + '.new';
   Try
     F := mfOpenStream(Tmp, fmCreate);
     Try
@@ -188,12 +188,12 @@ Function IdemBegin(Const BbsDir, TokenId, Key, Method, Path, Query, BodyFile: St
   Purge(Dir);
   FN := KeyFile(BbsDir, TokenId, Key);
   Print := Fingerprint(Method, Path, Query, BodyFile);
-  Fd := mfFpOpen(PChar(FN), O_WRONLY Or O_CREAT Or O_EXCL, &600);
+  Fd := mfFpOpen(PChar(FN), mfO_WRONLY Or mfO_CREAT Or mfO_EXCL, &600);
   If Fd >= 0 Then
     Begin                                                      {the claim: this request is the first with the key}
-    Raw := 'started'#10 + Print + #10 + IntToStr(fpTime) + #10;
-    fpWrite(Fd, Raw[1], Length(Raw));
-    fpClose(Fd);
+    Raw := 'started'#10 + Print + #10 + IntToStr(MKUnixTime) + #10;
+    fdWrite(Fd, @Raw[1], Length(Raw));
+    fdClose(Fd);
     St.Active := True;
     St.FileName := FN;
     Exit(irProceed);
@@ -262,7 +262,7 @@ Procedure IdemEnd(Var St: TIdem; Code: Integer; Const Body, ContentType: String)
     Exit;
     End;
   Print := '';
-  T := IntToStr(fpTime);
+  T := IntToStr(MKUnixTime);
   L := TStringList.Create;
   Try
     Try

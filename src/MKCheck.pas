@@ -20,7 +20,7 @@ Program MKCheck;
      The exit code: 0 nothing FAIL (WARN is possible), 1 not usable (no configuration), 2 something FAIL.
 }
 
-Uses MKFile, SysUtils, Classes, BaseUnix, Unix, Process,
+Uses MKFile, SysUtils, Classes, MKProc, MKPlat, Process,
   MKGlobT, MKCfgAbs, MKRCfgMK, MKCfgNew, MKRCfgRA, MKCfgQB, MKCfgSB, MKOpen, MKMsgAbs, MKPwd, MKDoorCfg, MKSandbox, MKUpCfg, MKExtCfg, MKNet, MKApiTok;
 
 Var
@@ -127,7 +127,7 @@ Procedure CheckFolders;
     Paths: Array[0..6] Of String;
 
   Begin
-  If mfFpAccess(PChar(BbsDir), W_OK) <> 0 Then
+  If mfFpAccess(PChar(BbsDir), mfW_OK) <> 0 Then
     Warn('the BBS folder ' + BbsDir + ' cannot be written by this user: mk, run as this user, cannot make or change its data files')
   Else
     Ok('the BBS folder ' + BbsDir + ' is there and can be written');
@@ -417,7 +417,7 @@ Procedure CheckUploads;
       Q := BbsDir + 'quarantine';
     If (Q <> '') And (Not mfDirExists(Q)) And (Not mfForceDirs(Q)) Then
       Warn('uploads.cfg: the quarantine directory ' + Q + ' cannot be made')
-    Else If (Q <> '') And (mfFpAccess(PChar(Q), W_OK) <> 0) Then
+    Else If (Q <> '') And (mfFpAccess(PChar(Q), mfW_OK) <> 0) Then
       Warn('uploads.cfg: the quarantine directory ' + Q + ' cannot be written');
     If C.Scan = '' Then
       Info('uploads.cfg: no scanner is set (scan = ...): uploaded files are not scanned');
@@ -488,7 +488,7 @@ Procedure CheckChat;
   If C.LogChat Then
     Begin
     D := ExtractFilePath(mfExpand(Config^.GetLogFileName));
-    If (D = '') Or (Not mfDirExists(D)) Or (mfFpAccess(D, W_OK) <> 0) Then
+    If (D = '') Or (Not mfDirExists(D)) Or (mfFpAccess(D, mfW_OK) <> 0) Then
       Warn('chat: the log folder ' + D + ' cannot be written, so chat.log cannot be kept');
     End
   Else
@@ -632,10 +632,10 @@ Procedure CheckApiTokenItem(MenuName: String; Item: Integer; Key, Data: String);
   Tokens := TokenFileName(Config^.GetBbsPath);
   If mfFileExists(Tokens) Then
     Begin
-    If mfFpAccess(PChar(Tokens), W_OK) <> 0 Then
+    If mfFpAccess(PChar(Tokens), mfW_OK) <> 0 Then
       Warn(Prefix + 'the token file ' + Tokens + ' cannot be written by this user: callers cannot make tokens (and the listener user needs to write it)');
     End
-  Else If mfFpAccess(PChar(ExtractFileDir(ExcludeTrailingPathDelimiter(Tokens)) + '/'), W_OK) <> 0 Then
+  Else If mfFpAccess(PChar(ExtractFileDir(ExcludeTrailingPathDelimiter(Tokens)) + '/'), mfW_OK) <> 0 Then
     Warn(Prefix + 'the BBS folder cannot be written by this user: the first token cannot be made');
   End;
 
@@ -1082,36 +1082,7 @@ While i <= ParamCount Do
   End;
 If (ConfDir <> '') And (GetEnvironmentVariable('MK') <> ConfDir) Then
   Begin                                    {again with MK set: the environment of this process is read once}
-  Argv := TStringList.Create;
-  Argv.Add(ParamStr(0));
-  i := 1;
-  While i <= ParamCount Do
-    Begin
-    If ParamStr(i) = '-c' Then
-      Inc(i)
-    Else
-      Argv.Add(ParamStr(i));
-    Inc(i);
-    End;
-  SetLength(PArgv, Argv.Count + 1);
-  For i := 0 To Argv.Count - 1 Do
-    PArgv[i] := PChar(Argv[i]);
-  PArgv[Argv.Count] := Nil;
-  SetLength(EnvP, GetEnvironmentVariableCount + 2);
-  SetLength(EnvS, GetEnvironmentVariableCount + 2);
-  k := 0;
-  For i := 1 To GetEnvironmentVariableCount Do
-    If Copy(GetEnvironmentString(i), 1, 3) <> 'MK=' Then
-      Begin
-      EnvS[k] := GetEnvironmentString(i);
-      Inc(k);
-      End;
-  EnvS[k] := 'MK=' + ConfDir;
-  Inc(k);
-  For i := 0 To k - 1 Do
-    EnvP[i] := PChar(EnvS[i]);
-  EnvP[k] := Nil;
-  fpExecve(ParamStr(0), PPChar(@PArgv[0]), PPChar(@EnvP[0]));
+  procRestartWithMK(ConfDir);
   WriteLn(StdErr, 'mkcheck: cannot start again with MK set');
   Halt(1);
   End;

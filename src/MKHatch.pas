@@ -25,7 +25,7 @@ Program MKHatch;
 }
 
 Uses
-  BaseUnix, Unix, Dos, MKString, MKGlobT, MKFile, MKCfgAbs, MKCfgMK, MKCfgNew, MKTic, MKTicToss, MKBinkQ;
+  Dos, MKFdIO, MKString, MKGlobT, MKFile, MKCfgAbs, MKCfgMK, MKCfgNew, MKTic, MKTicToss, MKBinkQ;
 
 Var
   Quiet: Boolean;
@@ -194,9 +194,9 @@ mfMkDir(Copy(InDir, 1, Length(InDir) - 1));
 mfMkDir(Copy(OutDir, 1, Length(OutDir) - 1));
 mfMkDir(Copy(OutDir, 1, Length(OutDir)) + 'mktoss');
 If IoResult <> 0 Then;
-Fd := mfFpOpen(InDir + 'mktoss.lock', O_WRONLY Or O_CREAT, $1B6);
+Fd := mfFpOpen(InDir + 'mktoss.lock', mfO_WRONLY Or mfO_CREAT, $1B6);
 If Fd >= 0 Then
-  fpFlock(Fd, LOCK_EX);
+  fdLock(Fd, False);
 Failed := False;
 For i := 1 To NumFiles Do
   Begin

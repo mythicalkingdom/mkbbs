@@ -23,6 +23,7 @@ Function wfOpen(Const N: String; Flags: LongInt): LongInt;
     O_APPEND positions at the end when opened, it is not atomic.  Returns the handle, or -1. }
 
 Function wfStat(Const N: String; Var Mode: LongInt; Var Size, MTime: Int64; Var MTimeNs: LongInt): LongInt;
+Function wfFileId(Const N: String; Var Dev, Ino: Int64): Boolean;
   { Mode = $4000 (folder) or $8000 (file), plus 0666 or 0444 (read-only), 0111 for a folder; MTime in seconds since 1970 (UTC) }
 
 Function wfUnlink(Const N: String): LongInt;
@@ -82,6 +83,26 @@ Function wfOpen(Const N: String; Flags: LongInt): LongInt;
       SetFilePointer(H, 0, Nil, FILE_END);
     wfOpen := LongInt(H);
     End;
+  End;
+
+
+Function wfFileId(Const N: String; Var Dev, Ino: Int64): Boolean;
+  Var
+    H: THandle;
+    BI: BY_HANDLE_FILE_INFORMATION;
+
+  Begin
+  wfFileId := False;
+  H := CreateFileW(PWideChar(ToWide(N)), 0, FILE_SHARE_READ Or FILE_SHARE_WRITE Or FILE_SHARE_DELETE, Nil, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, 0);
+  If H = INVALID_HANDLE_VALUE Then
+    Exit;
+  If GetFileInformationByHandle(H, BI) Then
+    Begin
+    Dev := BI.dwVolumeSerialNumber;
+    Ino := (Int64(BI.nFileIndexHigh) Shl 32) Or BI.nFileIndexLow;
+    wfFileId := True;
+    End;
+  CloseHandle(H);
   End;
 
 

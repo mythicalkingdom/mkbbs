@@ -21,7 +21,7 @@ Program MKFileCheck;
      The exit code: 0 nothing wrong (or everything that was wrong has been fixed), 1 not usable, 2 something is wrong and was left (no -f / -l).
 }
 
-Uses MKFile, SysUtils, Classes, BaseUnix, Unix,
+Uses MKFile, SysUtils, Classes, MKProc, MKPlat,
   MKGlobT, MKCfgAbs, MKRCfgMK, MKCfgNew, MKRCfgRA, MKCfgQB, MKCfgSB;
 
 Var
@@ -267,36 +267,7 @@ While i <= ParamCount Do
   End;
 If (ConfDir <> '') And (GetEnvironmentVariable('MK') <> ConfDir) Then
   Begin
-  Argv := TStringList.Create;
-  Argv.Add(ParamStr(0));
-  i := 1;
-  While i <= ParamCount Do
-    Begin
-    If ParamStr(i) = '-c' Then
-      Inc(i)
-    Else
-      Argv.Add(ParamStr(i));
-    Inc(i);
-    End;
-  SetLength(PArgv, Argv.Count + 1);
-  For i := 0 To Argv.Count - 1 Do
-    PArgv[i] := PChar(Argv[i]);
-  PArgv[Argv.Count] := Nil;
-  SetLength(EnvP, GetEnvironmentVariableCount + 2);
-  SetLength(EnvS, GetEnvironmentVariableCount + 2);
-  k := 0;
-  For i := 1 To GetEnvironmentVariableCount Do
-    If Copy(GetEnvironmentString(i), 1, 3) <> 'MK=' Then
-      Begin
-      EnvS[k] := GetEnvironmentString(i);
-      Inc(k);
-      End;
-  EnvS[k] := 'MK=' + ConfDir;
-  Inc(k);
-  For i := 0 To k - 1 Do
-    EnvP[i] := PChar(EnvS[i]);
-  EnvP[k] := Nil;
-  fpExecve(ParamStr(0), PPChar(@PArgv[0]), PPChar(@EnvP[0]));
+  procRestartWithMK(ConfDir);
   Die(1, 'cannot start again with MK set');
   End;
 BbsType := DetectBbsType;

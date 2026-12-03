@@ -23,7 +23,7 @@ Program MKApi;
      The answers are built in MKApiData from the files and the socket the BBS has (node files, useron.bbs, events.info, the mailer's control socket, stats/*.tsv, the bases, the user file).
 }
 
-Uses MKFile, SysUtils, Classes, BaseUnix, DateUtils, fpjson, jsonparser, MKPwd, MKJsonSafe, MKApiAct, MKApiIdem, MKApiLimit, MKApiScope, MKUpCfg, MKUpCore,
+Uses MKFile, MKFdIO, MKProc, MKPlat, SysUtils, Classes, DateUtils, fpjson, jsonparser, MKPwd, MKJsonSafe, MKApiAct, MKApiIdem, MKApiLimit, MKApiScope, MKUpCfg, MKUpCore,
   MKGlobT, MKCfgAbs, MKRCfgMK, MKCfgNew, MKRCfgRA, MKCfgQB, MKCfgSB, MKComAbs, MKSess, MKApiTok, MKApiData, MKApiMetrics, MKQwkApi;
 
 Const
@@ -51,7 +51,7 @@ Var
 Procedure Log(S: String);
   Begin
   S := 'api: ' + S + #10;
-  fpWrite(2, S[1], Length(S));
+  fdWrite(2, @S[1], Length(S));
   End;
 
 
@@ -255,7 +255,7 @@ Function CountNodes: Integer;
       Try
         mfLoadList(L, Dir + '/' + SR.Name);
         Pid := L.Values['pid'];
-        If (StrToIntDef(Pid, 0) > 0) And ((fpKill(StrToInt(Pid), 0) = 0) Or (fpGetErrno = ESysEPERM)) Then
+        If (StrToIntDef(Pid, 0) > 0) And procAlive(StrToInt(Pid)) Then
           Inc(Result);
       Except
         i := 0;
@@ -493,7 +493,7 @@ Function SpoolName(Const Kind: String): String;
     D := Config^.GetBbsPath + 'tmp/';
   If Not mfDirExists(D) Then
     D := GetTempDir;
-  Result := IncludeTrailingPathDelimiter(D) + 'api' + IntToStr(fpGetPid) + '.' + Kind;
+  Result := IncludeTrailingPathDelimiter(D) + 'api' + IntToStr(MKProcessID) + '.' + Kind;
   End;
 
 

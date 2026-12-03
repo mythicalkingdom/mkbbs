@@ -311,7 +311,7 @@ Type PktMsgPtr = ^PktMsgObj;
 Implementation
 
 
-Uses MKFile, MKString, MKCp437, BaseUnix;
+Uses MKFile, MKPlat, MKString, MKCp437;
 
 
 Const
@@ -400,14 +400,14 @@ Function AddrToStr(Var A: AddrType): String;
 Function NextSerial: String;
   {message id serials do not repeat in this process}
   Var
-    T: TTime;
+    T: LongInt;
     L: LongInt;
     S: String;
     i: Word;
     N: LongInt;
 
   Begin
-  T := fpTime;
+  T := MKUnixTime;
   L := T;
   If L <= LastSerial Then
     L := LastSerial + 1;
