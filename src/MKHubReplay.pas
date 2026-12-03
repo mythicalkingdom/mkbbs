@@ -61,7 +61,7 @@ Function ReplayMatch(Pattern, Text: AnsiString; Var Partial: Boolean): Boolean;
 
 Implementation
 
-Uses MKString, MKPlat;
+Uses MKFile, MKString, MKPlat;
 
 Const
   Stars = '********';
@@ -140,9 +140,9 @@ Constructor ReplayComObj.InitFile(FileName: String; Var Ok: Boolean);
   Hung := False;
   Starved := 0;
   Ok := False;
-  Assign(F, FileName);
+  mfAssign(F, FileName);
   {$I-}
-  Reset(F, 1);
+  mfReset(F, 1);
   {$I+}
   If IoResult <> 0 Then
     Exit;

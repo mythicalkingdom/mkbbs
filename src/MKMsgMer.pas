@@ -2137,9 +2137,9 @@ Function MerlinMsgObj.CreateMsgBase(MaxMsg: Word; MaxDays: Word): Word;
     Head.BaseMsgId := 1;
     Head.DateCreated := MerUtcNow;
     SetBaseExtra(Head, FormatVer, 0, 1);
-    Assign(F, MInfo^.FN);
+    mfAssign(F, MInfo^.FN);
     FileMode := fmReadWrite + fmDenyNone;
-    ReWrite(F, 1);
+    mfRewrite(F, 1);
     Err := IoResult;
     End;
   If Err = 0 Then
@@ -2195,14 +2195,14 @@ Function MerlinMsgObj.OpenMsgBase: Word;
   If MInfo^.Error = 0 Then
     Begin
     MInfo^.ReadOnly := False;
-    Assign(MInfo^.MsgFile, MInfo^.FN);
+    mfAssign(MInfo^.MsgFile, MInfo^.FN);
     FileMode := fmReadWrite + fmDenyNone;
-    Reset(MInfo^.MsgFile, 1);
+    mfReset(MInfo^.MsgFile, 1);
     Err := IoResult;
     If Err <> 0 Then
       Begin                              {not writable: readers can still go on}
       FileMode := fmReadOnly + fmDenyNone;
-      Reset(MInfo^.MsgFile, 1);
+      mfReset(MInfo^.MsgFile, 1);
       Err := IoResult;
       MInfo^.ReadOnly := (Err = 0);
       End;

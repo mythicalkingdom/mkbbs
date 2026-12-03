@@ -1146,14 +1146,14 @@ Function QwkMsgObj.OpenMsgBase: Word;
       OpenMsgBase := Error;
       Exit;
       End;
-    Assign(F, FN);
+    mfAssign(F, FN);
     FileMode := 2;
-    Reset(F, 1);
+    mfReset(F, 1);
     ReadOnly := False;
     If IoResult <> 0 Then
       Begin
       FileMode := 0;
-      Reset(F, 1);
+      mfReset(F, 1);
       ReadOnly := True;
       End;
     FileMode := 2;
@@ -1241,9 +1241,9 @@ Function QwkMsgObj.CreateMsgBase(MaxMsg: Word; MaxDays: Word): Word;
       CreateMsgBase := Error;
       Exit;
       End;
-    Assign(Fl, FN);
+    mfAssign(Fl, FN);
     FileMode := 2;
-    ReWrite(Fl, 1);
+    mfRewrite(Fl, 1);
     If IoResult <> 0 Then
       Begin
       Error := 1000;

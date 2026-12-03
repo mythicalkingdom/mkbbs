@@ -17,7 +17,7 @@ Unit MKFile;
 
 Interface
 
-Uses Dos;
+Uses Classes, SysUtils, BaseUnix, Dos;                   {Dos last: its names (FindFirst, SearchRec, ...) are the ones used unqualified below}
 
 Const
   fmReadOnly = 0;          {FileMode constants}
@@ -138,6 +138,65 @@ Function  FindOnPath(FN: String; Var OutName: String): Boolean;
 Function  CopyFile(FN1: String; FN2: String): Boolean;
 Function  EraseFile(FN: String): Boolean;
 Function  MakePath(FP: String): Boolean;
+
+
+{ ---- everything that names a file or a folder goes through here ----
+  The program units open, create, erase, rename, look for and list files and folders only with these (and the routines above), never with the
+  run-time library's own calls: one place to change when the platform, the sharing rules or the logging change.  They pass straight on to the
+  run-time library and leave its error reporting as it is (IoResult for the Pascal file variables, DosError for the Dos search, the result
+  for the others).  What happens with an open file (Read, Write, Seek, Close ...) is not here. }
+Procedure mfAssign(Var F: Text; Const N: String); Overload;
+Procedure mfAssign(Var F: File; Const N: String); Overload;
+Procedure mfReset(Var F: Text); Overload;
+Procedure mfReset(Var F: File); Overload;
+Procedure mfReset(Var F: File; RecSize: LongInt); Overload;
+Procedure mfRewrite(Var F: Text); Overload;
+Procedure mfRewrite(Var F: File); Overload;
+Procedure mfRewrite(Var F: File; RecSize: LongInt); Overload;
+Procedure mfAppend(Var F: Text);
+Procedure mfErase(Var F: Text); Overload;
+Procedure mfErase(Var F: File); Overload;
+Procedure mfRename(Var F: Text; Const N: String); Overload;
+Procedure mfRename(Var F: File; Const N: String); Overload;
+Procedure mfChDir(Const D: String);
+Procedure mfMkDir(Const D: String);
+Procedure mfRmDir(Const D: String);
+Procedure mfGetDir(Drive: Byte; Var D: ShortString); Overload;
+Procedure mfGetDir(Drive: Byte; Var D: AnsiString); Overload;
+Function  mfFileExists(Const N: String): Boolean;       {a file, not a folder (the run-time library's FileExists)}
+Function  mfDirExists(Const N: String): Boolean;        {a folder (DirectoryExists)}
+Function  mfDeleteFile(Const N: String): Boolean;
+Function  mfRenameFile(Const Old, New: String): Boolean;
+Function  mfForceDirs(Const D: String): Boolean;
+Function  mfExpand(Const N: String): String;
+Function  mfOpenStream(Const N: String; Mode: Word): TFileStream;
+Procedure mfLoadList(L: TStrings; Const N: String);
+Procedure mfSaveList(L: TStrings; Const N: String);
+Procedure mfFindFirst(Const Path: String; Attr: Word; Var SR: SearchRec); Overload;
+Procedure mfFindNext(Var SR: SearchRec); Overload;
+Procedure mfFindClose(Var SR: SearchRec); Overload;
+Function  mfFindFirst(Const Path: String; Attr: LongInt; Var SR: TSearchRec): LongInt; Overload;
+Function  mfFindNext(Var SR: TSearchRec): LongInt; Overload;
+Procedure mfFindClose(Var SR: TSearchRec); Overload;
+Function  mfFileOpen(Const N: String; Mode: LongInt): THandle;
+Function  mfFpOpen(Const N: String; Flags: LongInt): LongInt; Overload;
+Function  mfFpOpen(Const N: String; Flags: LongInt; Mode: LongInt): LongInt; Overload;
+Function  mfFpStat(Const N: String; Var Info: Stat): LongInt;
+Function  mfFpLStat(Const N: String; Var Info: Stat): LongInt;
+Function  mfFpUnlink(Const N: String): LongInt;
+Function  mfFpRename(Const Old, New: String): LongInt;
+Function  mfFpAccess(Const N: String; Mode: LongInt): LongInt;
+Function  mfFpMkDir(Const N: String; Mode: LongInt): LongInt;
+Function  mfFpRmDir(Const N: String): LongInt;
+Function  mfFpChDir(Const N: String): LongInt;
+Function  mfFpChmod(Const N: String; Mode: LongInt): LongInt;
+Function  mfFpSymlink(Const Target, Link: String): LongInt;
+Function  mfFpReadLink(Const N: String): String;
+Function  mfFpChown(Const N: String; Owner: TUid; Group: TGid): LongInt;
+Function  mfFpUtime(Const N: String; Times: PUtimBuf): LongInt;
+Function  mfFileSetDate(Const N: String; Age: LongInt): LongInt;
+Function  mfSetCurrentDir(Const D: String): Boolean;
+Function  mfGetCurrentDir: String;
 
 
 Implementation
@@ -1177,6 +1236,320 @@ Function  MakePath(FP: String): Boolean;
       End;
     End;
   MakePath := DirExist(FP);
+  End;
+
+
+{ ---- the name based routines ---- }
+
+Procedure mfAssign(Var F: Text; Const N: String);
+  Begin
+  System.Assign(F, N);
+  End;
+
+
+Procedure mfAssign(Var F: File; Const N: String);
+  Begin
+  System.Assign(F, N);
+  End;
+
+
+Procedure mfReset(Var F: Text);
+  Begin
+  System.Reset(F);
+  End;
+
+
+Procedure mfReset(Var F: File);
+  Begin
+  System.Reset(F);
+  End;
+
+
+Procedure mfReset(Var F: File; RecSize: LongInt);
+  Begin
+  System.Reset(F, RecSize);
+  End;
+
+
+Procedure mfRewrite(Var F: Text);
+  Begin
+  System.Rewrite(F);
+  End;
+
+
+Procedure mfRewrite(Var F: File);
+  Begin
+  System.Rewrite(F);
+  End;
+
+
+Procedure mfRewrite(Var F: File; RecSize: LongInt);
+  Begin
+  System.Rewrite(F, RecSize);
+  End;
+
+
+Procedure mfAppend(Var F: Text);
+  Begin
+  System.Append(F);
+  End;
+
+
+Procedure mfErase(Var F: Text);
+  Begin
+  System.Erase(F);
+  End;
+
+
+Procedure mfErase(Var F: File);
+  Begin
+  System.Erase(F);
+  End;
+
+
+Procedure mfRename(Var F: Text; Const N: String);
+  Begin
+  System.Rename(F, N);
+  End;
+
+
+Procedure mfRename(Var F: File; Const N: String);
+  Begin
+  System.Rename(F, N);
+  End;
+
+
+Procedure mfChDir(Const D: String);
+  Begin
+  System.ChDir(D);
+  End;
+
+
+Procedure mfMkDir(Const D: String);
+  Begin
+  System.MkDir(D);
+  End;
+
+
+Procedure mfRmDir(Const D: String);
+  Begin
+  System.RmDir(D);
+  End;
+
+
+Procedure mfGetDir(Drive: Byte; Var D: ShortString);
+  Begin
+  System.GetDir(Drive, D);
+  End;
+
+
+Procedure mfGetDir(Drive: Byte; Var D: AnsiString);
+  Begin
+  System.GetDir(Drive, D);
+  End;
+
+
+Function mfFileExists(Const N: String): Boolean;
+  Begin
+  mfFileExists := SysUtils.FileExists(N);
+  End;
+
+
+Function mfDirExists(Const N: String): Boolean;
+  Begin
+  mfDirExists := SysUtils.DirectoryExists(N);
+  End;
+
+
+Function mfDeleteFile(Const N: String): Boolean;
+  Begin
+  mfDeleteFile := SysUtils.DeleteFile(N);
+  End;
+
+
+Function mfRenameFile(Const Old, New: String): Boolean;
+  Begin
+  mfRenameFile := SysUtils.RenameFile(Old, New);
+  End;
+
+
+Function mfForceDirs(Const D: String): Boolean;
+  Begin
+  mfForceDirs := SysUtils.ForceDirectories(D);
+  End;
+
+
+Function mfExpand(Const N: String): String;
+  Begin
+  mfExpand := SysUtils.ExpandFileName(N);
+  End;
+
+
+Function mfOpenStream(Const N: String; Mode: Word): TFileStream;
+  Begin
+  mfOpenStream := TFileStream.Create(N, Mode);
+  End;
+
+
+Procedure mfLoadList(L: TStrings; Const N: String);
+  Begin
+  L.LoadFromFile(N);
+  End;
+
+
+Procedure mfSaveList(L: TStrings; Const N: String);
+  Begin
+  L.SaveToFile(N);
+  End;
+
+
+Procedure mfFindFirst(Const Path: String; Attr: Word; Var SR: SearchRec);
+  Begin
+  Dos.FindFirst(Path, Attr, SR);
+  End;
+
+
+Procedure mfFindNext(Var SR: SearchRec);
+  Begin
+  Dos.FindNext(SR);
+  End;
+
+
+Procedure mfFindClose(Var SR: SearchRec);
+  Begin
+  Dos.FindClose(SR);
+  End;
+
+
+Function mfFindFirst(Const Path: String; Attr: LongInt; Var SR: TSearchRec): LongInt;
+  Begin
+  mfFindFirst := SysUtils.FindFirst(Path, Attr, SR);
+  End;
+
+
+Function mfFindNext(Var SR: TSearchRec): LongInt;
+  Begin
+  mfFindNext := SysUtils.FindNext(SR);
+  End;
+
+
+Procedure mfFindClose(Var SR: TSearchRec);
+  Begin
+  SysUtils.FindClose(SR);
+  End;
+
+
+Function mfFileOpen(Const N: String; Mode: LongInt): THandle;
+  Begin
+  mfFileOpen := SysUtils.FileOpen(N, Mode);
+  End;
+
+
+Function mfFpOpen(Const N: String; Flags: LongInt): LongInt;
+  Begin
+  mfFpOpen := BaseUnix.fpOpen(N, Flags);
+  End;
+
+
+Function mfFpOpen(Const N: String; Flags: LongInt; Mode: LongInt): LongInt;
+  Begin
+  mfFpOpen := BaseUnix.fpOpen(N, Flags, Mode);
+  End;
+
+
+Function mfFpStat(Const N: String; Var Info: Stat): LongInt;
+  Begin
+  mfFpStat := BaseUnix.fpStat(N, Info);
+  End;
+
+
+Function mfFpLStat(Const N: String; Var Info: Stat): LongInt;
+  Begin
+  mfFpLStat := BaseUnix.fpLStat(N, Info);
+  End;
+
+
+Function mfFpUnlink(Const N: String): LongInt;
+  Begin
+  mfFpUnlink := BaseUnix.fpUnlink(N);
+  End;
+
+
+Function mfFpRename(Const Old, New: String): LongInt;
+  Begin
+  mfFpRename := BaseUnix.fpRename(Old, New);
+  End;
+
+
+Function mfFpAccess(Const N: String; Mode: LongInt): LongInt;
+  Begin
+  mfFpAccess := BaseUnix.fpAccess(N, Mode);
+  End;
+
+
+Function mfFpMkDir(Const N: String; Mode: LongInt): LongInt;
+  Begin
+  mfFpMkDir := BaseUnix.fpMkdir(N, Mode);
+  End;
+
+
+Function mfFpRmDir(Const N: String): LongInt;
+  Begin
+  mfFpRmDir := BaseUnix.fpRmdir(N);
+  End;
+
+
+Function mfFpChDir(Const N: String): LongInt;
+  Begin
+  mfFpChDir := BaseUnix.fpChdir(N);
+  End;
+
+
+Function mfFpChmod(Const N: String; Mode: LongInt): LongInt;
+  Begin
+  mfFpChmod := BaseUnix.fpChmod(N, Mode);
+  End;
+
+
+Function mfFpSymlink(Const Target, Link: String): LongInt;
+  Begin
+  mfFpSymlink := BaseUnix.fpSymlink(PChar(AnsiString(Target)), PChar(AnsiString(Link)));
+  End;
+
+
+Function mfFpReadLink(Const N: String): String;
+  Begin
+  mfFpReadLink := BaseUnix.fpReadLink(N);
+  End;
+
+
+Function mfFpChown(Const N: String; Owner: TUid; Group: TGid): LongInt;
+  Begin
+  mfFpChown := BaseUnix.fpChown(N, Owner, Group);
+  End;
+
+
+Function mfFpUtime(Const N: String; Times: PUtimBuf): LongInt;
+  Begin
+  mfFpUtime := BaseUnix.fpUtime(N, Times);
+  End;
+
+
+Function mfFileSetDate(Const N: String; Age: LongInt): LongInt;
+  Begin
+  mfFileSetDate := SysUtils.FileSetDate(N, Age);
+  End;
+
+
+Function mfSetCurrentDir(Const D: String): Boolean;
+  Begin
+  mfSetCurrentDir := SysUtils.SetCurrentDir(D);
+  End;
+
+
+Function mfGetCurrentDir: String;
+  Begin
+  mfGetCurrentDir := SysUtils.GetCurrentDir;
   End;
 
 

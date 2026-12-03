@@ -99,9 +99,9 @@ Function ReadSrif(Const Name: String): Boolean;
   AnsFile := '';
   Secure := False;
   GotAka := False;
-  Assign(F, Name);
+  mfAssign(F, Name);
   FileMode := 0;
-  Reset(F);
+  mfReset(F);
   If IoResult <> 0 Then
     Exit;
   While Not Eof(F) Do
@@ -201,10 +201,10 @@ Function FileSizeOf(Const P: String): LongInt;
 
   Begin
   FileSizeOf := -1;
-  FindFirst(P, AnyFile, SR);
+  mfFindFirst(P, AnyFile, SR);
   If DosError = 0 Then
     FileSizeOf := SR.Size;
-  FindClose(SR);
+  mfFindClose(SR);
   End;
 
 
@@ -264,7 +264,7 @@ Function FileTime(Const P: String): Int64;
 
   Begin
   FileTime := 0;
-  If fpStat(P, St) = 0 Then
+  If mfFpStat(P, St) = 0 Then
     FileTime := St.st_mtime;
   End;
 
@@ -291,7 +291,7 @@ Function AddMatching(Dir, Pattern, Req: String): Word;
   Found := 0;
   More := True;
   Dir := WithSlash(Dir);
-  FindFirst(Dir + '*', AnyFile, SR);
+  mfFindFirst(Dir + '*', AnyFile, SR);
   While (DosError = 0) And More Do
     Begin
     If (SR.Attr And Directory) = 0 Then
@@ -304,9 +304,9 @@ Function AddMatching(Dir, Pattern, Req: String): Word;
           More := AddFile(Dir + SR.Name, False, Req);
           End;
         End;
-    FindNext(SR);
+    mfFindNext(SR);
     End;
-  FindClose(SR);
+  mfFindClose(SR);
   AddMatching := Found;
   End;
 
@@ -372,7 +372,7 @@ Function SearchAreas(Pattern, Req: String): Word;
       Else If AreaAllowed(i) Then
         Begin
         AddName(Searched, Config^.GetFileAreaName(i));
-        If fpStat(AbsPath(Config^.GetFileAreaPath(i)), St) <> 0 Then
+        If mfFpStat(AbsPath(Config^.GetFileAreaPath(i)), St) <> 0 Then
           AddName(Missing, Config^.GetFileAreaName(i) + ' (' + Config^.GetFileAreaPath(i) + ')');
         Found := Found + AddMatching(AbsPath(Config^.GetFileAreaPath(i)), Pattern, Req);
         End
@@ -407,8 +407,8 @@ Function MakeList(Name: String; Var ListPath: String): Boolean;
   If GetEnv('MKBINK_TMP') <> '' Then
     Dir := WithSlash(GetEnv('MKBINK_TMP'));       {the one place whose files may be deleted after they were sent}
   ListPath := Dir + Lower(Name) + '.lst';
-  Assign(T, ListPath);
-  Rewrite(T);
+  mfAssign(T, ListPath);
+  mfRewrite(T);
   If IoResult <> 0 Then
     Exit;
   WriteLn(T, 'Files that can be requested from ', Config^.GetBbsName);
@@ -442,8 +442,8 @@ Procedure LoadMagic;
   MagicN := 0;
   If M^.ReqMagicFile = '' Then
     Exit;
-  Assign(T, AbsPath(M^.ReqMagicFile));
-  Reset(T);
+  mfAssign(T, AbsPath(M^.ReqMagicFile));
+  mfReset(T);
   If IoResult <> 0 Then
     Begin
     LogLine('cannot read the magic names file ' + AbsPath(M^.ReqMagicFile));
@@ -512,7 +512,7 @@ Procedure MakeDirs(Path: String);
   For i := 2 To Length(Path) Do
     If Path[i] = '/' Then
       Begin
-      MkDir(Copy(Path, 1, i - 1));
+      mfMkDir(Copy(Path, 1, i - 1));
       If IoResult <> 0 Then;
       End;
   End;
@@ -538,8 +538,8 @@ Procedure WriteNote;
   MakeDirs(Dir);
   GetTime(Hh, Mm, Ss, Hs);
   Name := Dir + Long2Str(Hh * 3600 + Mm * 60 + Ss) + '-' + Long2Str(Random(100000)) + '.note';
-  Assign(T, Name);
-  Rewrite(T);
+  mfAssign(T, Name);
+  mfRewrite(T);
   If IoResult <> 0 Then
     Begin
     LogLine('cannot write the note ' + Name);
@@ -728,8 +728,8 @@ If Config^.GetError <> 0 Then
 New(M);
 Config^.GetMailer(M^);
 FillChar(Requester, SizeOf(Requester), 0);
-Assign(Ans, AnsFile);
-Rewrite(Ans);
+mfAssign(Ans, AnsFile);
+mfRewrite(Ans);
 If IoResult <> 0 Then
   Begin
   WriteLn('mkfreq: cannot write ', AnsFile);
@@ -771,9 +771,9 @@ TotalBytes := 0;
 LoadMagic;
 LogLine(Who + ' (' + Copy('unsecure', 1 + 2 * Ord(Secure), 8 - 2 * Ord(Secure)) + Copy(', SRIF', 1, 6 * Ord(SrifMode)) + ', level ' + Long2Str(Profile.Level) + ')');
 {the request file: lines end in CR (the spec), LF or CR LF}
-Assign(F, ReqFile);
+mfAssign(F, ReqFile);
 FileMode := 0;
-Reset(F, 1);
+mfReset(F, 1);
 If IoResult <> 0 Then
   Begin
   WriteLn('mkfreq: cannot read the request ', ReqFile);

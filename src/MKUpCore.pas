@@ -42,12 +42,12 @@ Procedure ULog(Const S: String);
 
 Function MoveFile(Const From, To_: String): Boolean;
   Begin
-  MoveFile := RenameFile(From, To_);
-  If Not FileExists(To_) Then
+  MoveFile := mfRenameFile(From, To_);
+  If Not mfFileExists(To_) Then
     Begin
     If CopyFile(From, To_) Then
       Begin
-      DeleteFile(From);
+      mfDeleteFile(From);
       MoveFile := True;
       End;
     End;
@@ -63,7 +63,7 @@ Function FindProgram(Const Prog: String): String;
   Begin
   If Pos('/', Prog) > 0 Then
     Begin
-    If FileExists(Prog) Then
+    If mfFileExists(Prog) Then
       FindProgram := Prog
     Else
       FindProgram := '';
@@ -186,7 +186,7 @@ Function RunTool(Cfg: TUpCfg; Const Cmd, Work, FileName: String; Out Output: Str
     Finally
       PR.Free;
       If Sandboxed Then
-        DeleteFile(Script);
+        mfDeleteFile(Script);
     End;
   Finally
     Args.Free;
@@ -283,15 +283,15 @@ Procedure Quarantine(Const QDir, Path, Clean, Reason, Output: String; Area: Word
   Begin
   If QDir = '' Then
     Begin
-    DeleteFile(Path);
+    mfDeleteFile(Path);
     Exit;
     End;
-  ForceDirectories(QDir);
+  mfForceDirs(QDir);
   Stamp := FormatDateTime('yyyymmdd-hhnnss', Now);
   Dest := IncludeTrailingPathDelimiter(QDir) + Stamp + '-' + Clean;
   If Not MoveFile(Path, Dest) Then
     Begin
-    DeleteFile(Path);
+    mfDeleteFile(Path);
     Exit;
     End;
   N := TStringList.Create;
@@ -307,7 +307,7 @@ Procedure Quarantine(Const QDir, Path, Clean, Reason, Output: String; Area: Word
       N.Add(Copy(Output, 1, 2000));
       End;
     Try
-      N.SaveToFile(Dest + '.why');
+      mfSaveList(N, Dest + '.why');
     Except
     End;
   Finally
@@ -420,7 +420,7 @@ Function ApiUpload(Area: Integer; Const UserName, FileName, BodyFile, DescText: 
     Exit;
     End;
   Dir := WithBackSlash(Config^.GetFileAreaPath(Area));
-  If (Dir = '') Or Not DirectoryExists(Dir) Then
+  If (Dir = '') Or Not mfDirExists(Dir) Then
     Begin
     Code := 503;
     Err := 'the folder of the file area is not there';
@@ -571,7 +571,7 @@ Function ApiUpload(Area: Integer; Const UserName, FileName, BodyFile, DescText: 
     If Work <> '' Then
       Begin
       CleanDir(Work);
-      RmDir(ExcludeTrailingPathDelimiter(Work));
+      mfRmDir(ExcludeTrailingPathDelimiter(Work));
       If IoResult <> 0 Then;
       End;
     Cfg.Free;

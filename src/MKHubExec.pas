@@ -32,7 +32,7 @@ Function HubExecWords(Line: String; Var Words: Array Of String; Max: Word): Word
 
 Implementation
 
-Uses BaseUnix, Unix, SysUtils;
+Uses MKFile, BaseUnix, Unix, SysUtils;
 
 Const
   MaxVars = 30;
@@ -215,7 +215,7 @@ Function FindProgram(Name, Dir: String): String;
     Delete(P, 1, i);
     If D = '' Then
       D := '.';
-    If FileExists(IncludeTrailingPathDelimiter(D) + Name) Then
+    If mfFileExists(IncludeTrailingPathDelimiter(D) + Name) Then
       Begin
       FindProgram := IncludeTrailingPathDelimiter(D) + Name;
       Exit;
@@ -253,12 +253,12 @@ Function HubExecRun(Line, Dir: String; Secs: LongInt; Var Output: AnsiString): L
   For i := 0 To N - 1 Do
     ArgS[i] := Subst(W[i]);
   Prog := FindProgram(ArgS[0], Dir);
-  If Not FileExists(Prog) Then
+  If Not mfFileExists(Prog) Then
     Begin
     Output := 'cannot run ' + Prog + ': no such file';
     Exit;
     End;
-  If fpAccess(Prog, X_OK) <> 0 Then
+  If mfFpAccess(Prog, X_OK) <> 0 Then
     Begin
     Output := 'cannot run ' + Prog + ': not executable';
     Exit;
@@ -303,7 +303,7 @@ Function HubExecRun(Line, Dir: String; Secs: LongInt; Var Output: AnsiString): L
     fpDup2(Pipe[1], 2);
     If Pipe[1] > 2 Then
       fpClose(Pipe[1]);
-    k := fpOpen('/dev/null', O_RDONLY);
+    k := mfFpOpen('/dev/null', O_RDONLY);
     If k <> 0 Then
       Begin
       fpDup2(k, 0);
@@ -311,7 +311,7 @@ Function HubExecRun(Line, Dir: String; Secs: LongInt; Var Output: AnsiString): L
         fpClose(k);
       End;
     If Dir <> '' Then
-      If fpChdir(Dir) <> 0 Then;
+      If mfFpChDir(Dir) <> 0 Then;
     fpExecve(Prog, PPChar(@Argv[0]), PPChar(@Envv[0]));
     fpExit(127);
     End;

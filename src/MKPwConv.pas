@@ -81,18 +81,18 @@ Procedure Expand;
     End;
   Recs := SizeFile(FN) Div Old;
   {the old file is kept: renamed, then the new one is written next to it}
-  Assign(Fi, FN);
-  Rename(Fi, Bak);
+  mfAssign(Fi, FN);
+  mfRename(Fi, Bak);
   If IoResult <> 0 Then
     Begin
     WriteLn('Cannot rename ', FN);
     Halt(1);
     End;
-  Assign(Fi, Bak);
+  mfAssign(Fi, Bak);
   FileMode := 0;
-  Reset(Fi, 1);
-  Assign(Fo, FN);
-  Rewrite(Fo, 1);
+  mfReset(Fi, 1);
+  mfAssign(Fo, FN);
+  mfRewrite(Fo, 1);
   If IoResult <> 0 Then
     Begin
     WriteLn('Cannot write ', FN);
@@ -132,13 +132,13 @@ Function CopyFile(Src, Dst: String): Boolean;
 
   Begin
   CopyFile := False;
-  Assign(Fi, Src);
+  mfAssign(Fi, Src);
   FileMode := 0;
-  Reset(Fi, 1);
+  mfReset(Fi, 1);
   If IoResult <> 0 Then
     Exit;
-  Assign(Fo, Dst);
-  Rewrite(Fo, 1);
+  mfAssign(Fo, Dst);
+  mfRewrite(Fo, 1);
   If IoResult <> 0 Then
     Begin
     Close(Fi);

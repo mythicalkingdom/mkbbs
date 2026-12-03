@@ -471,8 +471,8 @@ Procedure LowName(Const U, L: String);
   Begin
   If FileExist(U) And (Not FileExist(L)) Then
     Begin
-    Assign(F, U);
-    Rename(F, L);
+    mfAssign(F, U);
+    mfRename(F, L);
     If IoResult <> 0 Then;
     End;
   End;

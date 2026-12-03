@@ -18,7 +18,7 @@ Program MKBan;
      check says what bans the address or name and exits 0 when it is banned, 1 when it is not.  The address list is read by mklisten when the file changes (no restart).
 }
 
-Uses SysUtils, Classes, BaseUnix, Unix, DateUtils,
+Uses MKFile, SysUtils, Classes, BaseUnix, Unix, DateUtils,
   MKGlobT, MKCfgAbs, MKRCfgMK, MKCfgNew, MKRCfgRA, MKCfgQB, MKCfgSB, MKNet, MKBanList;
 
 Var
@@ -131,9 +131,9 @@ While i <= ParamCount Do
     Inc(i);
     If i > ParamCount Then
       Usage;
-    If A = '-l' Then CfgFile := ExpandFileName(ParamStr(i))
-    Else If A = '-f' Then ListFile := ExpandFileName(ParamStr(i))
-    Else ConfDir := ExpandFileName(ParamStr(i));
+    If A = '-l' Then CfgFile := mfExpand(ParamStr(i))
+    Else If A = '-f' Then ListFile := mfExpand(ParamStr(i))
+    Else ConfDir := mfExpand(ParamStr(i));
     End
   Else
     Args.Add(A);

@@ -205,21 +205,21 @@ Procedure RemoveTree(Const Dir: String);
     St: Stat;
 
   Begin
-  If FindFirst(IncludeTrailingPathDelimiter(Dir) + '*', faAnyFile, SR) = 0 Then
+  If mfFindFirst(IncludeTrailingPathDelimiter(Dir) + '*', faAnyFile, SR) = 0 Then
     Begin
     Repeat
       If (SR.Name <> '.') And (SR.Name <> '..') Then
         Begin
         P := IncludeTrailingPathDelimiter(Dir) + SR.Name;
-        If (fpLStat(P, St) = 0) And fpS_ISDIR(St.st_mode) Then
+        If (mfFpLStat(P, St) = 0) And fpS_ISDIR(St.st_mode) Then
           RemoveTree(P)
         Else
-          fpUnlink(P);
+          mfFpUnlink(P);
         End;
-    Until FindNext(SR) <> 0;
-    FindClose(SR);
+    Until mfFindNext(SR) <> 0;
+    mfFindClose(SR);
     End;
-  fpRmDir(Dir);
+  mfFpRmDir(Dir);
   End;
 
 
@@ -310,14 +310,14 @@ Function SwitchArea(A: Word; Const Dst: String): String;
     End;
   If InUseJson Then
     Begin
-    If FileExists(Dir + 'config.mk') Then
+    If mfFileExists(Dir + 'config.mk') Then
       Begin
       Obj := New(MKCfgObjPtr, Init);
       E := SwitchStore(Obj, A, Fid, 'config.mk');
       Dispose(Obj, Done);
       End;
     End
-  Else If FileExists(JsonConfigFile(Dir)) Then
+  Else If mfFileExists(JsonConfigFile(Dir)) Then
     Begin
     Obj := New(MKJsonCfgObjPtr, Init);
     E := SwitchStore(Obj, A, Fid, 'bbsconfig.json');
@@ -564,10 +564,10 @@ Procedure WriteMap(A: Word);
 
   Begin
   Dir := IncludeTrailingPathDelimiter(Config^.GetBbsPath) + 'convmap';
-  ForceDirectories(Dir);
-  AssignFile(F, Dir + '/area' + IntToStr(A) + '.map');
+  mfForceDirs(Dir);
+  mfAssign(F, Dir + '/area' + IntToStr(A) + '.map');
   {$I-}
-  ReWrite(F);
+  mfRewrite(F);
   {$I+}
   If IOResult <> 0 Then
     Begin
@@ -614,7 +614,7 @@ Function CallersOnLine: String;
   Begin
   CallersOnLine := '';
   Fn := IncludeTrailingPathDelimiter(Config^.GetBbsPath) + 'useron.bbs';
-  If Not FileExists(Fn) Then
+  If Not mfFileExists(Fn) Then
     Exit;
   N := SizeFile(Fn) Div SizeOf(UserOnType);
   For k := 0 To N - 1 Do
@@ -640,7 +640,7 @@ Function CopyLastRead(Src, Dst: String; Write: Boolean): LongInt;
   Begin
   CopyLastRead := 0;
   Fn := Config^.FindBbsFile('users.bbs') + 'users.bbs';
-  If Not FileExists(Fn) Then
+  If Not mfFileExists(Fn) Then
     Exit;
   If Not OpenMsgArea(S, Src) Then
     Begin
@@ -714,7 +714,7 @@ Procedure DoArea(A: Word);
   If Dry Then
     Begin
     Tmp := Scratch(IntToStr(A));
-    ForceDirectories(Tmp);
+    mfForceDirs(Tmp);
     Dst := DestId(A, Tmp);
     End
   Else
@@ -726,7 +726,7 @@ Procedure DoArea(A: Word);
     Exit;
     End;
   If (Not Dry) And (UpCase(DestType) <> 'H') Then
-    ForceDirectories(ExtractFilePath(Copy(Dst, 2, 255)));
+    mfForceDirs(ExtractFilePath(Copy(Dst, 2, 255)));
   N := Convert(A, Src, Dst, Cut, Err);
   If Dry And (Tmp <> '') Then
     RemoveTree(Tmp);
@@ -814,7 +814,7 @@ While i <= ParamCount Do
   Else If A = '-c' Then
     Begin
     Inc(i);
-    ConfDir := ExpandFileName(ParamStr(i));
+    ConfDir := mfExpand(ParamStr(i));
     End
   Else If A = '-a' Then
     Begin

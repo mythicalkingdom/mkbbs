@@ -63,7 +63,7 @@ Function SetLine(Const FileName: String; Line: Integer; Const NewText: String): 
 
 Implementation
 
-Uses SysUtils;
+Uses MKFile, SysUtils;
 
 
 Constructor TDoorCfg.Create;
@@ -132,7 +132,7 @@ Procedure TDoorCfg.Load(Const Path: String);
   L := TStringList.Create;
   Try
     Try
-      L.LoadFromFile(Path);
+      mfLoadList(L, Path);
     Except
       Exit;
     End;
@@ -294,7 +294,7 @@ Function SetLine(Const FileName: String; Line: Integer; Const NewText: String): 
   L := TStringList.Create;
   Try
     Try
-      L.LoadFromFile(FileName);
+      mfLoadList(L, FileName);
     Except
       Exit;
     End;
@@ -304,7 +304,7 @@ Function SetLine(Const FileName: String; Line: Integer; Const NewText: String): 
     For i := 0 To L.Count - 1 Do
       S := S + TrimRight(L[i]) + #13#10;
     {written as it is: SaveToFile would end the lines with LF}
-    With TFileStream.Create(FileName, fmCreate) Do
+    With mfOpenStream(FileName, fmCreate) Do
       Try
         If Length(S) > 0 Then
           WriteBuffer(S[1], Length(S));

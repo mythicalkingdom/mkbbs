@@ -51,7 +51,7 @@ Function Sha1OfFile(const FileName: String; var Hex: String): Boolean;
 
 Implementation
 
-Uses sha1;
+Uses MKFile, sha1;
 
 Const
   Blk = 512;
@@ -68,7 +68,7 @@ function Sha1OfFile(const FileName: String; var Hex: String): Boolean;
   Begin
   Sha1OfFile := False;
   Try
-    F := TFileStream.Create(FileName, fmOpenRead Or fmShareDenyNone);
+    F := mfOpenStream(FileName, fmOpenRead Or fmShareDenyNone);
   Except
     Exit;
   End;
@@ -198,7 +198,7 @@ function TTarWriter.AddFile(const DiskPath, ArcName: String; var Sha: String; va
   If Failed Then
     Exit;
   Try
-    F := TFileStream.Create(DiskPath, fmOpenRead Or fmShareDenyNone);
+    F := mfOpenStream(DiskPath, fmOpenRead Or fmShareDenyNone);
   Except
     On E: Exception Do
       Begin
@@ -209,7 +209,7 @@ function TTarWriter.AddFile(const DiskPath, ArcName: String; var Sha: String; va
   Want := F.Size;
   MT := 0;
   Mode := &644;
-  If fpStat(DiskPath, St) = 0 Then
+  If mfFpStat(DiskPath, St) = 0 Then
     Begin
     MT := St.st_mtime;
     Mode := St.st_mode And 4095;

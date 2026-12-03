@@ -320,10 +320,10 @@ Procedure DoCDRom(CtlName: String; DirPath: String);
   Begin
   Finished := False;
   AddBackSlash(DirPath);
-  Assign(OFile, DirPath + CtlName + '.dat');
+  mfAssign(OFile, DirPath + CtlName + '.dat');
   FileMode := fmReadOnly + fmDenyNone;
   If shReset(Ofile, SizeOf(NameRec)) Then;
-  Assign(CFile, DirPath + CtlName + '.ctl');
+  mfAssign(CFile, DirPath + CtlName + '.ctl');
   FileMode := fmReadOnly + fmDenyNone;
   If shReset(CFile, SizeOf(CtlRec)) Then;
   User.DisplayAttr(Config^.GetSystemColor(1));

@@ -28,7 +28,7 @@ Program MKUserPack;
      The exit code: 0 done (or nothing to do), 1 not usable, 3 refused (something is running).
 }
 
-Uses SysUtils, Classes, BaseUnix, Unix,
+Uses MKFile, SysUtils, Classes, BaseUnix, Unix,
   MKGlobT, MKCfgAbs, MKRCfgMK, MKCfgNew, MKRCfgRA, MKCfgQB, MKCfgSB, MKPwd, MKMsgAbs, MKOpen;
 
 Var
@@ -58,14 +58,14 @@ Function Running(Dir: String): Boolean;
   Result := False;
   If Dir = '' Then
     Exit;
-  If FindFirst('/proc/*', faDirectory, SR) = 0 Then
+  If mfFindFirst('/proc/*', faDirectory, SR) = 0 Then
     Begin
     Repeat
       If (SR.Name[1] In ['0'..'9']) And (StrToIntDef(SR.Name, 0) <> fpGetPid) Then
         Begin
-        Assign(F, '/proc/' + SR.Name + '/comm');
+        mfAssign(F, '/proc/' + SR.Name + '/comm');
         {$I-}
-        Reset(F);
+        mfReset(F);
         {$I+}
         If IOResult = 0 Then
           Begin
@@ -73,10 +73,10 @@ Function Running(Dir: String): Boolean;
           Close(F);
           If (L = 'mklisten') Or (L = 'mk') Then
             Begin
-            Cwd := fpReadLink('/proc/' + SR.Name + '/cwd');
+            Cwd := mfFpReadLink('/proc/' + SR.Name + '/cwd');
             Env := '';
             Try
-              Fs := TFileStream.Create('/proc/' + SR.Name + '/environ', fmOpenRead Or fmShareDenyNone);
+              Fs := mfOpenStream('/proc/' + SR.Name + '/environ', fmOpenRead Or fmShareDenyNone);
               N := Fs.Read(Buf, SizeOf(Buf));
               If N > 0 Then
                 SetString(Env, PChar(@Buf[0]), N);
@@ -89,8 +89,8 @@ Function Running(Dir: String): Boolean;
             End;
           End;
         End;
-    Until FindNext(SR) <> 0;
-    FindClose(SR);
+    Until mfFindNext(SR) <> 0;
+    mfFindClose(SR);
     End;
   End;
 
@@ -103,9 +103,9 @@ Function ReadAll(FN: String; Var Buf: String): Boolean;
   Begin
   Result := False;
   Buf := '';
-  If Not FileExists(FN) Then
+  If Not mfFileExists(FN) Then
     Exit;
-  Fs := TFileStream.Create(FN, fmOpenRead Or fmShareDenyNone);
+  Fs := mfOpenStream(FN, fmOpenRead Or fmShareDenyNone);
   SetLength(Buf, Fs.Size);
   If Fs.Size > 0 Then
     Fs.ReadBuffer(Buf[1], Fs.Size);
@@ -123,16 +123,16 @@ Procedure WriteNew(FN, Data: String);
   Begin
   If ReadAll(FN, Old) Then
     Begin
-    Fs := TFileStream.Create(FN + '.prepack', fmCreate);
+    Fs := mfOpenStream(FN + '.prepack', fmCreate);
     If Old <> '' Then
       Fs.WriteBuffer(Old[1], Length(Old));
     Fs.Free;
     End;
-  Fs := TFileStream.Create(FN + '.new', fmCreate);
+  Fs := mfOpenStream(FN + '.new', fmCreate);
   If Data <> '' Then
     Fs.WriteBuffer(Data[1], Length(Data));
   Fs.Free;
-  If fpRename(FN + '.new', FN) <> 0 Then
+  If mfFpRename(FN + '.new', FN) <> 0 Then
     Die(1, 'cannot replace ' + FN);
   End;
 
@@ -141,7 +141,7 @@ Function Absolute(P: String): String;
   Begin
   If P = '' Then
     Exit('');
-  Result := ExpandFileName(P);
+  Result := mfExpand(P);
   While (Length(Result) > 1) And (Result[Length(Result)] = '/') Do
     Delete(Result, Length(Result), 1);
   End;
@@ -156,7 +156,7 @@ Function MerlinStep(Path: String; Var Map: Array Of LongInt; OldN, NewN: LongInt
 
   Begin
   Result := True;
-  If Not FileExists(Path) Then
+  If Not mfFileExists(Path) Then
     Begin
     If Not Quiet Then
       WriteLn(Path, ': not there (no pointers to move)');
@@ -210,10 +210,10 @@ Function LastReadStep(Dir, MK: String): Integer;
 
   Begin
   Result := 0;
-  If Not FileExists(Dir + 'usermap.txt') Then
+  If Not mfFileExists(Dir + 'usermap.txt') Then
     Die(1, 'no ' + Dir + 'usermap.txt: no pack was made');
   L := TStringList.Create;
-  L.LoadFromFile(Dir + 'usermap.txt');
+  mfLoadList(L, Dir + 'usermap.txt');
   MapId := '';
   OldN := 0;
   NewN := 0;
@@ -259,8 +259,8 @@ Function LastReadStep(Dir, MK: String): Integer;
     Halt(3);
     End;
   St := TStringList.Create;
-  If FileExists(Dir + 'usermap.state') Then
-    St.LoadFromFile(Dir + 'usermap.state');
+  If mfFileExists(Dir + 'usermap.state') Then
+    mfLoadList(St, Dir + 'usermap.state');
   If (St.Count = 0) Or (St[0] <> 'map ' + MapId) Then
     Begin
     St.Clear;                               {the state of an older map: not valid for this one}
@@ -314,7 +314,7 @@ Function LastReadStep(Dir, MK: String): Integer;
         If Not Dry Then
           Begin
           St.Add('done ' + Files[i]);
-          St.SaveToFile(Dir + 'usermap.state');
+          mfSaveList(St, Dir + 'usermap.state');
           End;
         Inc(Done);
         End
@@ -379,7 +379,7 @@ Function LastReadStep(Dir, MK: String): Integer;
       Begin
       WriteNew(F, New_);
       St.Add('done ' + Files[i]);
-      St.SaveToFile(Dir + 'usermap.state');
+      mfSaveList(St, Dir + 'usermap.state');
       WriteLn(F, ': ', Moved, ' block(s) moved, ', Dropped, ' dropped (', Length(Old) Div BlockSize, ' before, ', Length(New_) Div BlockSize, ' after)');
       End;
     Inc(Done);
@@ -435,7 +435,7 @@ While i <= ParamCount Do
   Else If A = '-c' Then
     Begin
     Inc(i);
-    ConfDir := ExpandFileName(ParamStr(i));
+    ConfDir := mfExpand(ParamStr(i));
     End
   Else
     Begin
@@ -591,8 +591,8 @@ Else
       NewIdx := NewIdx + S;
       End;
   { the map first: if the packing stops, the map of the intended pack is there }
-  Map.SaveToFile(Dir + 'usermap.' + Stamp + '.txt');
-  Map.SaveToFile(Dir + 'usermap.txt');
+  mfSaveList(Map, Dir + 'usermap.' + Stamp + '.txt');
+  mfSaveList(Map, Dir + 'usermap.txt');
   WriteNew(UF, NewUsers);
   If Ext <> '' Then
     WriteNew(XF, NewExt);

@@ -129,14 +129,14 @@ Function FindNoCase(D, Name: String): String;
   Begin
   FindNoCase := '';
   L := Low(Name);
-  FindFirst(D + '*', AnyFile, SR);
+  mfFindFirst(D + '*', AnyFile, SR);
   While DosError = 0 Do
     Begin
     If ((SR.Attr And Directory) = 0) And (Low(SR.Name) = L) Then
       FindNoCase := SR.Name;
-    FindNext(SR);
+    mfFindNext(SR);
     End;
-  FindClose(SR);
+  mfFindClose(SR);
   End;
 
 
@@ -146,7 +146,7 @@ Function FileTime(Path: String): LongInt;
 
   Begin
   FileTime := 0;
-  If fpStat(Path, St) = 0 Then
+  If mfFpStat(Path, St) = 0 Then
     FileTime := St.st_mtime;
   End;
 
@@ -158,18 +158,18 @@ Procedure SetFileTime(Path: String; Secs: LongInt);
   Begin
   U.actime := Secs;
   U.modtime := Secs;
-  fpUtime(Path, @U);
+  mfFpUtime(Path, @U);
   End;
 
 
 Function MoveFile(Src, Dst: String): Boolean;
   {rename, or copy and delete when the directories are on different disks}
   Begin
-  If fpRename(Src, Dst) = 0 Then
+  If mfFpRename(Src, Dst) = 0 Then
     MoveFile := True
   Else If CopyFile(Src, Dst) Then
     Begin
-    fpUnlink(Src);
+    mfFpUnlink(Src);
     MoveFile := True;
     End
   Else
@@ -192,9 +192,9 @@ Function IsDupe(D: String; Var T: TicType): Boolean;
 
   Begin
   IsDupe := False;
-  Assign(F, D + 'ticdupe.dat');
+  mfAssign(F, D + 'ticdupe.dat');
   FileMode := 0;
-  Reset(F);
+  mfReset(F);
   If IoResult <> 0 Then
     Exit;
   K := DupeKey(T);
@@ -220,13 +220,13 @@ Procedure AddDupe(D: String; Var T: TicType);
 
   Begin
   Limit := Now_ - DupeDays * 86400;
-  Assign(G, D + 'ticdupe.dat.new');
-  Rewrite(G);
+  mfAssign(G, D + 'ticdupe.dat.new');
+  mfRewrite(G);
   If IoResult <> 0 Then
     Exit;
-  Assign(F, D + 'ticdupe.dat');
+  mfAssign(F, D + 'ticdupe.dat');
   FileMode := 0;
-  Reset(F);
+  mfReset(F);
   If IoResult = 0 Then
     Begin
     While Not Eof(F) Do
@@ -254,7 +254,7 @@ Procedure AddDupe(D: String; Var T: TicType);
   Close(G);
   If IoResult <> 0 Then
     Exit;
-  fpRename(D + 'ticdupe.dat.new', D + 'ticdupe.dat');
+  mfFpRename(D + 'ticdupe.dat.new', D + 'ticdupe.dat');
   End;
 
 
@@ -283,13 +283,13 @@ Procedure ListUpdate(ListName: String; Drop: String; Pattern: Boolean; Name: Str
     Pad: String;
 
   Begin
-  Assign(G, ListName + '.new');
-  Rewrite(G);
+  mfAssign(G, ListName + '.new');
+  mfRewrite(G);
   If IoResult <> 0 Then
     Exit;
-  Assign(F, ListName);
+  mfAssign(F, ListName);
   FileMode := 0;
-  Reset(F);
+  mfReset(F);
   If IoResult = 0 Then
     Begin
     Skipping := False;
@@ -327,7 +327,7 @@ Procedure ListUpdate(ListName: String; Drop: String; Pattern: Boolean; Name: Str
   Close(G);
   If IoResult <> 0 Then
     Exit;
-  fpRename(ListName + '.new', ListName);
+  mfFpRename(ListName + '.new', ListName);
   End;
 
 
@@ -350,7 +350,7 @@ Procedure ToBad(InDir, TicName, FileName: String; Why: String);
   Begin
   B := InDir + 'badtic/';
   If Not DirExist(B) Then
-    MkDir(Copy(B, 1, Length(B) - 1));
+    mfMkDir(Copy(B, 1, Length(B) - 1));
   If IoResult <> 0 Then;
   Say('bad TIC ' + TicName + ': ' + Why);
   Put(TicName);
@@ -434,7 +434,7 @@ Procedure DropOld(D: String; Pattern: String; Keep: String; ListName: String; Va
 
   Begin
   n := 0;
-  FindFirst(D + '*', AnyFile, SR);
+  mfFindFirst(D + '*', AnyFile, SR);
   While (DosError = 0) And (n < 200) Do
     Begin
     If ((SR.Attr And Directory) = 0) And TicMatchName(Pattern, SR.Name) And (Low(SR.Name) <> Low(Keep)) Then
@@ -442,12 +442,12 @@ Procedure DropOld(D: String; Pattern: String; Keep: String; ListName: String; Va
       Inc(n);
       Names[n] := SR.Name;
       End;
-    FindNext(SR);
+    mfFindNext(SR);
     End;
-  FindClose(SR);
+  mfFindClose(SR);
   For i := 1 To n Do
     Begin
-    fpUnlink(D + Names[i]);
+    mfFpUnlink(D + Names[i]);
     Say('  replaced: ' + Names[i] + ' is gone');
     End;
   End;
@@ -482,7 +482,7 @@ Function MakeDirs(D: String): Boolean;
   For i := 2 To Length(D) Do
     If D[i] = '/' Then
       If Not DirExist(Copy(D, 1, i - 1)) Then
-        MkDir(Copy(D, 1, i - 1));
+        mfMkDir(Copy(D, 1, i - 1));
   If IoResult <> 0 Then;
   MakeDirs := DirExist(D);
   End;
@@ -597,15 +597,15 @@ Procedure RemoveDir(D: String);
     SF: SearchRec;
 
   Begin
-  FindFirst(D + '*', AnyFile, SF);
+  mfFindFirst(D + '*', AnyFile, SF);
   While DosError = 0 Do
     Begin
     If (SF.Attr And Directory) = 0 Then
-      fpUnlink(D + SF.Name);
-    FindNext(SF);
+      mfFpUnlink(D + SF.Name);
+    mfFindNext(SF);
     End;
-  FindClose(SF);
-  fpRmDir(D);
+  mfFindClose(SF);
+  mfFpRmDir(D);
   End;
 
 
@@ -641,7 +641,7 @@ Procedure TicCleanSpool;
     If MaxAge = 0 Then
       MaxAge := 14;
     n := 0;
-    FindFirst(S + '*', Directory, SR);
+    mfFindFirst(S + '*', Directory, SR);
     While (DosError = 0) And (n < 400) Do
       Begin
       If ((SR.Attr And Directory) <> 0) And (SR.Name <> '.') And (SR.Name <> '..') And (Pos('-', SR.Name) = 3) Then
@@ -653,16 +653,16 @@ Procedure TicCleanSpool;
           k := 20;
         Secs[n] := Str2Long(Copy(SR.Name, 4, k - 1));
         End;
-      FindNext(SR);
+      mfFindNext(SR);
       End;
-    FindClose(SR);
+    mfFindClose(SR);
     Total := 0;
     For i := 1 To n Do
       Begin
       D := S + Names[i] + '/';
       Sizes[i] := 0;
       Files := 0;
-      FindFirst(D + '*', AnyFile, SF);
+      mfFindFirst(D + '*', AnyFile, SF);
       While DosError = 0 Do
         Begin
         If (SF.Attr And Directory) = 0 Then
@@ -670,12 +670,12 @@ Procedure TicCleanSpool;
           Sizes[i] := Sizes[i] + SF.Size;
           Inc(Files);
           End;
-        FindNext(SF);
+        mfFindNext(SF);
         End;
-      FindClose(SF);
+      mfFindClose(SF);
       If Files = 0 Then
         Begin
-        fpRmDir(D);
+        mfFpRmDir(D);
         Sizes[i] := -1;
         End
       Else If Now_ - Secs[i] > MaxAge * 86400 Then
@@ -822,8 +822,8 @@ Procedure OneTic(InDir, TicName: String; Var R: TicTossResult);
   If IsDupe(InDir, T) Then
     Begin
     Say('TIC ' + TicName + ': ' + T.FileName + ' in ' + T.Area + ' was tossed before: a duplicate');
-    fpUnlink(InDir + TicName);
-    fpUnlink(Path);
+    mfFpUnlink(InDir + TicName);
+    mfFpUnlink(Path);
     Inc(R.Dupes);
     Exit;
     End;
@@ -839,8 +839,8 @@ Procedure OneTic(InDir, TicName: String; Var R: TicTossResult);
     Begin                              {pass-through: no copy for the BBS, the file only goes on}
     PassOn(T, Path, Echo, Sys, R);
     AddDupe(InDir, T);
-    fpUnlink(InDir + TicName);
-    fpUnlink(Path);
+    mfFpUnlink(InDir + TicName);
+    mfFpUnlink(Path);
     Say('passed through ' + T.FileName + ' (' + Long2Str(Size) + ' bytes) of ' + T.Area + ' from ' + AddrStr(A0));
     Inc(R.Passthru);
     Exit;
@@ -869,7 +869,7 @@ Procedure OneTic(InDir, TicName: String; Var R: TicTossResult);
   Old := FindNoCase(D, T.FileName);
   If Old <> '' Then
     Begin
-    fpUnlink(D + Old);
+    mfFpUnlink(D + Old);
     Say('  ' + Old + ' was there: replaced by the new one');
     End;
   If (T.Replaces <> '') And ((FE^.Area[Echo].Attr And feReplaces) <> 0) Then
@@ -888,7 +888,7 @@ Procedure OneTic(InDir, TicName: String; Var R: TicTossResult);
     ListUpdate(ListName, Old, False, T.FileName, T, False);
   ListUpdate(ListName, T.FileName, False, T.FileName, T, True);
   AddDupe(InDir, T);
-  fpUnlink(InDir + TicName);
+  mfFpUnlink(InDir + TicName);
   PassOn(T, D + T.FileName, Echo, Sys, R);
   Config^.GetEchoToAddr(Sys, A);
   Say('tossed ' + T.FileName + ' (' + Long2Str(Size) + ' bytes) into file area ' + Long2Str(AreaNo) + ' from ' + T.Area + ' (from ' + AddrStr(A) + ')');
@@ -909,7 +909,7 @@ Procedure TicTossInbound(InDir: String; Var R: TicTossResult);
   New(FE);
   Config^.GetFileEcho(FE^);
   n := 0;
-  FindFirst(InDir + '*', AnyFile, SR);
+  mfFindFirst(InDir + '*', AnyFile, SR);
   While (DosError = 0) And (n < 300) Do
     Begin
     If ((SR.Attr And Directory) = 0) And (Low(Copy(SR.Name, Length(SR.Name) - 3, 4)) = '.tic') Then
@@ -917,9 +917,9 @@ Procedure TicTossInbound(InDir: String; Var R: TicTossResult);
       Inc(n);
       Names[n] := SR.Name;
       End;
-    FindNext(SR);
+    mfFindNext(SR);
     End;
-  FindClose(SR);
+  mfFindClose(SR);
   For i := 1 To n Do
     OneTic(InDir, Names[i], R);
   TicCleanSpool;
@@ -933,7 +933,7 @@ Function SamePath(A, B: String): Boolean;
 
   Begin
   SamePath := False;
-  If (fpStat(A, SA) = 0) And (fpStat(B, SB) = 0) Then
+  If (mfFpStat(A, SA) = 0) And (mfFpStat(B, SB) = 0) Then
     SamePath := (SA.st_ino = SB.st_ino) And (SA.st_dev = SB.st_dev);
   End;
 
@@ -1036,7 +1036,7 @@ Function TicHatch(Var H: HatchSpec; Var Msg: String): Boolean;
         Begin
         Old := FindNoCase(D, Name);
         If Old <> '' Then
-          fpUnlink(D + Old);
+          mfFpUnlink(D + Old);
         If H.Move Then
           Ok := MoveFile(Src, D + Name)
         Else
@@ -1063,7 +1063,7 @@ Function TicHatch(Var H: HatchSpec; Var Msg: String): Boolean;
     FillChar(R, SizeOf(R), 0);
     PassOn(T^, Src, Echo, 0, R);
     If (AreaNo = 0) And H.Move And (R.Waiting = 0) Then
-      fpUnlink(H.FileName);
+      mfFpUnlink(H.FileName);
     TicCleanSpool;
     Msg := Name + ' in ' + T^.Area + ': ' + Long2Str(R.PassedOn) + ' system(s) get it' + Copy(', not stored: pass-through echo', 1, 40 * Ord(AreaNo = 0)) +
       Copy('; some could not be queued: look at the log', 1, 60 * Ord(R.Waiting > 0));

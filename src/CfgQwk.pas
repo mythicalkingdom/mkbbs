@@ -502,12 +502,12 @@ Procedure PickBBSArea;
 
   Begin
   Name := WithBackSlash(QCfg.UserPath) + 'confs.mko';
-  Assign(ConfFile, Name);
+  mfAssign(ConfFile, Name);
   FileMode := 2;
-  Reset(ConfFile);
+  mfReset(ConfFile);
   If IoResult <> 0 Then
     Begin
-    ReWrite(ConfFile);
+    mfRewrite(ConfFile);
     If IoResult <> 0 Then
       Begin
       ShowText('Conference Settings', 'Unable to open ' + Name);
@@ -852,12 +852,12 @@ Procedure EditQUser;
 
   Begin
   Name := WithBackSlash(QCfg.UserPath) + 'users.mko';
-  Assign(UserFile, Name);
+  mfAssign(UserFile, Name);
   FileMode := 2;
-  Reset(UserFile);
+  mfReset(UserFile);
   If IoResult <> 0 Then
     Begin
-    ReWrite(UserFile);
+    mfRewrite(UserFile);
     If IoResult <> 0 Then
       Begin
       ShowText('User Editor', 'Unable to open ' + Name);

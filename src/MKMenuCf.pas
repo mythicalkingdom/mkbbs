@@ -614,7 +614,7 @@ Function PickMenuFile(Mask: String; Var Chosen: String): Boolean;
   Chosen := '';
   FSplit(Mask, D, N, E);
   NFiles := 0;
-  FindFirst(D + '*', AnyFile, SR);
+  mfFindFirst(D + '*', AnyFile, SR);
   While DosError = 0 Do
     Begin
     If ((SR.Attr And Directory) = 0) And MatchMask(SR.Name, N + E) And (NFiles < 500) Then
@@ -622,9 +622,9 @@ Function PickMenuFile(Mask: String; Var Chosen: String): Boolean;
       Inc(NFiles);
       Files[NFiles] := SR.Name;
       End;
-    FindNext(SR);
+    mfFindNext(SR);
     End;
-  FindClose(SR);
+  mfFindClose(SR);
   If NFiles = 0 Then
     Begin
     MsgBox('No files found: ' + D + N + E);

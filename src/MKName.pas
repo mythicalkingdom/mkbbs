@@ -261,8 +261,8 @@ Function NameObj.UsersFileName: String;
     FN := Config^.GetBbsPath + 'users.bbs';
     If Not FileExist(FN) Then
       Begin
-      Assign(F, FN);
-      Rewrite(F, SizeOf(UsersType));
+      mfAssign(F, FN);
+      mfRewrite(F, SizeOf(UsersType));
       If IoResult = 0 Then
         Close(F);
       If IoResult <> 0 Then;

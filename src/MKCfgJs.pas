@@ -68,7 +68,7 @@ Function JsonConfigFile(BbsPath: ShortString): ShortString;   {The file: MKJSON,
 
 Implementation
 
-Uses SysUtils, Classes, fpjson, jsonparser, MKCp437;
+Uses MKFile, SysUtils, Classes, fpjson, jsonparser, MKCp437;
 
 
 Function ShortOk(Var S: ShortString; Max: Integer): ShortString;
@@ -231,7 +231,7 @@ Function JsonConfigFile(BbsPath: ShortString): ShortString;
   E := GetEnvironmentVariable(JsonEnvName);
   If E = '' Then
     Result := BbsPath + JsonFileName
-  Else If (E[Length(E)] = '/') Or DirectoryExists(E) Then
+  Else If (E[Length(E)] = '/') Or mfDirExists(E) Then
     Result := IncludeTrailingPathDelimiter(E) + JsonFileName
   Else
     Result := E;
@@ -242,7 +242,7 @@ Function MKJsonCfgObj.EnvBbsPath: ShortString;
   Begin
   Result := GetEnvironmentVariable('MK');
   If (Result = '') And JsonConfigWanted Then
-    Result := ExtractFilePath(ExpandFileName(JsonConfigFile('')));
+    Result := ExtractFilePath(mfExpand(JsonConfigFile('')));
   End;
 
 
@@ -273,13 +273,13 @@ Function ReadTree(FN: String): TJSONObject;
 
   Begin
   Result := Nil;
-  If Not FileExists(FN) Then
+  If Not mfFileExists(FN) Then
     Exit;
   OldCp := DefaultSystemCodePage;
   DefaultSystemCodePage := CP_UTF8;     {the parser must keep the UTF-8 bytes as they are}
   Try
     Try
-      F := TFileStream.Create(FN, fmOpenRead Or fmShareDenyNone);
+      F := mfOpenStream(FN, fmOpenRead Or fmShareDenyNone);
       Try
         D := GetJSON(F, True);
       Finally
@@ -323,7 +323,7 @@ Procedure MKJsonCfgObj.MKLoad;
   FillChar(MKFile^, SizeOf(MKFile^), 0);
   FillChar(MKEcho^, SizeOf(MKEcho^), 0);
   FN := JsonFile;
-  If Not FileExists(FN) Then
+  If Not mfFileExists(FN) Then
     Error := jeNoFile
   Else
     Begin
@@ -409,7 +409,7 @@ Function WriteTree(FN: String; Root: TJSONObject): Word;
   S := Root.FormatJSON + #10;
   DefaultSystemCodePage := OldCp;
   Try
-    F := TFileStream.Create(FN, fmCreate);
+    F := mfOpenStream(FN, fmCreate);
     Try
       If Length(S) > 0 Then
         F.WriteBuffer(S[1], Length(S));

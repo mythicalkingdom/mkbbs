@@ -581,7 +581,7 @@ Procedure QBCfgObj.Load;
     Error := 2000;
   If Error = 0 Then
     Begin
-    ChDir(StripTrail(CfgInfo^.BbsPath, DirectorySeparator));
+    mfChDir(StripTrail(CfgInfo^.BbsPath, DirectorySeparator));
     CfgInfo^.BbsPath := WithBackSlash(FExpand(CfgInfo^.BbsPath));
     QBCfg^.MenuPath := WithBackSlash(FExpand(QBCfg^.MenuPath));
     QBCfg^.TextPath := WithBackSlash(FExpand(QBCfg^.TextPath));
@@ -590,7 +590,7 @@ Procedure QBCfgObj.Load;
     QBCfg^.MsgPath := WithBackSlash(FExpand(QBCfg^.MsgPath));
     QBCfg^.SwapPath := WithBackSlash(FExpand(QBCfg^.SwapPath));
     QBCfg^.OverlayPath := WithBackSlash(FExpand(QBCfg^.OverlayPath));
-    ChDir(StripTrail(CPath, DirectorySeparator));
+    mfChDir(StripTrail(CPath, DirectorySeparator));
     End;
   End;
 

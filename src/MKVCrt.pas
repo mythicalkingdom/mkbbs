@@ -93,7 +93,7 @@ Procedure NoSound;
 Implementation
 
 
-Uses MKPlat;
+Uses MKFile, MKPlat;
 
 
 Const
@@ -408,7 +408,7 @@ Procedure VOpen(Var F: TextRec);
 
 Procedure AssignVCrt(Var F: Text);
   Begin
-  Assign(F, '');
+  mfAssign(F, '');
   TextRec(F).OpenFunc := @VOpen;
   TextRec(F).LineEnd := #13#10;          {WriteLn is CR LF, as in the PC Crt}
   End;
@@ -493,5 +493,5 @@ Begin
   KeyCount := 0;
   SetScreenSize(80, 25);
   AssignVCrt(VOut);
-  Rewrite(VOut);
+  mfRewrite(VOut);
 End.

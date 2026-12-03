@@ -255,12 +255,12 @@ Function ApiNodes(Const RunDir, BbsDir: String): TJSONObject;
   Result.Add('nodes', Arr);
   Items := TStringList.Create;
   Items.Sorted := False;
-  If (RunDir <> '') And (FindFirst(RunDir + '/node*.info', faAnyFile, SR) = 0) Then
+  If (RunDir <> '') And (mfFindFirst(RunDir + '/node*.info', faAnyFile, SR) = 0) Then
     Begin
     Repeat
       L := TStringList.Create;
       Try
-        L.LoadFromFile(RunDir + '/' + SR.Name);
+        mfLoadList(L, RunDir + '/' + SR.Name);
         Node := StrToIntDef(L.Values['node'], 0);
         Pid := StrToIntDef(L.Values['pid'], 0);
         If (Node > 0) And (Pid > 0) And ((fpKill(Pid, 0) = 0) Or (fpGetErrno = ESysEPERM)) Then
@@ -289,8 +289,8 @@ Function ApiNodes(Const RunDir, BbsDir: String): TJSONObject;
         Node := 0;
       End;
       L.Free;
-    Until FindNext(SR) <> 0;
-    FindClose(SR);
+    Until mfFindNext(SR) <> 0;
+    mfFindClose(SR);
     End;
   Items.Sort;
   For i := 0 To Items.Count - 1 Do
@@ -316,12 +316,12 @@ Function ApiEvents(Const RunDir: String): TJSONObject;
   Result := TJSONObject.Create;
   Arr := TJSONArray.Create;
   L := TStringList.Create;
-  Have := (RunDir <> '') And FileExists(RunDir + '/events.info');
+  Have := (RunDir <> '') And mfFileExists(RunDir + '/events.info');
   Result.Add('available', Have);
   Result.Add('blocked', False);
   If Have Then
     Begin
-    L.LoadFromFile(RunDir + '/events.info');
+    mfLoadList(L, RunDir + '/events.info');
     For i := 0 To L.Count - 1 Do
       Begin
       Line := L[i];
@@ -359,7 +359,7 @@ Function ApiEvents(Const RunDir: String): TJSONObject;
         Arr.Add(O);
         End;
       End;
-    If fpStat(RunDir + '/events.info', St) = 0 Then
+    If mfFpStat(RunDir + '/events.info', St) = 0 Then
       Result.Add('stale', fpTime - St.st_mtime > 15);
     End;
   L.Free;
@@ -557,14 +557,14 @@ Function StatFiles(Const StatDir, From_, To_: String): TStringList;
 
   Begin
   Result := TStringList.Create;
-  If FindFirst(StatDir + '/*.tsv', faAnyFile, SR) = 0 Then
+  If mfFindFirst(StatDir + '/*.tsv', faAnyFile, SR) = 0 Then
     Begin
     Repeat
       M := Copy(SR.Name, 1, 7);
       If (Length(SR.Name) = 11) And (M >= Copy(From_, 1, 7)) And (M <= Copy(To_, 1, 7)) Then
         Result.Add(SR.Name);
-    Until FindNext(SR) <> 0;
-    FindClose(SR);
+    Until mfFindNext(SR) <> 0;
+    mfFindClose(SR);
     End;
   Result.Sort;
   End;
@@ -657,9 +657,9 @@ Function ApiStats(Const StatDir, Query: String; Var Err: String): TJSONObject;
   Longest := 0;
   For i := 0 To Names.Count - 1 Do
     Begin
-    Assign(T, StatDir + '/' + Names[i]);
+    mfAssign(T, StatDir + '/' + Names[i]);
     {$I-}
-    Reset(T);
+    mfReset(T);
     {$I+}
     If IOResult <> 0 Then
       Continue;
@@ -805,13 +805,13 @@ Function ApiCalls(Const StatDir, Query: String; Var Err: String): TJSONObject;
       End;
     End;
   Names := TStringList.Create;
-  If FindFirst(StatDir + '/*.tsv', faAnyFile, SR) = 0 Then
+  If mfFindFirst(StatDir + '/*.tsv', faAnyFile, SR) = 0 Then
     Begin
     Repeat
       If Length(SR.Name) = 11 Then
         Names.Add(SR.Name);
-    Until FindNext(SR) <> 0;
-    FindClose(SR);
+    Until mfFindNext(SR) <> 0;
+    mfFindClose(SR);
     End;
   Names.Sort;
   SetLength(Rec, 0);
@@ -822,7 +822,7 @@ Function ApiCalls(Const StatDir, Query: String; Var Err: String): TJSONObject;
       Break;
     L := TStringList.Create;
     Try
-      L.LoadFromFile(StatDir + '/' + Names[i]);
+      mfLoadList(L, StatDir + '/' + Names[i]);
     Except
       L.Clear;
     End;
@@ -934,11 +934,11 @@ Function CountListed(Const ListFile: String): Integer;
 
   Begin
   Result := 0;
-  If Not FileExists(ListFile) Then
+  If Not mfFileExists(ListFile) Then
     Exit;
   L := TStringList.Create;
   Try
-    L.LoadFromFile(ListFile);
+    mfLoadList(L, ListFile);
     For i := 0 To L.Count - 1 Do
       If (L[i] <> '') And (L[i][1] > ' ') And (L[i][1] <> ';') And (L[i][1] <> '/') Then
         Inc(Result);
@@ -968,14 +968,14 @@ Function ApiFileAreas: TJSONObject;
       O.Add('name', Cp437Str(Config^.GetFileAreaName(i)));
       Dir := Config^.GetFileAreaPath(i);
       ListFile := Config^.GetFileListPath(i);
-      If (ListFile = '') Or DirectoryExists(ListFile) Then
+      If (ListFile = '') Or mfDirExists(ListFile) Then
         ListFile := IncludeTrailingPathDelimiter(Dir) + 'files.bbs';
       Count := 0;
       Bytes := 0;
       Newest := 0;
-      If (Dir <> '') And DirectoryExists(Dir) Then
+      If (Dir <> '') And mfDirExists(Dir) Then
         Begin
-        If FindFirst(IncludeTrailingPathDelimiter(Dir) + '*', faAnyFile, SR) = 0 Then
+        If mfFindFirst(IncludeTrailingPathDelimiter(Dir) + '*', faAnyFile, SR) = 0 Then
           Begin
           Repeat
             If ((SR.Attr And faDirectory) = 0) And (SR.Name[1] <> '.') And (LowerCase(SR.Name) <> 'files.bbs') And (LowerCase(SR.Name) <> 'files.bbs.bak') Then
@@ -985,8 +985,8 @@ Function ApiFileAreas: TJSONObject;
               If SR.Time > Newest Then
                 Newest := SR.Time;
               End;
-          Until FindNext(SR) <> 0;
-          FindClose(SR);
+          Until mfFindNext(SR) <> 0;
+          mfFindClose(SR);
           End;
         O.Add('available', True);
         O.Add('files', Count);

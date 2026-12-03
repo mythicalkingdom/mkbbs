@@ -433,7 +433,7 @@ Procedure DoDirList(PathStr: String);
   PathStr := FixDirPath(PathStr);
   AddBackSlash(PathStr);
   User.SetStopMore(False);
-  FindFirst(PathStr + FileSpec, Archive + ReadOnly, SR2);
+  mfFindFirst(PathStr + FileSpec, Archive + ReadOnly, SR2);
   While ((DosError = 0) And (User.Ok) And (Not User.StopMore)) Do
     Begin
     User.DisplayStr(PadRight(SR2.Name, ' ', 17));
@@ -446,7 +446,7 @@ Procedure DoDirList(PathStr: String);
       User.SetStopMore(True);
       CommFlushOut;
       End;
-    FindNext(SR2);
+    mfFindNext(SR2);
     User.CheckInput;
     End;
   User.PressEnter;
@@ -504,8 +504,8 @@ Procedure DoFileList(PathStr: String; ListName: String);
   PcbMode := False;
   If FileExist(ListPath) Then
     Begin
-    Assign(InF, ListPath);               {a PCBoard DIR file has primary lines: then the other lines are text}
-    {$I-} Reset(InF); {$I+}
+    mfAssign(InF, ListPath);               {a PCBoard DIR file has primary lines: then the other lines are text}
+    {$I-} mfReset(InF); {$I+}
     If IoResult = 0 Then
       Begin
       While (Not Eof(InF)) And (Not PcbMode) Do
@@ -537,8 +537,8 @@ Procedure DoFileList(PathStr: String; ListName: String);
           End;
         If (Length(TmpStr) > 0) And (TmpStr[1] = '%') Then
           Begin                                   {PCBoard: a file to show here}
-          Assign(InF, FixDirPath(Copy(TmpStr, 2, 250)));
-          {$I-} Reset(InF); {$I+}
+          mfAssign(InF, FixDirPath(Copy(TmpStr, 2, 250)));
+          {$I-} mfReset(InF); {$I+}
           If IoResult = 0 Then
             Begin
             While (Not Eof(InF)) And (User.Ok) And (Not User.StopMore) Do

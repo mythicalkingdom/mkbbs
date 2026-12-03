@@ -93,16 +93,16 @@ Function Backup(FN: String): Boolean;
     Backup := True;
     Exit;
     End;
-  Assign(Src, FN);
-  Assign(Dst, BN);
+  mfAssign(Src, FN);
+  mfAssign(Dst, BN);
   FileMode := 0;
-  Reset(Src, 1);
+  mfReset(Src, 1);
   If IoResult <> 0 Then
     Begin
     FileMode := OldMode;
     Exit;
     End;
-  Rewrite(Dst, 1);
+  mfRewrite(Dst, 1);
   If IoResult <> 0 Then
     Begin
     Close(Src);
@@ -138,9 +138,9 @@ Procedure DoLanguages;
   Ofs := LongInt(PtrUInt(@Probe^.LangFile[1]) - PtrUInt(Probe));
   FN := Cfg^.FindBbsFile('config.mk') + 'config.mk';
   Dispose(Probe);
-  Assign(F, FN);
+  mfAssign(F, FN);
   FileMode := 2;
-  Reset(F, 1);
+  mfReset(F, 1);
   If IoResult <> 0 Then
     Begin
     WriteLn('Cannot open ', FN);
@@ -192,7 +192,7 @@ Procedure DoMenuDir(Dir: String);
   Begin
   AddBackSlash(Dir);
   WriteLn('menus in ', Dir);
-  FindFirst(Dir + '*', Archive + ReadOnly, SR);
+  mfFindFirst(Dir + '*', Archive + ReadOnly, SR);
   While DosError = 0 Do
     Begin
     If (Length(SR.Name) > 4) And (LowerStr(Copy(SR.Name, Length(SR.Name) - 3, 4)) = '.mnu') Then
@@ -206,9 +206,9 @@ Procedure DoMenuDir(Dir: String);
         Begin
         FN := Dir + SR.Name;
         New(M);
-        Assign(F, FN);
+        mfAssign(F, FN);
         FileMode := 2;
-        Reset(F, SizeOf(MenuType));
+        mfReset(F, SizeOf(MenuType));
         If IoResult = 0 Then
           Begin
           NumRec := FileSize(F);
@@ -237,7 +237,7 @@ Procedure DoMenuDir(Dir: String);
                       Inc(Warnings);
                       Break;
                       End;
-                    Reset(F, SizeOf(MenuType));
+                    mfReset(F, SizeOf(MenuType));
                     Changed := True;
                     End;
                   M^.Data := LowerStr(W) + Copy(Old, Length(W) + 1, 80);
@@ -258,9 +258,9 @@ Procedure DoMenuDir(Dir: String);
         Dispose(M);
         End;
       End;
-    FindNext(SR);
+    mfFindNext(SR);
     End;
-  FindClose(SR);
+  mfFindClose(SR);
   End;
 
 

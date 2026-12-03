@@ -23,7 +23,7 @@ Program MKSetup;
      has a configuration already.
 }
 
-Uses SysUtils, Classes, BaseUnix,
+Uses MKFile, SysUtils, Classes, BaseUnix,
   MKGlobT, MKCfgAbs, MKCfgMK, MKCfgNew, Default, MKOpen, MKMsgAbs, MKMsgMer, MKDoor, MKPwd, sha1;
 
 Var
@@ -68,7 +68,7 @@ Procedure Say(S: String);
 
 Procedure MakeDir(P: String);
   Begin
-  If Not ForceDirectories(P) Then
+  If Not mfForceDirs(P) Then
     Die(1, 'cannot make the folder ' + P);
   End;
 
@@ -81,7 +81,7 @@ Procedure PutText(FN, Text: String);
   T := TStringList.Create;
   Try
     T.Text := Text;
-    T.SaveToFile(FN);
+    mfSaveList(T, FN);
   Finally
     T.Free;
   End;
@@ -93,9 +93,9 @@ Procedure CopyFile_(From, To_: String);
     S, D: TFileStream;
 
   Begin
-  S := TFileStream.Create(From, fmOpenRead Or fmShareDenyNone);
+  S := mfOpenStream(From, fmOpenRead Or fmShareDenyNone);
   Try
-    D := TFileStream.Create(To_, fmCreate);
+    D := mfOpenStream(To_, fmCreate);
     Try
       D.CopyFrom(S, 0);
     Finally
@@ -125,7 +125,7 @@ Function FindShare(Const Sub, Name: String): String;
   C[5] := ExeDir + Sub;
   Result := '';
   For i := 0 To 5 Do
-    If (C[i] <> '') And FileExists(Slash(C[i]) + Name) Then
+    If (C[i] <> '') And mfFileExists(Slash(C[i]) + Name) Then
       Begin
       Result := Slash(C[i]) + Name;
       Exit;
@@ -194,8 +194,8 @@ Procedure WriteTopMenu(MenuDir: String);
     H: MenuType;
 
   Begin
-  Assign(F, MenuDir + 'top.mnu');
-  Rewrite(F, SizeOf(MenuType));
+  mfAssign(F, MenuDir + 'top.mnu');
+  mfRewrite(F, SizeOf(MenuType));
   FillChar(H, SizeOf(H), 0);
   H.Typ := 15;                         {highlight: bright white}
   H.Security := 0;
@@ -234,7 +234,7 @@ Function MadeUpPassword(N: Integer): String;
     i: Integer;
 
   Begin
-  Fs := TFileStream.Create('/dev/urandom', fmOpenRead);
+  Fs := mfOpenStream('/dev/urandom', fmOpenRead);
   Try
     Fs.ReadBuffer(B, SizeOf(B));
   Finally
@@ -291,7 +291,7 @@ Procedure MakeListenFile(Dir: String);
 
   Begin
   MkPath := ExeDir + 'mk';
-  If Not FileExists(MkPath) Then
+  If Not mfFileExists(MkPath) Then
     Begin
     MkPath := ExeSearch('mk', GetEnvironmentVariable('PATH'));
     If MkPath = '' Then
@@ -317,11 +317,11 @@ Procedure MakeListenFile(Dir: String);
     T.Add('  ]');
     T.Add('}');
     P := Dir + 'mklisten.json';
-    T.SaveToFile(P);
+    mfSaveList(T, P);
   Finally
     T.Free;
   End;
-  fpChmod(PChar(P), &600);
+  mfFpChmod(PChar(P), &600);
   End;
 
 
@@ -354,7 +354,7 @@ GivenUser := False;
 MakeListen := True;
 SysopPwd := '';
 MonPwd := '';
-ExeDir := ExtractFilePath(ExpandFileName(ParamStr(0)));
+ExeDir := ExtractFilePath(mfExpand(ParamStr(0)));
 i := 1;
 While i <= ParamCount Do
   Begin
@@ -420,14 +420,14 @@ If SysopName = '' Then SysopName := 'Sysop';
 If Lang = '' Then Lang := 'american';
 If (Lang <> 'american') And (Lang <> 'english') Then
   Die(1, 'the language is american or english');
-Dir := Slash(ExpandFileName(Dir));
+Dir := Slash(mfExpand(Dir));
 If Length(Dir) + Length('files/area01/') > 50 Then
   Die(1, 'the folder name is too long: the configuration holds the path of a file area in 50 characters (' + Dir + 'files/area01/ is ' + IntToStr(Length(Dir) + 13) + ')');
 If Length(Dir) + Length('nodelist/') > 60 Then
   Die(1, 'the folder name is too long: the configuration holds the other paths in 60 characters');
 { a folder that has a configuration is never touched }
 For i := 0 To 3 Do
-  If FileExists(Dir + CfgFiles[i]) Then
+  If mfFileExists(Dir + CfgFiles[i]) Then
     Die(2, Dir + CfgFiles[i] + ' is there: ' + Dir + ' has a configuration already (mksetup only makes a new BBS)');
 { the language file and the sample game: found before anything is made }
 LangSrc := FindShare('lang', UpperCase(Lang) + '.lc');

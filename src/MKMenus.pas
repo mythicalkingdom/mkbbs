@@ -113,7 +113,7 @@ Procedure MenuObj.Load(FN: String);          {Load file name}
     MenuInfo^.Error := 1000;
   If MenuInfo^.Error = 0 Then
     Begin
-    Assign(F, MenuPath + FN);
+    mfAssign(F, MenuPath + FN);
     FileMode := fmReadOnly + fmDenyNone;
     If Not shReset(F, SizeOf(MenuType)) Then
       MenuInfo^.Error := 1010;
@@ -156,7 +156,7 @@ Procedure MenuObj.GlobalLoad(FN: String);
     Error := 1000;
   If Error = 0 Then
     Begin
-    Assign(F, MenuPath + FN);
+    mfAssign(F, MenuPath + FN);
     FileMode := fmReadOnly + fmDenyNone;
     If Not shReset(F, SizeOf(MenuType)) Then
       Error := 1010;

@@ -243,8 +243,8 @@ Function LoadMap(Id: String): Boolean;
   FileName := MapDir + Id + '.map';
   If Not FileExist(FileName) Then
     Exit;
-  Assign(F, FileName);
-  Reset(F);
+  mfAssign(F, FileName);
+  mfReset(F);
   If IoResult <> 0 Then
     Exit;
   While Not Eof(F) Do
@@ -497,12 +497,12 @@ Procedure LoadLedger(Id: String);
   NumLedger := 0;
   LedgerSkipped := 0;
   Name := MapDir + Id + '.imp';
-  Assign(F, Name);
-  Reset(F);
+  mfAssign(F, Name);
+  mfReset(F);
   If IoResult <> 0 Then
     Exit;
-  Assign(T, Name + '.new');
-  Rewrite(T);
+  mfAssign(T, Name + '.new');
+  mfRewrite(T);
   Dropped := False;
   Dos.GetDate(Y, M, D, W);
   Today := DayCount(Y * 10000 + M * 100 + D);
@@ -544,11 +544,11 @@ Procedure LoadLedger(Id: String);
   If IoResult <> 0 Then;
   If Dropped Then
     Begin
-    Erase(F);
-    Rename(T, Name);
+    mfErase(F);
+    mfRename(T, Name);
     End
   Else
-    Erase(T);
+    mfErase(T);
   If IoResult <> 0 Then;
   If NumLedger > 1 Then
     LedgerSort(1, NumLedger);
@@ -678,11 +678,11 @@ Function QueueCtl(Id, Line: String; Var Err: String): Boolean;
       Err := 'nothing to send';
     Exit;
     End;
-  Assign(F, CtlFile(Id));
+  mfAssign(F, CtlFile(Id));
   If FileExist(CtlFile(Id)) Then
-    Append(F)
+    mfAppend(F)
   Else
-    Rewrite(F);
+    mfRewrite(F);
   If IoResult <> 0 Then
     Begin
     Err := 'cannot write ' + CtlFile(Id);
@@ -709,8 +709,8 @@ Function AddControls(Offline: QwkOffPtr; Id: String; Var Bad: Word): Word;
   N := 0;
   If Not FileExist(CtlFile(Id)) Then
     Exit;
-  Assign(F, CtlFile(Id));
-  Reset(F);
+  mfAssign(F, CtlFile(Id));
+  mfReset(F);
   If IoResult <> 0 Then
     Exit;
   While Not Eof(F) Do
@@ -743,12 +743,12 @@ Procedure CtlInPacket(Id: String);
   Begin
   If FileExist(CtlFile(Id) + '.out') Then
     Begin
-    Assign(F, CtlFile(Id) + '.out');
-    Erase(F);
+    mfAssign(F, CtlFile(Id) + '.out');
+    mfErase(F);
     If IoResult <> 0 Then;
     End;
-  Assign(F, CtlFile(Id));
-  Rename(F, CtlFile(Id) + '.out');
+  mfAssign(F, CtlFile(Id));
+  mfRename(F, CtlFile(Id) + '.out');
   If IoResult <> 0 Then;
   End;
 
@@ -760,8 +760,8 @@ Procedure CtlSent(Id: String);
   Begin
   If FileExist(CtlFile(Id) + '.out') Then
     Begin
-    Assign(F, CtlFile(Id) + '.out');
-    Erase(F);
+    mfAssign(F, CtlFile(Id) + '.out');
+    mfErase(F);
     If IoResult <> 0 Then;
     End;
   End;
@@ -852,12 +852,12 @@ Function DoReply(Id: String): Boolean;
     DoReply := False;
     End;
   Dispose(Offline, Done);
-  ChDir(StripTrail(StartUpPath, '/'));
+  mfChDir(StripTrail(StartUpPath, '/'));
   If IoResult <> 0 Then;
   If Length(WorkPath) > 0 Then
     Begin
     CleanDir(WithBackSlash(WorkPath));
-    RmDir(StripTrail(WorkPath, '/'));
+    mfRmDir(StripTrail(WorkPath, '/'));
     If IoResult <> 0 Then;
     End;
   End;
@@ -889,8 +889,8 @@ Function ListControls(Id: String): Word;
   N := 0;
   If FileExist(CtlFile(Id)) Then
     Begin
-    Assign(F, CtlFile(Id));
-    Reset(F);
+    mfAssign(F, CtlFile(Id));
+    mfReset(F);
     If IoResult = 0 Then
       Begin
       While Not Eof(F) Do
@@ -1038,12 +1038,12 @@ Function DryRun(Id: String): Integer;
     WriteLn(StdErr, R.NumMsgs + CtlCount, ' message(s) would go up in ', ArcName, '.  Last read pointers are NOT moved by this run.');
     End;
   Dispose(Offline, Done);
-  ChDir(StripTrail(StartUpPath, '/'));
+  mfChDir(StripTrail(StartUpPath, '/'));
   If IoResult <> 0 Then;
   If Length(WorkPath) > 0 Then
     Begin
     CleanDir(WithBackSlash(WorkPath));
-    RmDir(StripTrail(WorkPath, '/'));
+    mfRmDir(StripTrail(WorkPath, '/'));
     If IoResult <> 0 Then;
     End;
   End;
@@ -1087,13 +1087,13 @@ Function HubXfer(Upload: Boolean; Arg: ShortString): Boolean;
   If Upload Then
     Begin
     {the transfer routines keep short file names: go to the directory of the file}
-    GetDir(0, Cur);
+    mfGetDir(0, Cur);
     Slash := PosLastChar('/', Arg);
     If Slash > 0 Then
-      ChDir(Copy(Arg, 1, Slash - 1));
+      mfChDir(Copy(Arg, 1, Slash - 1));
     P.AddSendFile(Copy(Arg, Slash + 1, 255));
     P.Send;
-    ChDir(Cur);
+    mfChDir(Cur);
     If IoResult <> 0 Then;
     HubXfer := (P.PI^.Error = 0) And (P.GetFileStatus(1) = 1);
     If P.GetFileStatus(1) = 1 Then
@@ -1154,8 +1154,8 @@ Function ReadTextFile(FileName: String; Var Text: AnsiString): Boolean;
   Begin
   ReadTextFile := False;
   Text := '';
-  Assign(F, FileName);
-  Reset(F);
+  mfAssign(F, FileName);
+  mfReset(F);
   If IoResult <> 0 Then
     Exit;
   While Not Eof(F) Do
@@ -1332,8 +1332,8 @@ Procedure HubFinish(Id, Rep, RcvDir: String; Var Ok: Boolean);
   Begin
   If HubSent And (Rep <> '') Then
     Begin
-    Assign(F, Rep);
-    Erase(F);
+    mfAssign(F, Rep);
+    mfErase(F);
     If IoResult <> 0 Then;
     CtlSent(Id);                         {the hub has the commands}
     Say('The reply packet was sent');
@@ -1456,8 +1456,8 @@ Function ExecPass(Id, Rep: String): Integer;
   Ok := True;
   HubSent := False;
   Qwk := WithBackSlash(HubRcvDir) + Id + '.QWK';
-  Assign(LogF, HubLogPath(Id));
-  Rewrite(LogF);
+  mfAssign(LogF, HubLogPath(Id));
+  mfRewrite(LogF);
   LogOk := IoResult = 0;
   HubExecClear;
   HubExecVar('id', Id);
@@ -1553,8 +1553,8 @@ Function FtpPass(Id, Rep: String): Integer;
   Ok := True;
   HubSent := False;
   Qwk := WithBackSlash(HubRcvDir) + Id + '.QWK';
-  Assign(LogF, HubLogPath(Id));
-  Rewrite(LogF);
+  mfAssign(LogF, HubLogPath(Id));
+  mfRewrite(LogF);
   LogOk := IoResult = 0;
   Err := '';
   F := FtpOpen(HubHost, HubPort, HubFtp = 2, HubTlsCa, HubTlsVerify, HubFtpSecs, Err);
@@ -1687,8 +1687,8 @@ Procedure SendPendingAck(Id: String);
   If (HubHttp = 0) Or Not FileExist(AckFile(Id)) Then
     Exit;
   PId := '';
-  Assign(F, AckFile(Id));
-  Reset(F);
+  mfAssign(F, AckFile(Id));
+  mfReset(F);
   If IoResult = 0 Then
     Begin
     ReadLn(F, PId);
@@ -1731,8 +1731,8 @@ Function HttpPass(Id, Rep: String): Integer;
   HubSent := False;
   HubAckId := '';
   Qwk := WithBackSlash(HubRcvDir) + Id + '.QWK';
-  Assign(LogF, HubLogPath(Id));
-  Rewrite(LogF);
+  mfAssign(LogF, HubLogPath(Id));
+  mfRewrite(LogF);
   LogOk := IoResult = 0;
   Say('Hub by ' + Copy('HTTPS', 1, 4 + Ord(HubHttp = 2)) + ' at ' + HubHost + ':' + Long2Str(HubPort) + HubPrefix);
   If HubToken = '' Then
@@ -1929,7 +1929,7 @@ Function DoHub(Id: String): Integer;
       DoHub := 7;
     End;
   CleanDir(WithBackSlash(HubRcvDir));
-  RmDir(StripTrail(HubRcvDir, '/'));
+  mfRmDir(StripTrail(HubRcvDir, '/'));
   If IoResult <> 0 Then;
   End;
 
@@ -2015,11 +2015,11 @@ Function DoPacket(Id: String): Boolean;
           End;
         End;
     {kept for once}
-    Assign(Old, Src + '.old');
-    Erase(Old);
+    mfAssign(Old, Src + '.old');
+    mfErase(Old);
     If IoResult <> 0 Then;
-    Assign(Old, Src);
-    Rename(Old, Src + '.old');
+    mfAssign(Old, Src);
+    mfRename(Old, Src + '.old');
     If IoResult <> 0 Then;
     End
   Else
@@ -2028,12 +2028,12 @@ Function DoPacket(Id: String): Boolean;
     DoPacket := False;
     End;
   Dispose(Offline, Done);
-  ChDir(StripTrail(StartUpPath, '/'));
+  mfChDir(StripTrail(StartUpPath, '/'));
   If IoResult <> 0 Then;
   If Length(WorkPath) > 0 Then
     Begin
     CleanDir(WithBackSlash(WorkPath));
-    RmDir(StripTrail(WorkPath, '/'));
+    mfRmDir(StripTrail(WorkPath, '/'));
     If IoResult <> 0 Then;
     End;
   End;
@@ -2080,8 +2080,8 @@ Function ConfReport(Id: String): Integer;
 
   Begin
   ConfReport := 0;
-  Assign(O, '');
-  Rewrite(O);
+  mfAssign(O, '');
+  mfRewrite(O);
   Src := OffFindNoCase(Inbound, Id + '.qwk');
   If Src = '' Then
     Src := OffFindNoCase(Inbound, Id + '.qwk.old');
@@ -2110,8 +2110,8 @@ Function ConfReport(Id: String): Integer;
     Cont := False;
   If Cont Then
     Begin
-    Assign(T, Ctl);
-    Reset(T);
+    mfAssign(T, Ctl);
+    mfReset(T);
     If IoResult <> 0 Then
       Cont := False
     Else
@@ -2149,12 +2149,12 @@ Function ConfReport(Id: String): Integer;
       End;
     End;
   Dispose(Offline, Done);
-  ChDir(StripTrail(StartUpPath, '/'));
+  mfChDir(StripTrail(StartUpPath, '/'));
   If IoResult <> 0 Then;
   If Length(WorkPath) > 0 Then
     Begin
     CleanDir(WithBackSlash(WorkPath));
-    RmDir(StripTrail(WorkPath, '/'));
+    mfRmDir(StripTrail(WorkPath, '/'));
     If IoResult <> 0 Then;
     End;
   If Not Cont Then
@@ -2239,8 +2239,8 @@ Function ConfReport(Id: String): Integer;
       WriteLn(O, '  (nothing: no conference without a conf line matches the name of a free message area)');
     If QwkNetConfWrite And (Lines <> '') Then
       Begin
-      Assign(MapF, MapDir + Id + '.map');
-      Append(MapF);
+      mfAssign(MapF, MapDir + Id + '.map');
+      mfAppend(MapF);
       If IoResult = 0 Then
         Begin
         WriteLn(MapF);
@@ -2286,7 +2286,7 @@ Function TalkPass(Id: String): Integer;
     Exit;
     End;
   HubRcvDir := MapDir + Id + '.talk/';          {what is received by hand stays here}
-  MkDir(StripTrail(HubRcvDir, '/'));
+  mfMkDir(StripTrail(HubRcvDir, '/'));
   If IoResult <> 0 Then;
   ClientTerm := GetEnv('TERM');
   If ClientTerm = '' Then
@@ -2373,8 +2373,8 @@ Function ReplayPass(Id, TFile: String): Integer;
   H.SetTranscript(LogF);
   H.SetXfer(ReplayXfer);
   Ok := H.Load(Script) And H.Run;
-  Assign(O, '');
-  Rewrite(O);
+  mfAssign(O, '');
+  mfRewrite(O);
   If R^.Fault <> '' Then
     Ok := False;
   If Ok And (R^.Left > 0) Then
@@ -2477,8 +2477,8 @@ Function QwkNetPass(RemoteId: String): Integer;
   If PacketOk And (HubHttp > 0) And (HubAckId <> '') Then
     Begin
     {the packet is posted and the pointers are saved: now the hub may let it go.  A note is kept first, so that a pass that cannot reach the hub now tells it at the next one}
-    Assign(AckF, AckFile(RemoteId));
-    Rewrite(AckF);
+    mfAssign(AckF, AckFile(RemoteId));
+    mfRewrite(AckF);
     If IoResult = 0 Then
       Begin
       WriteLn(AckF, HubAckId);
@@ -2590,8 +2590,8 @@ Procedure QwkNetProfiles(RemoteId, Name: String);
     O: Text;
 
   Begin
-  Assign(O, '');                         {standard output: Output is the virtual screen in mk}
-  Rewrite(O);
+  mfAssign(O, '');                         {standard output: Output is the virtual screen in mk}
+  mfRewrite(O);
   ProfilesTo(O, RemoteId, Name);
   Close(O);
   End;

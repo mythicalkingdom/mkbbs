@@ -102,7 +102,7 @@ StartUpPath := GetCurrentPath;
  local display goes to the virtual screen instead.  Fatal start up messages
  use StdErr.}
 AssignVCrt(Output);
-Rewrite(Output);
+mfRewrite(Output);
 SessType := '';
 SessAddr := '';
 SessRate := 0;
@@ -302,8 +302,8 @@ SysStats.Load;
 If ScriptName <> '' Then
   Begin
   {mk -x: a script of the sysop on a script node, nobody is on line}
-  Assign(Output, '');                  {the script writes to the real standard output}
-  Rewrite(Output);
+  mfAssign(Output, '');                  {the script writes to the real standard output}
+  mfRewrite(Output);
   LocalMode := True;
   CurrentPort := 0;
   User.SetSessionTimeLimit(86400);

@@ -123,8 +123,8 @@ Procedure SaveTags(FN: String);
     i: Word;
 
   Begin
-  Assign(F, FN);
-  ReWrite(F);
+  mfAssign(F, FN);
+  mfRewrite(F);
   If IoResult <> 0 Then;
   For i := 1 to MaxTags Do
     Begin

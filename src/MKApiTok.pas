@@ -66,7 +66,7 @@ Function LastUse(Const UseFile, Id: String; Var When_, Addr: String): Boolean;
 
 Implementation
 
-Uses BaseUnix, Unix, DateUtils, fpjson, jsonparser, MKPwd, MKApiScope;
+Uses MKFile, BaseUnix, Unix, DateUtils, fpjson, jsonparser, MKPwd, MKApiScope;
 
 Const
   B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
@@ -280,7 +280,7 @@ Function TokensLock(Const FN: String): LongInt;
     T: Integer;
 
   Begin
-  Result := fpOpen(PChar(FN + '.lock'), O_RDWR Or O_CREAT, &600);
+  Result := mfFpOpen(PChar(FN + '.lock'), O_RDWR Or O_CREAT, &600);
   If Result < 0 Then
     Exit;
   T := 0;
@@ -332,7 +332,7 @@ Function NewTokenText: String;
     S: String;
 
   Begin
-  Fs := TFileStream.Create('/dev/urandom', fmOpenRead);
+  Fs := mfOpenStream('/dev/urandom', fmOpenRead);
   Try
     Fs.ReadBuffer(B, SizeOf(B));
   Finally
@@ -505,11 +505,11 @@ Function LoadTokens(FN: String; Var T: TApiTokens; Var Err: String): Boolean;
   QwkJson := '';
   Err := '';
   Result := True;
-  If Not FileExists(FN) Then
+  If Not mfFileExists(FN) Then
     Exit;
   Result := False;
   Try
-    Fs := TFileStream.Create(FN, fmOpenRead Or fmShareDenyNone);
+    Fs := mfOpenStream(FN, fmOpenRead Or fmShareDenyNone);
     Try
       D := GetJSON(Fs);
     Finally
@@ -616,7 +616,7 @@ Function SaveTokens(FN: String; Const T: TApiTokens; Var Err: String): Boolean;
     End;
   Txt := Root.FormatJSON([foSingleLineArray, foSkipWhiteSpaceOnlyLeading], 2) + LineEnding;
   Root.Free;
-  Fd := fpOpen(PChar(FN + '.new'), O_WRONLY Or O_CREAT Or O_TRUNC, &600);
+  Fd := mfFpOpen(PChar(FN + '.new'), O_WRONLY Or O_CREAT Or O_TRUNC, &600);
   If Fd < 0 Then
     Begin
     Err := 'cannot write ' + FN + '.new';
@@ -629,8 +629,8 @@ Function SaveTokens(FN: String; Const T: TApiTokens; Var Err: String): Boolean;
     Exit;
     End;
   fpClose(Fd);
-  fpChmod(PChar(FN + '.new'), &600);
-  If fpRename(PChar(FN + '.new'), PChar(FN)) <> 0 Then
+  mfFpChmod(PChar(FN + '.new'), &600);
+  If mfFpRename(PChar(FN + '.new'), PChar(FN)) <> 0 Then
     Begin
     Err := 'cannot replace ' + FN;
     Exit;
@@ -756,7 +756,7 @@ Procedure NoteUse(Const UseFile, Id, Addr: String);
     Done: Boolean;
 
   Begin
-  Fd := fpOpen(PChar(UseFile), O_RDWR Or O_CREAT, &600);
+  Fd := mfFpOpen(PChar(UseFile), O_RDWR Or O_CREAT, &600);
   If Fd < 0 Then
     Exit;
   If fpFlock(Fd, LOCK_EX) <> 0 Then
@@ -799,11 +799,11 @@ Function LastUse(Const UseFile, Id: String; Var When_, Addr: String): Boolean;
 
   Begin
   Result := False;
-  If Not FileExists(UseFile) Then
+  If Not mfFileExists(UseFile) Then
     Exit;
   L := TStringList.Create;
   Try
-    L.LoadFromFile(UseFile);
+    mfLoadList(L, UseFile);
     For i := 0 To L.Count - 1 Do
       If Copy(L[i], 1, Length(Id) + 1) = Id + #9 Then
         Begin

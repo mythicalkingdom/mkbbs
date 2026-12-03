@@ -24,7 +24,7 @@ Program MKBackup;
      The exit code: 0 done, 1 not usable (options, no configuration), 2 the archive could not be written, 3 the test found something wrong, 4 the restore was refused.
 }
 
-Uses SysUtils, Classes, BaseUnix, Unix, StrUtils, DateUtils, sha1,
+Uses MKFile, SysUtils, Classes, BaseUnix, Unix, StrUtils, DateUtils, sha1,
   MKGlobT, MKCfgAbs, MKRCfgMK, MKCfgNew, MKRCfgRA, MKCfgQB, MKCfgSB, MKMsgAbs, MKOpen, MKTarGz;
 
 Const
@@ -67,7 +67,7 @@ Function Absolute(P: String): String;
   Begin
   If P = '' Then
     Exit('');
-  Result := ExpandFileName(P);
+  Result := mfExpand(P);
   While (Length(Result) > 1) And (Result[Length(Result)] = '/') Do
     Delete(Result, Length(Result), 1);
   End;
@@ -109,9 +109,9 @@ Procedure AddTree(Dir, Group, AreaId: String);
 
   Begin
   Dir := Absolute(Dir);
-  If (Dir = '') Or (Dir = SkipDir) Or Not DirectoryExists(Dir) Then
+  If (Dir = '') Or (Dir = SkipDir) Or Not mfDirExists(Dir) Then
     Exit;
-  If FindFirst(Dir + '/*', faAnyFile, SR) = 0 Then
+  If mfFindFirst(Dir + '/*', faAnyFile, SR) = 0 Then
     Begin
     Repeat
       If (SR.Name <> '.') And (SR.Name <> '..') Then
@@ -127,8 +127,8 @@ Procedure AddTree(Dir, Group, AreaId: String);
         Else If Not SkipName(SR.Name, False) Then
           Add(P, Group, AreaId);
         End;
-    Until FindNext(SR) <> 0;
-    FindClose(SR);
+    Until mfFindNext(SR) <> 0;
+    mfFindClose(SR);
     End;
   End;
 
@@ -139,15 +139,15 @@ Procedure AddByMask(Dir, Mask, Group, AreaId: String);
 
   Begin
   Dir := Absolute(Dir);
-  If Not DirectoryExists(Dir) Then
+  If Not mfDirExists(Dir) Then
     Exit;
-  If FindFirst(Dir + '/*', faAnyFile, SR) = 0 Then
+  If mfFindFirst(Dir + '/*', faAnyFile, SR) = 0 Then
     Begin
     Repeat
       If ((SR.Attr And faDirectory) = 0) And IsWild(LowerCase(SR.Name), Mask, False) Then
         Add(Dir + '/' + SR.Name, Group, AreaId);
-    Until FindNext(SR) <> 0;
-    FindClose(SR);
+    Until mfFindNext(SR) <> 0;
+    mfFindClose(SR);
     End;
   End;
 
@@ -234,9 +234,9 @@ Procedure Gather;
       P := Config^.GetFileListPath(i);          {the name of the list (MK), or its directory}
       If P <> '' Then
         Begin
-        If DirectoryExists(P) Then
+        If mfDirExists(P) Then
           AddByMask(P, 'files.bbs', '', '')
-        Else If FileExists(P) Then
+        Else If mfFileExists(P) Then
           Add(P, '', '');
         End;
       If WithFiles Then
@@ -280,17 +280,17 @@ Procedure Retention(Dir, Prefix: String);
   If KeepN <= 0 Then
     Exit;
   L := TStringList.Create;
-  If FindFirst(Dir + '/' + Prefix + '*.tar.gz', faAnyFile, SR) = 0 Then
+  If mfFindFirst(Dir + '/' + Prefix + '*.tar.gz', faAnyFile, SR) = 0 Then
     Begin
     Repeat
       L.Add(SR.Name);
-    Until FindNext(SR) <> 0;
-    FindClose(SR);
+    Until mfFindNext(SR) <> 0;
+    mfFindClose(SR);
     End;
   L.Sort;                                 {the names have the date and the time: the oldest first}
   For i := 0 To L.Count - KeepN - 1 Do
     Begin
-    If DeleteFile(Dir + '/' + L[i]) Then
+    If mfDeleteFile(Dir + '/' + L[i]) Then
       Say('removed the old backup ' + L[i]);
     End;
   L.Free;
@@ -318,13 +318,13 @@ Function DoBackup: Integer;
   Gather;
   If NumItems = 0 Then
     Die(1, 'nothing to back up: no configuration directory ' + CfgDir);
-  ForceDirectories(OutDir);
+  mfForceDirs(OutDir);
   Name := SafeName(Config^.GetBbsName);
   Arc := OutDir + '/mkbbs-' + Name + '-' + Stamp + '.tar.gz';
   W := TTarWriter.Create(Arc);
   If W.Err <> '' Then
     Die(2, W.Err);
-  fpChmod(Arc, &600);
+  mfFpChmod(Arc, &600);
   Manifest := 'MKBACKUP 1' + LineEnding + 'created ' + FormatDateTime('yyyy-mm-dd hh:nn:ss', Now) + LineEnding + 'bbs ' + Config^.GetBbsName + LineEnding +
     'config ' + CfgDir + LineEnding;
   Ok := 0;
@@ -385,7 +385,7 @@ Function DoBackup: Integer;
   If Not W.Close Then
     Begin
     WriteLn(StdErr, 'mkbackup: ', W.Err);
-    DeleteFile(Arc);
+    mfDeleteFile(Arc);
     Exit(2);
     End;
   W.Free;
@@ -591,14 +591,14 @@ Function Running(Dir: String): Boolean;
   Result := False;
   If Dir = '' Then
     Exit;
-  If FindFirst('/proc/*', faDirectory, SR) = 0 Then
+  If mfFindFirst('/proc/*', faDirectory, SR) = 0 Then
     Begin
     Repeat
       If (SR.Name[1] In ['0'..'9']) And (StrToIntDef(SR.Name, 0) <> fpGetPid) Then
         Begin
-        Assign(F, '/proc/' + SR.Name + '/comm');
+        mfAssign(F, '/proc/' + SR.Name + '/comm');
         {$I-}
-        Reset(F);
+        mfReset(F);
         {$I+}
         If IOResult = 0 Then
           Begin
@@ -606,10 +606,10 @@ Function Running(Dir: String): Boolean;
           Close(F);
           If (L = 'mklisten') Or (L = 'mk') Then
             Begin
-            Cwd := fpReadLink('/proc/' + SR.Name + '/cwd');
+            Cwd := mfFpReadLink('/proc/' + SR.Name + '/cwd');
             Env := '';
             Try
-              Fs := TFileStream.Create('/proc/' + SR.Name + '/environ', fmOpenRead Or fmShareDenyNone);
+              Fs := mfOpenStream('/proc/' + SR.Name + '/environ', fmOpenRead Or fmShareDenyNone);
               N := Fs.Read(Buf, SizeOf(Buf));
               If N > 0 Then
                 SetString(Env, PChar(@Buf[0]), N);
@@ -622,8 +622,8 @@ Function Running(Dir: String): Boolean;
             End;
           End;
         End;
-    Until FindNext(SR) <> 0;
-    FindClose(SR);
+    Until mfFindNext(SR) <> 0;
+    mfFindClose(SR);
     End;
   End;
 
@@ -701,7 +701,7 @@ Function DoRestore(Arc, Root: String; Dry, Force: Boolean): Integer;
     Dest := Root + '/' + Strip(R.Name);
     Idx := Manifest.IndexOf('/' + R.Name);
     Inf := TInfo(Manifest.Objects[Idx]);
-    If FileExists(Dest) Then
+    If mfFileExists(Dest) Then
       Begin
       If Not Sha1OfFile(Dest, Have) Then
         Have := '';
@@ -736,26 +736,26 @@ Function DoRestore(Arc, Root: String; Dry, Force: Boolean): Integer;
         Continue;
         End;
       End;
-    ForceDirectories(ExtractFilePath(Dest));
+    mfForceDirs(ExtractFilePath(Dest));
     Tmp := Dest + '.mkbackup.tmp';
-    F := TFileStream.Create(Tmp, fmCreate);
+    F := mfOpenStream(Tmp, fmCreate);
     Repeat
       N := R.ReadData(Buf, SizeOf(Buf));
       If N > 0 Then
         F.WriteBuffer(Buf, N);
     Until N <= 0;
     F.Free;
-    fpChmod(Tmp, R.Mode And 4095);
-    If FileExists(Dest) Then
+    mfFpChmod(Tmp, R.Mode And 4095);
+    If mfFileExists(Dest) Then
       Begin
-      RenameFile(Dest, Dest + '.pre-restore');
+      mfRenameFile(Dest, Dest + '.pre-restore');
       Inc(Replaced_);
       WriteLn('replaced (the old one is ', Dest, '.pre-restore): ', Dest);
       End
     Else
       Inc(New_);
-    RenameFile(Tmp, Dest);
-    FileSetDate(Dest, DateTimeToFileDate(UnixToDateTime(R.MTime)));
+    mfRenameFile(Tmp, Dest);
+    mfFileSetDate(Dest, DateTimeToFileDate(UnixToDateTime(R.MTime)));
     End;
   R.Free;
   WriteLn(New_, ' restored, ', Replaced_, ' replaced, ', Same_, ' already as in the archive, ', Kept_, ' kept as they are', Copy(' (a dry run: nothing was written)', 1, 33 * Ord(Dry)));

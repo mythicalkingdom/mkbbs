@@ -367,7 +367,7 @@ Function SqMsgObj.SqdOpen: Word;
   Begin
   If Not SqInfo^.SqdOpened Then
     Begin
-    Assign(SqInfo^.SqdFile, SqInfo^.FN + '.sqd');
+    mfAssign(SqInfo^.SqdFile, SqInfo^.FN + '.sqd');
     FileMode := fmReadWrite + fmDenyNone;
     If Not shReset(SqInfo^.SqdFile, 1) Then
       SqdOpen := MKFileError
@@ -400,7 +400,7 @@ Function SqMsgObj.SqiOpen: Word;
   Begin
   If Not SqInfo^.SqiOpened Then
     Begin
-    Assign(SqInfo^.SqiFile, SqInfo^.FN + '.sqi');
+    mfAssign(SqInfo^.SqiFile, SqInfo^.FN + '.sqi');
     FileMode := fmReadWrite + fmDenyNone;
     If Not shReset(SqInfo^.SqiFile, SizeOf(SqIdxType)) Then
       SqiOpen := MKFileError

@@ -14,7 +14,7 @@ Program MKMcp;
      starts with a note that says so and is cut at 100 000 characters.  The token is never printed.
 }
 
-Uses SysUtils, Classes, BaseUnix, fpjson, jsonparser, MKHttp, MKJsonSafe;
+Uses MKFile, SysUtils, Classes, BaseUnix, fpjson, jsonparser, MKHttp, MKJsonSafe;
 
 Const
   Version = 'mkmcp 0.1';
@@ -512,8 +512,8 @@ While i <= ParamCount Do
   End;
 If TokenFile <> '' Then
   Begin
-  Assign(F, TokenFile);
-  {$I-} Reset(F); {$I+}
+  mfAssign(F, TokenFile);
+  {$I-} mfReset(F); {$I+}
   If IOResult <> 0 Then
     Die('cannot read ' + TokenFile);
   ReadLn(F, Token);

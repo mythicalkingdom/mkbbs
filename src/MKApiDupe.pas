@@ -31,7 +31,7 @@ Procedure DupeUnlock(Fd: LongInt);
 
 Implementation
 
-Uses SysUtils, BaseUnix, Unix, MKPwd;
+Uses MKFile, SysUtils, BaseUnix, Unix, MKPwd;
 
 
 Function DupeKey(Area: Integer; Const From_, To_, Subj: String; Priv: Boolean; Body: TStrings): String;
@@ -56,7 +56,7 @@ Function DupeLock(Const FileName: String): LongInt;
     T: Integer;
 
   Begin
-  Result := fpOpen(PChar(FileName), O_RDWR Or O_CREAT, &600);
+  Result := mfFpOpen(PChar(FileName), O_RDWR Or O_CREAT, &600);
   If Result < 0 Then
     Exit;
   T := 0;

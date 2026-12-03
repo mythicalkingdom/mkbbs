@@ -118,11 +118,11 @@ Procedure Log(S: String);
     WriteLn(Stamp, '  ', S);
   If LogName <> '' Then
     Begin
-    Assign(T, LogName);
+    mfAssign(T, LogName);
     {$I-}
-    Append(T);
+    mfAppend(T);
     If IoResult <> 0 Then
-      ReWrite(T);
+      mfRewrite(T);
     If IoResult = 0 Then
       Begin
       WriteLn(T, Stamp, '  ', S);
@@ -727,9 +727,9 @@ Procedure LoadSerial;
     Got: Word;
 
   Begin
-  Assign(F, InDir + 'mktoss.ser');
+  mfAssign(F, InDir + 'mktoss.ser');
   FileMode := fmReadOnly + fmDenyNone;
-  Reset(F, 4);
+  mfReset(F, 4);
   If IoResult <> 0 Then
     Exit;
   BlockRead(F, L, 1, Got);
@@ -745,8 +745,8 @@ Procedure SaveSerial;
     F: File;
 
   Begin
-  Assign(F, InDir + 'mktoss.ser');
-  ReWrite(F, 4);
+  mfAssign(F, InDir + 'mktoss.ser');
+  mfRewrite(F, 4);
   If IoResult <> 0 Then
     Exit;
   BlockWrite(F, LastSerial, 1);
@@ -784,9 +784,9 @@ Procedure HwLoad;
     HwChanged := True;
     Exit;
     End;
-  Assign(F, InDir + 'scanhw.dat');
+  mfAssign(F, InDir + 'scanhw.dat');
   FileMode := fmReadOnly + fmDenyNone;
-  Reset(F);
+  mfReset(F);
   If IoResult <> 0 Then
     Exit;
   While (Not Eof(F)) And (NumHw < MaxHw) Do
@@ -818,8 +818,8 @@ Procedure HwSave;
   Begin
   If Not HwChanged Then
     Exit;
-  Assign(F, InDir + 'scanhw.dat.new');
-  Rewrite(F);
+  mfAssign(F, InDir + 'scanhw.dat.new');
+  mfRewrite(F);
   If IoResult <> 0 Then
     Exit;
   For i := 1 To NumHw Do
@@ -827,8 +827,8 @@ Procedure HwSave;
   Close(F);
   If IoResult <> 0 Then
     Exit;
-  Assign(F, InDir + 'scanhw.dat.new');
-  Rename(F, InDir + 'scanhw.dat');
+  mfAssign(F, InDir + 'scanhw.dat.new');
+  mfRename(F, InDir + 'scanhw.dat');
   If IoResult <> 0 Then;
   HwChanged := False;
   End;
@@ -895,7 +895,7 @@ Function CurrentSpool(Sys: Word; Flav: Char; Aka: Word): String;
   Stem := 's' + Z2(Sys) + Lower(Flav) + Copy('0123456789a', Aka + 1, 1) + '_';
   Best := 0;
   Sz := 0;
-  FindFirst(SpoolDir + Stem + '*.pkt', AnyFile, SR);
+  mfFindFirst(SpoolDir + Stem + '*.pkt', AnyFile, SR);
   While DosError = 0 Do
     Begin
     Val(Copy(SR.Name, Length(Stem) + 1, Length(SR.Name) - Length(Stem) - 4), N, Code);
@@ -904,9 +904,9 @@ Function CurrentSpool(Sys: Word; Flav: Char; Aka: Word): String;
       Best := N;
       Sz := SR.Size;
       End;
-    FindNext(SR);
+    mfFindNext(SR);
     End;
-  FindClose(SR);
+  mfFindClose(SR);
   Max := Config^.GetEchoMaxPkt;
   If (Best = 0) Or ((Max > 0) And (Sz >= Max)) Then
     Inc(Best);
@@ -1865,21 +1865,21 @@ Function MoveFile(From, ToName: String): Boolean;
     Ok: Boolean;
 
   Begin
-  Assign(F, From);
-  Rename(F, ToName);
+  mfAssign(F, From);
+  mfRename(F, ToName);
   If IoResult = 0 Then
     Begin
     MoveFile := True;
     Exit;
     End;
   MoveFile := False;
-  Assign(F, From);
-  Assign(G, ToName);
+  mfAssign(F, From);
+  mfAssign(G, ToName);
   FileMode := fmReadOnly + fmDenyNone;
-  Reset(F, 1);
+  mfReset(F, 1);
   If IoResult <> 0 Then
     Exit;
-  ReWrite(G, 1);
+  mfRewrite(G, 1);
   If IoResult <> 0 Then
     Begin
     Close(F);
@@ -1905,13 +1905,13 @@ Function MoveFile(From, ToName: String): Boolean;
   If IoResult <> 0 Then;
   If Ok Then
     Begin
-    Erase(F);
+    mfErase(F);
     If IoResult <> 0 Then;
     MoveFile := True;
     End
   Else
     Begin
-    Erase(G);
+    mfErase(G);
     If IoResult <> 0 Then;
     End;
   End;
@@ -1998,7 +1998,7 @@ Function FindInInbound(Name: String): String;
     Exit;
     End;
   U := Upper(Name);
-  FindFirst(InDir + '*', AnyFile, SR);
+  mfFindFirst(InDir + '*', AnyFile, SR);
   While DosError = 0 Do
     Begin
     If ((SR.Attr And Directory) = 0) And (Upper(SR.Name) = U) Then
@@ -2006,9 +2006,9 @@ Function FindInInbound(Name: String): String;
       FindInInbound := InDir + SR.Name;
       Break;
       End;
-    FindNext(SR);
+    mfFindNext(SR);
     End;
-  FindClose(SR);
+  mfFindClose(SR);
   End;
 
 
@@ -2036,7 +2036,7 @@ Procedure TakeAttached(Var Pkt: PktMsgObj; Var Subj: String; ForUs: Boolean);
       Log('the file ' + Name + ' attached to a netmail is not in the inbound (it may still be on its way)')
     Else
       Begin
-      MkDir(Copy(AttachDir, 1, Length(AttachDir) - 1));
+      mfMkDir(Copy(AttachDir, 1, Length(AttachDir) - 1));
       If IoResult <> 0 Then;
       Dst := AttachDir + Name;
       n := 0;
@@ -2259,9 +2259,9 @@ Function PackerOf(Path: String): Word;
 
   Begin
   PackerOf := 0;
-  Assign(F, Path);
+  mfAssign(F, Path);
   FileMode := fmReadOnly + fmDenyNone;
-  Reset(F, 1);
+  mfReset(F, 1);
   If IoResult <> 0 Then
     Exit;
   FillChar(B, SizeOf(B), 0);
@@ -2338,18 +2338,18 @@ Procedure EmptyDir(Dir: String);
     F: File;
 
   Begin
-  FindFirst(Dir + '*', AnyFile, SR);
+  mfFindFirst(Dir + '*', AnyFile, SR);
   While DosError = 0 Do
     Begin
     If (SR.Attr And Directory) = 0 Then
       Begin
-      Assign(F, Dir + SR.Name);
-      Erase(F);
+      mfAssign(F, Dir + SR.Name);
+      mfErase(F);
       If IoResult <> 0 Then;
       End;
-    FindNext(SR);
+    mfFindNext(SR);
     End;
-  FindClose(SR);
+  mfFindClose(SR);
   End;
 
 
@@ -2358,8 +2358,8 @@ Procedure Rename2(From, ToName: String);
     F: File;
 
   Begin
-  Assign(F, From);
-  Rename(F, ToName);
+  mfAssign(F, From);
+  mfRename(F, ToName);
   If IoResult <> 0 Then;
   End;
 
@@ -2369,8 +2369,8 @@ Procedure Remove(Path: String);
     F: File;
 
   Begin
-  Assign(F, Path);
-  Erase(F);
+  mfAssign(F, Path);
+  mfErase(F);
   If IoResult <> 0 Then;
   End;
 
@@ -2385,7 +2385,7 @@ Procedure TossWork;
 
   Begin
   n := 0;
-  FindFirst(WorkDir + '*', AnyFile, SR);
+  mfFindFirst(WorkDir + '*', AnyFile, SR);
   While (DosError = 0) And (n < 512) Do
     Begin
     If ((SR.Attr And Directory) = 0) And (ExtOf(SR.Name) = 'PKT') Then
@@ -2393,9 +2393,9 @@ Procedure TossWork;
       Inc(n);
       Names[n] := SR.Name;
       End;
-    FindNext(SR);
+    mfFindNext(SR);
     End;
-  FindClose(SR);
+  mfFindClose(SR);
   For i := 1 To n Do
     Begin
     Ok := TossPacket(WorkDir + Names[i]);
@@ -2418,7 +2418,7 @@ Procedure TossInbound;
 
   Begin
   n := 0;
-  FindFirst(InDir + '*', AnyFile, SR);
+  mfFindFirst(InDir + '*', AnyFile, SR);
   While (DosError = 0) And (n < 512) Do
     Begin
     E := ExtOf(SR.Name);
@@ -2428,9 +2428,9 @@ Procedure TossInbound;
       Names[n] := SR.Name;
       Times[n] := SR.Time;
       End;
-    FindNext(SR);
+    mfFindNext(SR);
     End;
-  FindClose(SR);
+  mfFindClose(SR);
   {oldest first, by name when the time is the same}
   For i := 1 To n Do
     For j := i + 1 To n Do
@@ -2508,15 +2508,15 @@ Procedure CountUnsecure;
   If Dir[Length(Dir)] <> '/' Then
     Dir := Dir + '/';
   n := 0;
-  FindFirst(Dir + '*', AnyFile, SR);
+  mfFindFirst(Dir + '*', AnyFile, SR);
   While DosError = 0 Do
     Begin
     E := ExtOf(SR.Name);
     If ((SR.Attr And Directory) = 0) And ((E = 'PKT') Or IsBundleExt(E)) Then
       Inc(n);
-    FindNext(SR);
+    mfFindNext(SR);
     End;
-  FindClose(SR);
+  mfFindClose(SR);
   If n > 0 Then
     Log('warning: ' + Long2Str(n) + ' mail file(s) in the unsecure inbound ' + Dir + ' are not tossed');
   End;
@@ -3101,18 +3101,18 @@ Procedure PostFreqNotes;
   Begin
   Dir := SpoolDir + 'freq/';
   N := 0;
-  FindFirst(Dir + '*.note', AnyFile, SR);
+  mfFindFirst(Dir + '*.note', AnyFile, SR);
   While (DosError = 0) And (N < 40) Do
     Begin
     Inc(N);
     Names[N] := SR.Name;
-    FindNext(SR);
+    mfFindNext(SR);
     End;
-  FindClose(SR);
+  mfFindClose(SR);
   For i := 1 To N Do
     Begin
-    Assign(T, Dir + Names[i]);
-    Reset(T);
+    mfAssign(T, Dir + Names[i]);
+    mfReset(T);
     If IoResult <> 0 Then
       Continue;
     If Rep = Nil Then
@@ -3150,8 +3150,8 @@ Procedure PostFreqNotes;
       End
     Else
       Log('file request note ' + Names[i] + ': no usable address, dropped');
-    Assign(T, Dir + Names[i]);
-    Erase(T);
+    mfAssign(T, Dir + Names[i]);
+    mfErase(T);
     If IoResult <> 0 Then;
     End;
   End;
@@ -3243,14 +3243,14 @@ Procedure PackAll;
 
   Begin
   n := 0;
-  FindFirst(SpoolDir + 's*.pkt', AnyFile, SR);
+  mfFindFirst(SpoolDir + 's*.pkt', AnyFile, SR);
   While (DosError = 0) And (n < 512) Do
     Begin
     Inc(n);
     Names[n] := SR.Name;
-    FindNext(SR);
+    mfFindNext(SR);
     End;
-  FindClose(SR);
+  mfFindClose(SR);
   For i := 1 To n Do
     Begin
     Val(Copy(Names[i], 2, 2), SysV, Code);
@@ -3314,7 +3314,7 @@ Procedure LockInbound;
     Fd: LongInt;
 
   Begin
-  Fd := fpOpen(InDir + 'mktoss.lock', O_WRONLY Or O_CREAT, $1B6);
+  Fd := mfFpOpen(InDir + 'mktoss.lock', O_WRONLY Or O_CREAT, $1B6);
   If Fd >= 0 Then
     fpFlock(Fd, LOCK_EX);
   End;
@@ -3406,13 +3406,13 @@ If AttachDir[Length(AttachDir)] <> '/' Then
   AttachDir := AttachDir + '/';
 BadName := InDir + 'bad/bad.pkt';
 {$I-}
-MkDir(Copy(WorkDir, 1, Length(WorkDir) - 1));
+mfMkDir(Copy(WorkDir, 1, Length(WorkDir) - 1));
 If IoResult <> 0 Then;
-MkDir(Copy(InDir, 1, Length(InDir)) + 'bad');
+mfMkDir(Copy(InDir, 1, Length(InDir)) + 'bad');
 If IoResult <> 0 Then;
-MkDir(Copy(OutDir, 1, Length(OutDir) - 1));
+mfMkDir(Copy(OutDir, 1, Length(OutDir) - 1));
 If IoResult <> 0 Then;
-MkDir(Copy(SpoolDir, 1, Length(SpoolDir) - 1));
+mfMkDir(Copy(SpoolDir, 1, Length(SpoolDir) - 1));
 If IoResult <> 0 Then;
 
 NumOurs := 0;

@@ -22,7 +22,7 @@ Program MKConnect;
      In a call: Ctrl-] is the attention key (a menu), Alt-P sends the password of the system, Alt-N its login name, Alt-H hangs up, Alt-X hangs up and leaves, Alt-D goes to the dialer, Alt-C is capture.
 }
 
-Uses SysUtils, BaseUnix, Termio, MKCp437, MKConnBook, MKConnCall, MKConnUi;
+Uses MKFile, SysUtils, BaseUnix, Termio, MKCp437, MKConnBook, MKConnCall, MKConnUi;
 
 Var
   i: Integer;
@@ -113,15 +113,15 @@ If (IsATTY(0) = 0) Or (IsATTY(1) = 0) Then
 Opts.TermUtf8 := TermWantsUtf8(GetEnvironmentVariable('TERM'));
 If ForceU Then Opts.TermUtf8 := True;
 If ForceC Then Opts.TermUtf8 := False;
-Opts.CapDir := GetCurrentDir;
+Opts.CapDir := mfGetCurrentDir;
 Opts.LogFile := IncludeTrailingPathDelimiter(ConnConfigDir) + 'calls.log';
 If DownDir = '' Then
   Begin
   DownDir := IncludeTrailingPathDelimiter(GetEnvironmentVariable('HOME')) + 'Downloads';
-  If (GetEnvironmentVariable('HOME') = '') Or Not DirectoryExists(DownDir) Then
-    DownDir := GetCurrentDir;
+  If (GetEnvironmentVariable('HOME') = '') Or Not mfDirExists(DownDir) Then
+    DownDir := mfGetCurrentDir;
   End;
-Opts.DownDir := ExpandFileName(DownDir);
+Opts.DownDir := mfExpand(DownDir);
 Opts.ConnectMs := 15000;
 Opts.ScriptName := ScriptArg;
 Opts.ScriptDir := IncludeTrailingPathDelimiter(ConnConfigDir) + 'scripts';
@@ -238,7 +238,7 @@ If (E.Kind = ckSsh) And (P > 1) Then
   E.SshUser := Copy(E.Host, 1, P - 1);
   E.Host := Copy(E.Host, P + 1, 255);
   End;
-ForceDirectories(ConnConfigDir);
+mfForceDirs(ConnConfigDir);
 R := RunCall(E, Opts, Msg);
 If Msg <> '' Then
   WriteLn(StdErr, 'mkconnect: ', Msg);

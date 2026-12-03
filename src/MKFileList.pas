@@ -49,7 +49,7 @@ Procedure AddListing(Const Dir, ConfList, Name: String; Desc: TStrings);
 
 Implementation
 
-Uses SysUtils;
+Uses MKFile, SysUtils;
 
 
 Function PackDos(Y, Mo, D: Integer): LongInt;
@@ -239,13 +239,13 @@ Function InArea(Const Dir, Name: String): Boolean;
 
   Begin
   InArea := False;
-  If FindFirst(Dir + '*', faAnyFile, SR) = 0 Then
+  If mfFindFirst(Dir + '*', faAnyFile, SR) = 0 Then
     Begin
     Repeat
       If SameText(SR.Name, Name) Then
         InArea := True;
-    Until (FindNext(SR) <> 0) Or (InArea);
-    FindClose(SR);
+    Until (mfFindNext(SR) <> 0) Or (InArea);
+    mfFindClose(SR);
     End;
   End;
 
@@ -255,10 +255,10 @@ Procedure AppendList(Const ListFile, Text: String);
     F: TFileStream;
 
   Begin
-  If FileExists(ListFile) Then
-    F := TFileStream.Create(ListFile, fmOpenReadWrite Or fmShareDenyNone)
+  If mfFileExists(ListFile) Then
+    F := mfOpenStream(ListFile, fmOpenReadWrite Or fmShareDenyNone)
   Else
-    F := TFileStream.Create(ListFile, fmCreate);
+    F := mfOpenStream(ListFile, fmCreate);
   Try
     F.Seek(0, soEnd);
     F.WriteBuffer(Text[1], Length(Text));
@@ -276,15 +276,15 @@ Function FindDirFile(Const Dir, ConfList: String): String;
 
   Begin
   Result := '';
-  If (ConfList <> '') And FileExists(ConfList) And (LowerCase(ExtractFileName(ConfList)) <> 'files.bbs') Then
+  If (ConfList <> '') And mfFileExists(ConfList) And (LowerCase(ExtractFileName(ConfList)) <> 'files.bbs') Then
     Exit(ConfList);
-  If FindFirst(Dir + '*', faAnyFile, SR) = 0 Then
+  If mfFindFirst(Dir + '*', faAnyFile, SR) = 0 Then
     Begin
     Repeat
       If ((SR.Attr And faDirectory) = 0) And (LowerCase(SR.Name) = 'dir') Then
         Result := Dir + SR.Name;
-    Until (FindNext(SR) <> 0) Or (Result <> '');
-    FindClose(SR);
+    Until (mfFindNext(SR) <> 0) Or (Result <> '');
+    mfFindClose(SR);
     End;
   End;
 
@@ -319,16 +319,16 @@ Procedure AddListing(Const Dir, ConfList, Name: String; Desc: TStrings);
 
   Begin
   F := Dir + 'files.bbs';
-  If Not FileExists(F) Then
+  If Not mfFileExists(F) Then
     Begin
     Pcb := FindDirFile(Dir, ConfList);
     If Pcb <> '' Then
       Begin
       Size := 0;
-      If FindFirst(Dir + Name, faAnyFile, SR) = 0 Then
+      If mfFindFirst(Dir + Name, faAnyFile, SR) = 0 Then
         Begin
         Size := SR.Size;
-        FindClose(SR);
+        mfFindClose(SR);
         End;
       AppendList(Pcb, PcbListLines(Name, Size, Date, Desc));
       Exit;

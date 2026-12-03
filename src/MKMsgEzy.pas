@@ -484,7 +484,7 @@ Function  EzyMsgObj.WriteMsg: Word;
         MsgFast.CrcTo := UpDC32(Ord(UpCase(Ezm^.MsgHdr.MsgTo[i])), MsgFast.CrcTo);
       MsgFast.Area := Ezm^.MsgArea;
       MsgFast.MsgNum := Ezm^.CurrMsg;
-      Assign(MsgFastFile, Ezm^.MsgPath + 'msgfast.bbs');
+      mfAssign(MsgFastFile, Ezm^.MsgPath + 'msgfast.bbs');
       FileMode := fmReadWrite + fmDenyNone;
       If shReset(MsgFastFile, SizeOf(MsgFastAccessType)) Then
         Begin
@@ -498,7 +498,7 @@ Function  EzyMsgObj.WriteMsg: Word;
       End;
     If ((Ezm^.Error = 0) and (IsEchoed)) Then
       Begin
-      Assign(MsgExportFile, Ezm^.MsgPath + 'msgexprt.bbs');
+      mfAssign(MsgExportFile, Ezm^.MsgPath + 'msgexprt.bbs');
       FileMode := fmReadWrite + fmDenyNone;
       If shReset(MsgExportFile, SizeOf(MsgExport)) Then
         Begin
@@ -513,7 +513,7 @@ Function  EzyMsgObj.WriteMsg: Word;
       End;
     If Ezm^.Error = 0 Then
       Begin
-      Assign(MsgCountFile, Ezm^.MsgPath + 'msgcount.bbs');
+      mfAssign(MsgCountFile, Ezm^.MsgPath + 'msgcount.bbs');
       MsgCount := 0;
       If shReset(MsgCountFile, SizeOf(MsgCount)) Then
         Begin
@@ -889,19 +889,19 @@ Function EzyMsgObj.OpenMsgBase: Word;
   If Not FileExist(Ezm^.MsgAreaPath + 'msgh' +
   PadLeft(Long2Str(Ezm^.MsgArea),'0',3) + '.bbs') Then
     If CreateMsgBase(0,0) = 0 Then;
-  Assign(Ezm^.MsgHdrFile, Ezm^.MsgAreaPath + 'msgh' +
+  mfAssign(Ezm^.MsgHdrFile, Ezm^.MsgAreaPath + 'msgh' +
     PadLeft(Long2Str(Ezm^.MsgArea),'0',3) + '.bbs');
-  Assign(Ezm^.MsgTxtFile, Ezm^.MsgAreaPath + 'msgt' +
+  mfAssign(Ezm^.MsgTxtFile, Ezm^.MsgAreaPath + 'msgt' +
     PadLeft(Long2Str(Ezm^.MsgArea),'0',3) + '.bbs');
-  Assign(Ezm^.MsgTxtWFile, Ezm^.MsgAreaPath + 'msgt' +
+  mfAssign(Ezm^.MsgTxtWFile, Ezm^.MsgAreaPath + 'msgt' +
     PadLeft(Long2Str(Ezm^.MsgArea),'0',3) + '.bbs');
   FileMode := fmReadWrite + fmDenyNone;
-  Reset(Ezm^.MsgHdrFile, SizeOf(Ezm^.MsgHdr));
+  mfReset(Ezm^.MsgHdrFile, SizeOf(Ezm^.MsgHdr));
   Ezm^.Error := IoResult;
   If Ezm^.Error = 0 Then
     Begin
     FileMode := fmReadOnly + fmDenyNone;
-    Reset(Ezm^.MsgTxtFile, 1);
+    mfReset(Ezm^.MsgTxtFile, 1);
     Ezm^.Error := IoResult;
     End;
   If Ezm^.Error <> 0 Then
@@ -939,15 +939,15 @@ Function EzyMsgObj.CreateMsgBase(MaxMsg: Word; MaxDays: Word): Word;
     MsgCount: MsgCountType;
 
   Begin
-  Assign(HdrFile, Ezm^.MsgAreaPath + 'msgh' +
+  mfAssign(HdrFile, Ezm^.MsgAreaPath + 'msgh' +
     PadLeft(Long2Str(Ezm^.MsgArea),'0',3) + '.bbs');
-  Assign(TxtFile, Ezm^.MsgAreaPath + 'msgt' +
+  mfAssign(TxtFile, Ezm^.MsgAreaPath + 'msgt' +
     PadLeft(Long2Str(Ezm^.MsgArea),'0',3) + '.bbs');
-  ReWrite(HdrFile);
+  mfRewrite(HdrFile);
   Ezm^.Error := IoResult;
   If Ezm^.Error = 0 Then
     Begin
-    ReWrite(TxtFile);
+    mfRewrite(TxtFile);
     Ezm^.Error := IoResult;
     End;
   Close(HdrFile);
@@ -956,8 +956,8 @@ Function EzyMsgObj.CreateMsgBase(MaxMsg: Word; MaxDays: Word): Word;
   If IoResult <> 0 Then;
   If Not FileExist(Ezm^.MsgPath + 'msgfast.bbs') Then
     Begin
-    Assign(TempFile, Ezm^.MsgPath + 'msgfast.bbs');
-    ReWrite(TempFile);
+    mfAssign(TempFile, Ezm^.MsgPath + 'msgfast.bbs');
+    mfRewrite(TempFile);
     If IoResult <> 0 Then;
     Close(TempFile);
     If IoResult <> 0 Then;
@@ -965,8 +965,8 @@ Function EzyMsgObj.CreateMsgBase(MaxMsg: Word; MaxDays: Word): Word;
   If Not FileExist(Ezm^.MsgPath + 'msgexprt.bbs') Then
     Begin
     FillChar(MsgExport, SizeOf(MsgExport), #0);
-    Assign(TempFile, Ezm^.Msgpath + 'msgexprt.bbs');
-    ReWrite(TempFile, SizeOf(MsgExport));
+    mfAssign(TempFile, Ezm^.Msgpath + 'msgexprt.bbs');
+    mfRewrite(TempFile, SizeOf(MsgExport));
     If IoResult <> 0 Then;
     BlockWrite(TempFile, MsgExport, 1);
     If IoResult <> 0 Then;
@@ -976,8 +976,8 @@ Function EzyMsgObj.CreateMsgBase(MaxMsg: Word; MaxDays: Word): Word;
   If Not FileExist(Ezm^.MsgPath + 'msgcount.bbs') Then
     Begin
     FillChar(MsgCount, SizeOf(MsgCount), #0);
-    Assign(TempFile, Ezm^.MsgPath + 'msgcount.bbs');
-    ReWrite(TempFile, SizeOf(MsgCount));
+    mfAssign(TempFile, Ezm^.MsgPath + 'msgcount.bbs');
+    mfRewrite(TempFile, SizeOf(MsgCount));
     If IoResult <> 0 Then;
     BlockWrite(TempFile, MsgCount, 1);
     If IoResult <> 0 Then;
@@ -1041,9 +1041,9 @@ Function EzyMsgObj.GetLastRead(UNum: LongInt): LongInt;
   Count := ((Ezm^.MsgArea - 1) Div 16) + 1; {number of combined info to skip}
   Inc(Count, (Ezm^.MsgArea - 1));  { point to current area}
   AddBackSlash(EzLastPath);
-  Assign(LFile, EzLastPath + 'lastcomb.bbs');
+  mfAssign(LFile, EzLastPath + 'lastcomb.bbs');
   FileMode := fmReadOnly + fmDenyNone;
-  Reset(LFile, 1);
+  mfReset(LFile, 1);
   If IoResult <> 0 Then;
   Position := (UNum * EzLastRecSize) + (Count * 2);
   Seek(LFile, Position);
@@ -1067,9 +1067,9 @@ Procedure EzyMsgObj.SetLastRead(UNum: LongInt; LR: LongInt);
   Count := ((Ezm^.MsgArea - 1) Div 16) + 1; {number of combined info to skip}
   Inc(Count, (Ezm^.MsgArea - 1));  { point to current area}
   AddBackSlash(EzLastPath);
-  Assign(LFile, EzLastPath + 'lastcomb.bbs');
+  mfAssign(LFile, EzLastPath + 'lastcomb.bbs');
   FileMode := fmReadWrite + fmDenyNone;
-  Reset(LFile, 1);
+  mfReset(LFile, 1);
   If IoResult <> 0 Then;
   Position := (UNum * EzLastRecSize) + (Count * 2);
   Seek(LFile, Position);

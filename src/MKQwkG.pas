@@ -88,8 +88,8 @@ Procedure LoadUser(Name: String);
   If Not FileExist(WithBackSlash(QCfg.UserPath) + 'users.mko') Then
     Begin
     If IoResult <> 0 Then;
-    Assign(TUF, WithBackSlash(QCfg.UserPath) + 'users.mko');
-    ReWrite(TUF);
+    mfAssign(TUF, WithBackSlash(QCfg.UserPath) + 'users.mko');
+    mfRewrite(TUF);
     Close(TUF);
     If IoResult <> 0 Then;
     End;

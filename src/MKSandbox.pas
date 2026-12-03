@@ -35,7 +35,7 @@ Function QuoteArg(Const S: String): String;
 
 Implementation
 
-Uses SysUtils, Process, BaseUnix;
+Uses MKFile, SysUtils, Process, BaseUnix;
 
 Var
   TestedFor: String = '-';
@@ -57,7 +57,7 @@ Function FindBwrap(Const Configured: String): String;
   FindBwrap := '';
   If Configured <> '' Then
     Begin
-    If FileExists(Configured) Then
+    If mfFileExists(Configured) Then
       FindBwrap := Configured;
     Exit;
     End;
@@ -105,10 +105,10 @@ Procedure AddBind(Var S: String; Const Opt, Path: String);
     P: String;
 
   Begin
-  P := ExpandFileName(Path);
+  P := mfExpand(Path);
   If (Length(P) > 1) And (P[Length(P)] = '/') Then
     SetLength(P, Length(P) - 1);
-  If (P <> '') And (DirectoryExists(P) Or FileExists(P)) Then
+  If (P <> '') And (mfDirExists(P) Or mfFileExists(P)) Then
     S := S + ' ' + Opt + ' ' + ShQuote(P) + ' ' + ShQuote(P);
   End;
 
@@ -151,12 +151,12 @@ Function SandboxWrapper(Const ScriptPath, Bwrap, Mode, ChDir: String; RW, RO: TS
   S := S + ' -- "$@"';
   SandboxWrapper := False;
   Try
-    AssignFile(F, ScriptPath);
-    ReWrite(F);
+    mfAssign(F, ScriptPath);
+    mfRewrite(F);
     WriteLn(F, '#!/bin/sh');
     WriteLn(F, S);
     CloseFile(F);
-    FpChmod(ScriptPath, &700);
+    mfFpChmod(ScriptPath, &700);
     SandboxWrapper := True;
   Except
   End;

@@ -35,7 +35,7 @@ If LocalMode Then
   WriteLn('  Copyright 1994 by Mark May - Mythical Kingdom Software');
   WriteLn;
   End;
-GetDir(0, OrigDir);                    {the current directory}
+mfGetDir(0, OrigDir);                    {the current directory}
 If LoadQwkCfg Then
   Begin
   MainQwk;

@@ -196,8 +196,8 @@ WriteLn('Writing: ', OutputName);
 WriteLn;
 Pass1;
 Pass2;
-Assign(OutFile, OutputName);
-ReWrite(OutFile, 1);
+mfAssign(OutFile, OutputName);
+mfRewrite(OutFile, 1);
 If IoResult <> 0 Then
   Fail('Error creating ' + OutputName, 13);
 BlockWrite(OutFile, Work, CurrPos);

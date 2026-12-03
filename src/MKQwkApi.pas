@@ -93,7 +93,7 @@ Function QwkNodeLoad(Const UserName: String; Var Code: Integer; Var Err: String)
     Exit;
   Prompts.Init;                       {the library calls ask for prompt texts (a screen of the caller would show them): the language file, so that a missing string is empty}
   Prompts.Load(Config^.FindBbsFile(Config^.GetLangFile(1) + '.lc') + Config^.GetLangFile(1) + '.lc');
-  StartUpPath := GetCurrentDir;
+  StartUpPath := mfGetCurrentDir;
   Code := 200;
   Err := '';
   Result := True;
@@ -102,8 +102,8 @@ Function QwkNodeLoad(Const UserName: String; Var Code: Integer; Var Err: String)
 
 Function TakeLock(Const Dir: String): Boolean;
   Begin
-  ForceDirectories(Dir);
-  LockFd := fpOpen(PChar(Dir + '.lock'), O_RDWR Or O_CREAT, &600);
+  mfForceDirs(Dir);
+  LockFd := mfFpOpen(PChar(Dir + '.lock'), O_RDWR Or O_CREAT, &600);
   Result := (LockFd >= 0) And (fpFlock(LockFd, LOCK_EX Or LOCK_NB) = 0);
   End;
 
@@ -121,9 +121,9 @@ Procedure DropLock;
 
 Function ReadStateFile(Const FN: String; L: TStringList): Boolean;
   Begin
-  Result := FileExists(FN);
+  Result := mfFileExists(FN);
   If Result Then
-    L.LoadFromFile(FN);
+    mfLoadList(L, FN);
   End;
 
 
@@ -149,8 +149,8 @@ Procedure Ledger(Const Dir, Id, What: String; Msgs: LongInt; KeepDays: Int64);
   Begin
   L := TStringList.Create;
   Try
-    If FileExists(Dir + 'acked.log') Then
-      L.LoadFromFile(Dir + 'acked.log');
+    If mfFileExists(Dir + 'acked.log') Then
+      mfLoadList(L, Dir + 'acked.log');
     For i := L.Count - 1 DownTo 0 Do
       Begin
       T := StrToInt64Def(Copy(L[i], Pos(' ', Copy(L[i], Pos(' ', L[i]) + 1, 200)) + Pos(' ', L[i]) + 1, 20), 0);
@@ -159,7 +159,7 @@ Procedure Ledger(Const Dir, Id, What: String; Msgs: LongInt; KeepDays: Int64);
       End;
     If Id <> '' Then
       L.Add(Id + ' ' + What + ' ' + IntToStr(NowUnix) + ' ' + IntToStr(Msgs));
-    L.SaveToFile(Dir + 'acked.log');
+    mfSaveList(L, Dir + 'acked.log');
   Finally
     L.Free;
   End;
@@ -175,12 +175,12 @@ Function LedgerStatus(Const Dir, Id: String; Var Msgs: LongInt): String;
   Begin
   Result := '';
   Msgs := 0;
-  If Not FileExists(Dir + 'acked.log') Then
+  If Not mfFileExists(Dir + 'acked.log') Then
     Exit;
   L := TStringList.Create;
   P := TStringList.Create;
   Try
-    L.LoadFromFile(Dir + 'acked.log');
+    mfLoadList(L, Dir + 'acked.log');
     P.Delimiter := ' ';
     P.StrictDelimiter := True;
     For i := 0 To L.Count - 1 Do
@@ -201,8 +201,8 @@ Function LedgerStatus(Const Dir, Id: String; Var Msgs: LongInt): String;
 
 Procedure DropWaiting(Const Dir: String);
   Begin
-  DeleteFile(Dir + 'waiting.qwk');
-  DeleteFile(Dir + 'waiting.state');
+  mfDeleteFile(Dir + 'waiting.qwk');
+  mfDeleteFile(Dir + 'waiting.state');
   End;
 
 
@@ -217,7 +217,7 @@ Procedure ExpireWaiting(Const Dir: String; KeepDays: Int64);
     If ReadStateFile(Dir + 'waiting.state', L) Then
       Begin
       T := StrToInt64Def(StateValue(L, 'created'), 0);
-      If (T = 0) Or (NowUnix - T > KeepDays * 86400) Or Not FileExists(Dir + 'waiting.qwk') Then
+      If (T = 0) Or (NowUnix - T > KeepDays * 86400) Or Not mfFileExists(Dir + 'waiting.qwk') Then
         Begin
         Ledger(Dir, StateValue(L, 'id'), 'expired', StrToIntDef(StateValue(L, 'messages'), 0), KeepDays);
         DropWaiting(Dir);
@@ -235,7 +235,7 @@ Function FileHash(Const FN: String; Var Size: Int64): String;
     S: String;
 
   Begin
-  Fs := TFileStream.Create(FN, fmOpenRead Or fmShareDenyNone);
+  Fs := mfOpenStream(FN, fmOpenRead Or fmShareDenyNone);
   Try
     Size := Fs.Size;
     SetLength(S, Fs.Size);
@@ -255,7 +255,7 @@ Function NewId: String;
     i: Integer;
 
   Begin
-  Fs := TFileStream.Create('/dev/urandom', fmOpenRead);
+  Fs := mfOpenStream('/dev/urandom', fmOpenRead);
   Try
     Fs.ReadBuffer(B, SizeOf(B));
   Finally
@@ -272,9 +272,9 @@ Procedure CopyFileTo(Const From, To_: String);
     S, D: TFileStream;
 
   Begin
-  S := TFileStream.Create(From, fmOpenRead Or fmShareDenyNone);
+  S := mfOpenStream(From, fmOpenRead Or fmShareDenyNone);
   Try
-    D := TFileStream.Create(To_, fmCreate);
+    D := mfOpenStream(To_, fmCreate);
     Try
       D.CopyFrom(S, 0);
     Finally
@@ -369,7 +369,7 @@ Procedure QwkPacket(Const UserName: String; Rebuild: Boolean; MaxPacket, KeepDay
     ExpireWaiting(Dir, KeepDays);
     If Rebuild Then
       DropWaiting(Dir);
-    If ReadStateFile(Dir + 'waiting.state', L) And FileExists(Dir + 'waiting.qwk') Then
+    If ReadStateFile(Dir + 'waiting.state', L) And mfFileExists(Dir + 'waiting.qwk') Then
       Begin                              {the same packet again}
       Res.Code := 200;
       Res.Id := StateValue(L, 'id');
@@ -428,7 +428,7 @@ Procedure QwkPacket(Const UserName: String; Rebuild: Boolean; MaxPacket, KeepDay
       For i := 1 To OffAreas Do
         If B.R.NewLR[i] >= 0 Then
           L.Add('lr ' + IntToStr(i) + ' ' + IntToStr(OffUserLR(i)) + ' ' + IntToStr(B.R.NewLR[i]));
-      L.SaveToFile(Dir + 'waiting.state');
+      mfSaveList(L, Dir + 'waiting.state');
       Res.Code := 200;
       Res.Messages := B.Messages;
       Res.Bytes := Size;
@@ -443,7 +443,7 @@ Procedure QwkPacket(Const UserName: String; Rebuild: Boolean; MaxPacket, KeepDay
     Else
       Res.Err := B.Why;
     CleanDir(WithBackSlash(Work));
-    RmDir(ExcludeTrailingPathDelimiter(Work));
+    mfRmDir(ExcludeTrailingPathDelimiter(Work));
     If IOResult <> 0 Then;
   Finally
     L.Free;
@@ -597,12 +597,12 @@ Function ReplyLedgerStatus(Const Dir, Hash: String; Var Posted: LongInt): String
   Begin
   Result := '';
   Posted := 0;
-  If Not FileExists(Dir + 'reply.ledger') Then
+  If Not mfFileExists(Dir + 'reply.ledger') Then
     Exit;
   L := TStringList.Create;
   P := TStringList.Create;
   Try
-    L.LoadFromFile(Dir + 'reply.ledger');
+    mfLoadList(L, Dir + 'reply.ledger');
     P.Delimiter := ' ';
     P.StrictDelimiter := True;
     For i := 0 To L.Count - 1 Do
@@ -634,8 +634,8 @@ Procedure ReplyLedgerSet(Const Dir, Hash, Status: String; Posted: LongInt; KeepD
   P.Delimiter := ' ';
   P.StrictDelimiter := True;
   Try
-    If FileExists(Dir + 'reply.ledger') Then
-      L.LoadFromFile(Dir + 'reply.ledger');
+    If mfFileExists(Dir + 'reply.ledger') Then
+      mfLoadList(L, Dir + 'reply.ledger');
     Keep := KeepDays * 4;
     If Keep < 30 Then
       Keep := 30;
@@ -649,7 +649,7 @@ Procedure ReplyLedgerSet(Const Dir, Hash, Status: String; Posted: LongInt; KeepD
         L.Delete(i);
       End;
     L.Add(Hash + ' ' + Status + ' ' + IntToStr(NowUnix) + ' ' + IntToStr(Posted));
-    L.SaveToFile(Dir + 'reply.ledger');
+    mfSaveList(L, Dir + 'reply.ledger');
   Finally
     P.Free;
     L.Free;
@@ -688,7 +688,7 @@ Function QwkReply(Const UserName, BodyFile: String; KeepDays: Int64; CrashTest: 
     { a ZIP, and the same packet only once }
     Magic[0] := #0;
     Magic[1] := #0;
-    Fs := TFileStream.Create(BodyFile, fmOpenRead);
+    Fs := mfOpenStream(BodyFile, fmOpenRead);
     Try
       If Fs.Size >= 2 Then
         Fs.ReadBuffer(Magic, 2);
@@ -811,7 +811,7 @@ Function QwkReply(Const UserName, BodyFile: String; KeepDays: Int64; CrashTest: 
       Result := True;
     Finally
       CleanDir(WithBackSlash(Work));
-      RmDir(ExcludeTrailingPathDelimiter(Work));
+      mfRmDir(ExcludeTrailingPathDelimiter(Work));
       If IOResult <> 0 Then;
     End;
   Finally

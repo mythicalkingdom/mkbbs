@@ -184,7 +184,7 @@ Procedure DoUpload(Data: ShortString);
     Exit;
     End;
   Dir := WithBackSlash(Config^.GetFileAreaPath(Area));
-  If Not DirectoryExists(Dir) Then
+  If Not mfDirExists(Dir) Then
     Begin
     Say(P(543, 'Uploads are not allowed in this area.'));
     User.PressEnter;
@@ -222,13 +222,13 @@ Procedure DoUpload(Data: ShortString);
   Names := TStringList.Create;
   Desc := TStringList.Create;
   Diz := TStringList.Create;
-  If FindFirst(Work + '*', faAnyFile, SR) = 0 Then
+  If mfFindFirst(Work + '*', faAnyFile, SR) = 0 Then
     Begin
     Repeat
       If (SR.Attr And faDirectory) = 0 Then
         Names.Add(SR.Name);
-    Until FindNext(SR) <> 0;
-    FindClose(SR);
+    Until mfFindNext(SR) <> 0;
+    mfFindClose(SR);
     End;
   Names.Sort;
   User.DisplayNewLine;
@@ -245,7 +245,7 @@ Procedure DoUpload(Data: ShortString);
       Begin
       Say(P(547, 'The file was refused:') + ' ' + Name);
       LogEntry.WriteEntry('Upload refused (name or empty): ' + Name + ' by ' + User.GetUserName);
-      DeleteFile(Work + Name);
+      mfDeleteFile(Work + Name);
       Inc(Refused);
       Continue;
       End;
@@ -256,7 +256,7 @@ Procedure DoUpload(Data: ShortString);
       User.DisplayNewLine;
       If Clean = '' Then
         Begin
-        DeleteFile(Work + Name);
+        mfDeleteFile(Work + Name);
         Inc(Refused);
         Continue;
         End;
@@ -265,20 +265,20 @@ Procedure DoUpload(Data: ShortString);
       Begin
       Say(P(547, 'The file was refused:') + ' ' + Clean + ' (' + P(551, 'there is a file of that name already') + ')');
       LogEntry.WriteEntry('Upload refused (name in use): ' + Clean + ' by ' + User.GetUserName);
-      DeleteFile(Work + Name);
+      mfDeleteFile(Work + Name);
       Inc(Refused);
       Continue;
       End;
     If Name <> Clean Then
       Begin
-      If FileExists(Work + Clean) Then
+      If mfFileExists(Work + Clean) Then
         Begin
         Say(P(547, 'The file was refused:') + ' ' + Clean);
-        DeleteFile(Work + Name);
+        mfDeleteFile(Work + Name);
         Inc(Refused);
         Continue;
         End;
-      RenameFile(Work + Name, Work + Clean);
+      mfRenameFile(Work + Name, Work + Clean);
       Name := Clean;
       End;
     Reason := '';
@@ -384,7 +384,7 @@ Procedure DoUpload(Data: ShortString);
   Diz.Free;
   Cfg.Free;
   CleanDir(Work);
-  RmDir(ExcludeTrailingPathDelimiter(Work));
+  mfRmDir(ExcludeTrailingPathDelimiter(Work));
   If IoResult <> 0 Then;
   User.DisplayNewLine;
   User.PressEnter;

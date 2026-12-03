@@ -62,7 +62,7 @@ Const
 
 Implementation
 
-Uses fpjson, DateUtils, BaseUnix, MKCp437, MKApiData, MKChatCore, MKLogEnt, MKGlobT, MKCfgAbs, MKHostW;
+Uses MKFile, fpjson, DateUtils, BaseUnix, MKCp437, MKApiData, MKChatCore, MKLogEnt, MKGlobT, MKCfgAbs, MKHostW;
 
 
 Function HostCaps(Const List: String): TStringList;
@@ -421,12 +421,12 @@ Function NodeIsUp(Const RunDir: String; Node: Integer): Boolean;
 
   Begin
   Result := False;
-  If (RunDir = '') Or (Node < 1) Or (Not FileExists(RunDir + '/node' + IntToStr(Node) + '.info')) Then
+  If (RunDir = '') Or (Node < 1) Or (Not mfFileExists(RunDir + '/node' + IntToStr(Node) + '.info')) Then
     Exit;
   L := TStringList.Create;
   Try
     Try
-      L.LoadFromFile(RunDir + '/node' + IntToStr(Node) + '.info');
+      mfLoadList(L, RunDir + '/node' + IntToStr(Node) + '.info');
       Pid := StrToIntDef(L.Values['pid'], 0);
       Result := (Pid > 0) And ((fpKill(Pid, 0) = 0) Or (fpGetErrno = ESysEPERM));
     Except

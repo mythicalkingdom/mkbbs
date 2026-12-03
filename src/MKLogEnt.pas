@@ -41,7 +41,7 @@ Procedure LogObj.Init;
   Begin
   New(LI);
   TmpPath := GetCurrentPath;
-  ChDir(StripTrail(StartUpPath, DirectorySeparator));
+  mfChDir(StripTrail(StartUpPath, DirectorySeparator));
   If IoResult <> 0 Then;
   LI^.LogName := FExpand(Config^.GetLogFileName);
   Tmp := Pos('*N', Upper(LI^.LogName));
@@ -51,7 +51,7 @@ Procedure LogObj.Init;
       Copy(LI^.LogName, Tmp + 2, 255);
     End;
   LI^.PrnName := '';
-  ChDir(StripTrail(TmpPath, DirectorySeparator));
+  mfChDir(StripTrail(TmpPath, DirectorySeparator));
   If IoResult <> 0 Then;
   End;
 
@@ -72,7 +72,7 @@ Procedure LogObj.WriteEntry(Entry: String);
 
   Begin
     FileMode := fmReadWrite + fmDenyNone;
-    Assign(LogFile, LI^.LogName);
+    mfAssign(LogFile, LI^.LogName);
     If IoResult <> 0 Then;
     If FileExist(LI^.LogName) Then
       Begin
@@ -80,7 +80,7 @@ Procedure LogObj.WriteEntry(Entry: String);
       End
     Else
       Begin
-      ReWrite(LogFile,1);
+      mfRewrite(LogFile,1);
       If IoResult <> 0 Then;
       End;
     Seek(LogFile,FileSize(LogFile));
@@ -101,8 +101,8 @@ Procedure LogObj.WriteEntry(Entry: String);
     If IoResult <> 0 Then;
     If Length(LI^.PrnName) > 0 Then
       Begin
-      Assign(PFile, LI^.PrnName);
-      Append(PFile);
+      mfAssign(PFile, LI^.PrnName);
+      mfAppend(PFile);
       If IoResult <> 0 Then;
       Write(PFile, LogStr);
       If IoResult <> 0 Then;
@@ -125,7 +125,7 @@ Procedure LogObj.BlankLine;
 
   Begin
     FileMode := fmReadWrite + fmDenyNone;
-    Assign(LogFile, LI^.LogName);
+    mfAssign(LogFile, LI^.LogName);
     If IoResult <> 0 Then;
     If FileExist(LI^.LogName) Then
       Begin
@@ -133,7 +133,7 @@ Procedure LogObj.BlankLine;
       End
     Else
       Begin
-      ReWrite(LogFile,1);
+      mfRewrite(LogFile,1);
       If IoResult <> 0 Then;
       End;
     Seek(LogFile,FileSize(LogFile));

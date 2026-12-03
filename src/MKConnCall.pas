@@ -42,7 +42,7 @@ Function RunCall(Var EIn: TConnEntry; Const OIn: TCallOpts; Out MsgOut: String):
 
 Implementation
 
-Uses SysUtils, BaseUnix, Termio, Classes, MKComAbs, MKComClient, MKComFd, MKComTelnet, MKCp437, MKSgr, MKTuiCp, MKProt, MKVideo, MKHubScr, ctypes;
+Uses MKFile, SysUtils, BaseUnix, Termio, Classes, MKComAbs, MKComClient, MKComFd, MKComTelnet, MKCp437, MKSgr, MKTuiCp, MKProt, MKVideo, MKHubScr, ctypes;
 
 { the pseudo terminal functions of the C library }
 Function posix_openpt(Flags: LongInt): LongInt; cdecl; external 'c' name 'posix_openpt';
@@ -258,7 +258,7 @@ Function SshOpen(Const Host: String; Port: Word; Const User: String; Out Err: Sh
   If SshPid = 0 Then
     Begin
     fpSetSid;
-    Sl := fpOpen(PChar(Name), O_RDWR);
+    Sl := mfFpOpen(PChar(Name), O_RDWR);
     fpIoctl(Sl, TIOCSCTTY, Nil);
     fpDup2(Sl, 0); fpDup2(Sl, 1); fpDup2(Sl, 2);
     If Sl > 2 Then fpClose(Sl);
@@ -449,7 +449,7 @@ Var
       End;
     FN := IncludeTrailingPathDelimiter(Opts.CapDir) + StringReplace(E.Name, '/', '_', [rfReplaceAll]) + '-' + FormatDateTime('yyyymmdd-hhnnss', Now) + '.cap';
     Try
-      Cap := TFileStream.Create(FN, fmCreate);
+      Cap := mfOpenStream(FN, fmCreate);
       CapName := FN;
       SetNote('capture on: ' + FN);
     Except
@@ -643,8 +643,8 @@ Var
     If Opts.LogFile = '' Then
       Exit;
     Try
-      AssignFile(T, Opts.LogFile);
-      If FileExists(Opts.LogFile) Then Append(T) Else Rewrite(T);
+      mfAssign(T, Opts.LogFile);
+      If mfFileExists(Opts.LogFile) Then mfAppend(T) Else mfRewrite(T);
       WriteLn(T, FormatDateTime('yyyy-mm-dd hh:nn:ss', Now), '  ', E.Name, '  ', What, '  ', Names, '  ', Plain(Res));
       CloseFile(T);
     Except
@@ -683,16 +683,16 @@ Var
               Begin
               If (Pos('*', W) > 0) Or (Pos('?', W) > 0) Then
                 Begin
-                If FindFirst(W, faAnyFile And Not faDirectory, Sr) = 0 Then
+                If mfFindFirst(W, faAnyFile And Not faDirectory, Sr) = 0 Then
                   Begin
                   Repeat
-                    Files.Add(ExpandFileName(ExtractFilePath(W) + Sr.Name));
-                  Until FindNext(Sr) <> 0;
-                  FindClose(Sr);
+                    Files.Add(mfExpand(ExtractFilePath(W) + Sr.Name));
+                  Until mfFindNext(Sr) <> 0;
+                  mfFindClose(Sr);
                   End;
                 End
-              Else If FileExists(W) Then
-                Files.Add(ExpandFileName(W))
+              Else If mfFileExists(W) Then
+                Files.Add(mfExpand(W))
               Else
                 Begin
                 SetNote(W + ' is not there');
@@ -726,7 +726,7 @@ Var
           Exit;
           End;
         End
-      Else If Not DirectoryExists(Opts.DownDir) Then
+      Else If Not mfDirExists(Opts.DownDir) Then
         Begin
         SetNote('the download folder is not there: ' + Opts.DownDir);
         Exit;
@@ -753,7 +753,7 @@ Var
       ProtLastMsg := '';
       ProtHook := @XHook;
       ProtCancelHook := @XCancel;
-      GetDir(0, Cur);
+      mfGetDir(0, Cur);
       P.Init;
       Case Proto Of
         'Y': P.SetYModem;
@@ -767,7 +767,7 @@ Var
       Try
         If Upload Then
           Begin
-          SetCurrentDir(Dir);
+          mfSetCurrentDir(Dir);
           For i := 0 To Files.Count - 1 Do
             Begin
             P.AddSendFile(ExtractFileName(Files[i]));
@@ -791,7 +791,7 @@ Var
           End;
       Finally
         P.Done;
-        SetCurrentDir(Cur);
+        mfSetCurrentDir(Cur);
         ComSession := OldSess;
         CurrentPort := OldPort;
         CurrentRate := OldRate;
@@ -925,13 +925,13 @@ Var
     Text := '';
     Path := Name;
     If (Pos('/', Name) = 0) And (Pos('~', Name) = 0) And (Opts.ScriptDir <> '') Then
-      If FileExists(IncludeTrailingPathDelimiter(Opts.ScriptDir) + Name) Then
+      If mfFileExists(IncludeTrailingPathDelimiter(Opts.ScriptDir) + Name) Then
         Path := IncludeTrailingPathDelimiter(Opts.ScriptDir) + Name;
-    If FileExists(Path) Then
+    If mfFileExists(Path) Then
       Begin
       F := TStringList.Create;
       Try
-        F.LoadFromFile(Path);
+        mfLoadList(F, Path);
         Text := F.Text;
         Result := True;
       Finally
@@ -1131,11 +1131,11 @@ Var
     If Opts.LogFile = '' Then
       Exit;
     Try
-      AssignFile(T, Opts.LogFile);
-      If FileExists(Opts.LogFile) Then Append(T) Else Rewrite(T);
+      mfAssign(T, Opts.LogFile);
+      If mfFileExists(Opts.LogFile) Then mfAppend(T) Else mfRewrite(T);
       WriteLn(T, FormatDateTime('yyyy-mm-dd hh:nn:ss', Now), '  ', E.Name, '  ', E.Host, ':', E.Port, '  ', ConnKindName(E.Kind), '  on line ', Elapsed(Now_ - Started), '  sent ', Sent, '  received ', Got, '  ', Ended);
       CloseFile(T);
-      fpChmod(Opts.LogFile, &600);
+      mfFpChmod(Opts.LogFile, &600);
     Except
       ;
     End;

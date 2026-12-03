@@ -682,8 +682,8 @@ Function TrimmedLength(Var CharStr, AttrStr: String): Word;
 
 Function OpenOut(Var TF: Text; FN: String): Boolean;
   Begin
-  Assign(TF, FN);
-  ReWrite(TF);
+  mfAssign(TF, FN);
+  mfRewrite(TF);
   OpenOut := IOResult = 0;
   End;
 
@@ -979,9 +979,9 @@ Procedure LoadScreen(FN: String);
     MsgBox('There is no file ' + FN);
     Exit;
     End;
-  Assign(AFile, FN);
+  mfAssign(AFile, FN);
   FileMode := 0;
-  Reset(AFile, 1);
+  mfReset(AFile, 1);
   If IOResult <> 0 Then
     Begin
     MsgBox('Cannot open ' + FN);
@@ -1560,7 +1560,7 @@ If Arg <> '' Then
   CurrFile := FExpand(Arg)
 Else
   Begin
-  GetDir(0, D);
+  mfGetDir(0, D);
   CurrFile := WithBackSlash(D) + '*.a*';
   End;
 If IsWild(CurrFile) Then

@@ -89,7 +89,7 @@ Function  TicMatchName(Pattern, Name: String): Boolean;
 
 Implementation
 
-Uses MKString, Crc32;
+Uses MKFile, MKString, Crc32;
 
 
 Procedure TicInit(Var T: TicType);
@@ -198,9 +198,9 @@ Function TicParse(FileName: String; Var T: TicType): Word;
   Begin
   TicInit(T);
   TicParse := ticNoFile;
-  Assign(F, FileName);
+  mfAssign(F, FileName);
   FileMode := 0;
-  Reset(F);
+  mfReset(F);
   If IoResult <> 0 Then
     Exit;
   TicParse := ticOk;
@@ -323,8 +323,8 @@ Function TicWrite(FileName: String; Var T: TicType): Boolean;
 
   Begin
   TicWrite := False;
-  Assign(F, FileName);
-  Rewrite(F);
+  mfAssign(F, FileName);
+  mfRewrite(F);
   If IoResult <> 0 Then
     Exit;
   W('Created', T.Created);
@@ -369,9 +369,9 @@ Function TicFileCrc(FileName: String; Var Crc: LongInt; Var Size: LongInt): Bool
 
   Begin
   TicFileCrc := False;
-  Assign(F, FileName);
+  mfAssign(F, FileName);
   FileMode := 0;
-  Reset(F, 1);
+  mfReset(F, 1);
   If IoResult <> 0 Then
     Exit;
   C := LongInt($FFFFFFFF);

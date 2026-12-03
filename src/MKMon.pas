@@ -178,9 +178,9 @@ Procedure ReadInfo(FName: String; Var N: NodeRec; Var Ok: Boolean);
   Begin
   Ok := False;
   FillChar(N, SizeOf(N), 0);
-  Assign(F, FName);
+  mfAssign(F, FName);
   {$I-}
-  Reset(F);
+  mfReset(F);
   {$I+}
   If IoResult <> 0 Then
     Exit;
@@ -217,7 +217,7 @@ Procedure LoadNodes;
 
   Begin
   NumNodes := 0;
-  FindFirst(RunDir + '/node*.info', AnyFile, SR);
+  mfFindFirst(RunDir + '/node*.info', AnyFile, SR);
   While DosError = 0 Do
     Begin
     ReadInfo(RunDir + '/' + SR.Name, N, Ok);
@@ -240,9 +240,9 @@ Procedure LoadNodes;
           End;
         End;
       End;
-    FindNext(SR);
+    mfFindNext(SR);
     End;
-  FindClose(SR);
+  mfFindClose(SR);
   For i := 1 To NumNodes Do              {by node number}
     For j := i + 1 To NumNodes Do
       If Nodes[j].Node < Nodes[i].Node Then
@@ -989,7 +989,7 @@ Function LocalMk: String;
     Exit;
     End;
   {one local session at a time: a lock on a file in the run directory (gone with the process)}
-  Lock := fpOpen(RunDir + '/local.lock', O_RDWR Or O_CREAT, 438);
+  Lock := mfFpOpen(RunDir + '/local.lock', O_RDWR Or O_CREAT, 438);
   If Lock < 0 Then
     Begin
     LocalMk := 'Cannot open ' + RunDir + '/local.lock';

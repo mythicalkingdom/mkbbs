@@ -151,7 +151,7 @@ Program MKListen;
 *)
 
 Uses
-  BaseUnix, Sockets, Users, SysUtils, Classes, DateUtils, fpjson, jsonparser, MKEvent, MKProxy, MKTls, MKNet, MKSdNotify, MKBanList;
+  MKFile, BaseUnix, Sockets, Users, SysUtils, Classes, DateUtils, fpjson, jsonparser, MKEvent, MKProxy, MKTls, MKNet, MKSdNotify, MKBanList;
 
 
 Type
@@ -594,7 +594,7 @@ Function NextToMk(Const Name: String): String;
   {The program of that name in the directory of mk, else wherever PATH has it}
   Begin
   NextToMk := Name;
-  If (Pos('/', MkPath) > 0) And FileExists(ExtractFilePath(MkPath) + Name) Then
+  If (Pos('/', MkPath) > 0) And mfFileExists(ExtractFilePath(MkPath) + Name) Then
     NextToMk := ExtractFilePath(MkPath) + Name;
   End;
 
@@ -731,9 +731,9 @@ Procedure LoadConfig;
     V: TJSONData;
 
   Begin
-  If Not FileExists(CfgFile) Then
+  If Not mfFileExists(CfgFile) Then
     Die('cannot read ' + CfgFile);
-  Src := TFileStream.Create(CfgFile, fmOpenRead Or fmShareDenyNone);
+  Src := mfOpenStream(CfgFile, fmOpenRead Or fmShareDenyNone);
   Parser := TJSONParser.Create(Src, True);
   Try
     Try
@@ -956,7 +956,7 @@ Procedure Daemonize;
   If Pid > 0 Then
     fpExit(0);
   fpSetsid;
-  Null := fpOpen('/dev/null', O_RDWR);
+  Null := mfFpOpen('/dev/null', O_RDWR);
   If Null >= 0 Then
     Begin
     fpDup2(Null, 0);
@@ -978,17 +978,17 @@ Procedure PrepareRunDir;
     RunDir := '/tmp/mklisten-' + IntToStr(fpGetUid);
   If (Length(RunDir) > 1) And (RunDir[Length(RunDir)] = '/') Then
     SetLength(RunDir, Length(RunDir) - 1);
-  fpMkdir(RunDir, &700);
-  fpChmod(RunDir, &700);
-  If FindFirst(RunDir + '/node*', faAnyFile, SR) = 0 Then
+  mfFpMkDir(RunDir, &700);
+  mfFpChmod(RunDir, &700);
+  If mfFindFirst(RunDir + '/node*', faAnyFile, SR) = 0 Then
     Begin
     Repeat
-      DeleteFile(RunDir + '/' + SR.Name);
-    Until FindNext(SR) <> 0;
-    FindClose(SR);
+      mfDeleteFile(RunDir + '/' + SR.Name);
+    Until mfFindNext(SR) <> 0;
+    mfFindClose(SR);
     End;
-  DeleteFile(RunDir + '/events.info');         {stale as well}
-  DeleteFile(RunDir + '/events.cmd');
+  mfDeleteFile(RunDir + '/events.info');         {stale as well}
+  mfDeleteFile(RunDir + '/events.cmd');
   Log('node files in ' + RunDir);
   End;
 
@@ -1008,7 +1008,7 @@ Procedure WriteNodeInfo(Const C: TChild);
     L.Add('addr=' + C.Addr);
     L.Add('start=' + IntToStr(C.Started));
     Try
-      L.SaveToFile(RunDir + '/node' + IntToStr(C.Node) + '.info');
+      mfSaveList(L, RunDir + '/node' + IntToStr(C.Node) + '.info');
     Except
       Log('cannot write the node file in ' + RunDir);
     End;
@@ -1072,7 +1072,7 @@ Function FileStamp(Const Path: String): String;
     St: Stat;
 
   Begin
-  If fpStat(Path, St) = 0 Then
+  If mfFpStat(Path, St) = 0 Then
     FileStamp := IntToStr(St.st_ino) + ':' + IntToStr(St.st_size) + ':' + IntToStr(St.st_mtime)
   Else
     FileStamp := '-';
@@ -1087,14 +1087,14 @@ Function ConfigSig: String;
 
   Begin
   ConfigSig := '';
-  If FindFirst(WithSlash(MailConfig) + '*', faAnyFile, SR) = 0 Then
+  If mfFindFirst(WithSlash(MailConfig) + '*', faAnyFile, SR) = 0 Then
     Begin
     Repeat
       N := SR.Name;
       If (N = 'config.mk') Or (N = 'echocfg.mk') Or (N = 'mailer.mk') Or (N = 'bbsconfig.json') Then
         ConfigSig := ConfigSig + N + ':' + IntToStr(SR.Size) + ':' + IntToStr(SR.Time) + ' ';
-    Until FindNext(SR) <> 0;
-    FindClose(SR);
+    Until mfFindNext(SR) <> 0;
+    mfFindClose(SR);
     End;
   {a new nodelist changes the hosts mkbinkcfg finds: look again every hour (it leaves an unchanged file alone)}
   ConfigSig := ConfigSig + 'h' + IntToStr(Trunc(Now * 24));
@@ -1131,7 +1131,7 @@ Function RunTool(Const Prog: String; Parm: Array Of String; Secs: Integer): Inte
       fpDup2(LogFd, 2);
       End;
     If WorkDir <> '' Then
-      fpChdir(WorkDir);
+      mfFpChDir(WorkDir);
     ArgS := TStringList.Create;
     ArgS.Add(Prog);
     For i := 0 To High(Parm) Do
@@ -1250,7 +1250,7 @@ Procedure StartMailer;
     fpDup2(LogFd, 2);
     End;
   If WorkDir <> '' Then
-    fpChdir(WorkDir);
+    mfFpChDir(WorkDir);
   fpSignal(SIGTERM, SignalHandler(SIG_DFL));
   fpSignal(SIGINT, SignalHandler(SIG_DFL));
   fpSignal(SIGHUP, SignalHandler(SIG_DFL));
@@ -1316,7 +1316,7 @@ Procedure StartScan;
     fpDup2(LogFd, 2);
     End;
   If WorkDir <> '' Then
-    fpChdir(WorkDir);
+    mfFpChDir(WorkDir);
   fpSignal(SIGTERM, SignalHandler(SIG_DFL));
   fpSignal(SIGINT, SignalHandler(SIG_DFL));
   fpSignal(SIGHUP, SignalHandler(SIG_DFL));
@@ -1608,7 +1608,7 @@ Function SpawnEvent(Const Prog: String; Parm: TStringList; Const Extra: Array Of
     If Ports[i].Fd >= 0 Then
       fpClose(Ports[i].Fd);
   fpSetsid;
-  Nul := fpOpen('/dev/null', O_RDWR);
+  Nul := mfFpOpen('/dev/null', O_RDWR);
   If Nul >= 0 Then
     fpDup2(Nul, 0);
   If LogOut And (LogFd >= 0) Then
@@ -1622,7 +1622,7 @@ Function SpawnEvent(Const Prog: String; Parm: TStringList; Const Extra: Array Of
     If LogFd >= 0 Then fpDup2(LogFd, 2) Else fpDup2(Nul, 2);
     End;
   If WorkDir <> '' Then
-    fpChdir(WorkDir);
+    mfFpChDir(WorkDir);
   fpSignal(SIGTERM, SignalHandler(SIG_DFL));
   fpSignal(SIGINT, SignalHandler(SIG_DFL));
   fpSignal(SIGHUP, SignalHandler(SIG_DFL));
@@ -1683,7 +1683,7 @@ Function RunCapture(Const Prog: String; Parm: Array Of String; Secs: Integer; Va
       If Ports[i].Fd >= 0 Then
         fpClose(Ports[i].Fd);
     If WorkDir <> '' Then
-      fpChdir(WorkDir);
+      mfFpChDir(WorkDir);
     ArgS := TStringList.Create;
     ArgS.Add(Prog);
     For i := 0 To High(Parm) Do
@@ -1893,8 +1893,8 @@ Procedure EvWriteState;
         L.Add(IntToStr(i) + #9 + IntToStr(D) + #9 + IntToStr(EvDefs[i].LastRun) + #9 + IntToStr(EvDefs[i].LastResult));
         End;
     Try
-      L.SaveToFile(EvBbsDir + 'events.run.new');
-      RenameFile(EvBbsDir + 'events.run.new', EvBbsDir + 'events.run');
+      mfSaveList(L, EvBbsDir + 'events.run.new');
+      mfRenameFile(EvBbsDir + 'events.run.new', EvBbsDir + 'events.run');
     Except
       Log('events: cannot write ' + EvBbsDir + 'events.run');
     End;
@@ -1910,7 +1910,7 @@ Procedure EvReadState;
     i, N: Integer;
 
   Begin
-  If (EvBbsDir = '') Or (Not FileExists(EvBbsDir + 'events.run')) Then
+  If (EvBbsDir = '') Or (Not mfFileExists(EvBbsDir + 'events.run')) Then
     Exit;
   L := TStringList.Create;
   F := TStringList.Create;
@@ -1918,7 +1918,7 @@ Procedure EvReadState;
     F.Delimiter := #9;
     F.StrictDelimiter := True;
     Try
-      L.LoadFromFile(EvBbsDir + 'events.run');
+      mfLoadList(L, EvBbsDir + 'events.run');
     Except
       Exit;
     End;
@@ -2037,14 +2037,14 @@ Function EvSig: String;
 
   Begin
   EvSig := '';
-  If FindFirst(WithSlash(EvConfig) + '*', faAnyFile, SR) = 0 Then
+  If mfFindFirst(WithSlash(EvConfig) + '*', faAnyFile, SR) = 0 Then
     Begin
     Repeat
       N := SR.Name;
       If (N = 'config.mk') Or (N = 'events.mk') Or (N = 'bbsconfig.json') Then
         EvSig := EvSig + N + ':' + IntToStr(SR.Size) + ':' + IntToStr(SR.Time) + ' ';
-    Until FindNext(SR) <> 0;
-    FindClose(SR);
+    Until mfFindNext(SR) <> 0;
+    mfFindClose(SR);
     End;
   End;
 
@@ -2155,12 +2155,12 @@ Function HubSetting(N: Integer; Const Key, Default: String): String;
 
   Begin
   HubSetting := Default;
-  If (EvDefs[N].MapFile = '') Or (Not FileExists(EvDefs[N].MapFile)) Then
+  If (EvDefs[N].MapFile = '') Or (Not mfFileExists(EvDefs[N].MapFile)) Then
     Exit;
   L := TStringList.Create;
   Try
     Try
-      L.LoadFromFile(EvDefs[N].MapFile);
+      mfLoadList(L, EvDefs[N].MapFile);
     Except
       Exit;
     End;
@@ -2216,7 +2216,7 @@ Procedure EvStartScript(Idx: Integer);
   Begin
   N := EvRuns[Idx].N;
   Path := EvBbsDir + 'events.sh';
-  If fpAccess(Path, X_OK) <> 0 Then
+  If mfFpAccess(Path, X_OK) <> 0 Then
     Begin
     If Not EvScriptWarned Then
       Log('events: ' + Path + ' is missing or not executable: the errorlevel of ' + EvName(N) + ' (and any other) is ignored');
@@ -2300,7 +2300,7 @@ Function HubFailed(Idx: Integer; Rc: Integer): Boolean;
         Begin
         Prog := P[0];
         P.Delete(0);
-        If (Pos('/', Prog) = 0) And (EvBbsDir <> '') And FileExists(EvBbsDir + Prog) Then
+        If (Pos('/', Prog) = 0) And (EvBbsDir <> '') And mfFileExists(EvBbsDir + Prog) Then
           Prog := EvBbsDir + Prog
         Else If Pos('/', Prog) = 0 Then
           Prog := ResolveProg(Prog);
@@ -2369,7 +2369,7 @@ Procedure EvStart(N: Integer; Attempt: Integer);
          P.Delete(0);
          If Pos('/', Prog) = 0 Then
            Begin
-           If (Pos('/', MkPath) > 0) And FileExists(ExtractFilePath(MkPath) + Prog) Then
+           If (Pos('/', MkPath) > 0) And mfFileExists(ExtractFilePath(MkPath) + Prog) Then
              Prog := ExtractFilePath(MkPath) + Prog
            Else
              Prog := ResolveProg(Prog);
@@ -2558,14 +2558,14 @@ Procedure EvWriteInfo(RealNow: Int64);
   If Info = EvLastInfo Then
     Exit;
   EvLastInfo := Info;
-  Assign(F, RunDir + '/events.info.new');
+  mfAssign(F, RunDir + '/events.info.new');
   {$I-}
-  Rewrite(F);
+  mfRewrite(F);
   If IoResult = 0 Then
     Begin
     Write(F, Info);
     Close(F);
-    RenameFile(RunDir + '/events.info.new', RunDir + '/events.info');
+    mfRenameFile(RunDir + '/events.info.new', RunDir + '/events.info');
     End;
   {$I+}
   If IoResult <> 0 Then;
@@ -2580,15 +2580,15 @@ Procedure EvReadCommands;
     Line: String;
 
   Begin
-  If Not FileExists(RunDir + '/events.cmd') Then
+  If Not mfFileExists(RunDir + '/events.cmd') Then
     Exit;
   L := TStringList.Create;
   Try
     Try
-      L.LoadFromFile(RunDir + '/events.cmd');
+      mfLoadList(L, RunDir + '/events.cmd');
     Except
     End;
-    DeleteFile(RunDir + '/events.cmd');
+    mfDeleteFile(RunDir + '/events.cmd');
     For i := 0 To L.Count - 1 Do
       Begin
       Line := Trim(L[i]);
@@ -2841,8 +2841,8 @@ Procedure ReapChildren;
             Children[i].Addr);
           If wifexited(Status) And (wexitstatus(Status) = 88) And (Not Ports[Children[i].PortNo].Sysop) Then
             NoteFailedLogon(Children[i].Addr);
-          DeleteFile(RunDir + '/node' + IntToStr(Children[i].Node) + '.info');
-          DeleteFile(RunDir + '/node' + IntToStr(Children[i].Node) + '.snoop');
+          mfDeleteFile(RunDir + '/node' + IntToStr(Children[i].Node) + '.info');
+          mfDeleteFile(RunDir + '/node' + IntToStr(Children[i].Node) + '.snoop');
           End
         Else If Ports[Children[i].PortNo].Api Then
           Begin
@@ -2916,7 +2916,7 @@ Procedure StartChild(Client: LongInt; PortNo, Node: Integer; Const Addr: String)
   If (LogFd > 2) Then
     fpClose(LogFd);
   If WorkDir <> '' Then
-    fpChdir(WorkDir);
+    mfFpChDir(WorkDir);
   ArgS := TStringList.Create;
   If P.Sysop Then
     ArgS.Add(MonPath)
@@ -3365,7 +3365,7 @@ Begin
   If TestOnly Then
     Begin
     WriteLn('mklisten: ', CfgFile, ' ok, ', Length(Ports), ' port(s)');
-    WriteLn('  mk:    ', MkPath, ' ', Copy('(NOT FOUND)', 1 + 11 * Ord(FileExists(MkPath)), 11));
+    WriteLn('  mk:    ', MkPath, ' ', Copy('(NOT FOUND)', 1 + 11 * Ord(mfFileExists(MkPath)), 11));
     For i := 0 To High(Ports) Do
       If Ports[i].Bind = '::' Then
         WriteLn('  port ', Ports[i].Port, ': IPv4 and IPv6', Copy(' (this system has no IPv6: IPv4 only)', 1, 36 * Ord(Not NetHasIPv6)))
@@ -3378,22 +3378,22 @@ Begin
     For i := 0 To High(Ports) Do
       If Ports[i].Api Then
         Begin
-        WriteLn('  mkapi: ', ApiPath, ' ', Copy('(NOT FOUND)', 1 + 11 * Ord(FileExists(ApiPath)), 11));
+        WriteLn('  mkapi: ', ApiPath, ' ', Copy('(NOT FOUND)', 1 + 11 * Ord(mfFileExists(ApiPath)), 11));
         Break;
         End;
     For i := 0 To High(Ports) Do
       If Ports[i].Sysop Then
         Begin
-        WriteLn('  mkmon: ', MonPath, ' ', Copy('(NOT FOUND)', 1 + 11 * Ord(FileExists(MonPath)), 11));
+        WriteLn('  mkmon: ', MonPath, ' ', Copy('(NOT FOUND)', 1 + 11 * Ord(mfFileExists(MonPath)), 11));
         Break;
         End;
     If MailerOn Then
       Begin
-      WriteLn('  mailer: ', MailBink, ' ', Copy('(NOT FOUND)', 1 + 11 * Ord(FileExists(MailBink)), 11));
-      WriteLn('          ', MailCfgTool, ' ', Copy('(NOT FOUND)', 1 + 11 * Ord(FileExists(MailCfgTool)), 11));
+      WriteLn('  mailer: ', MailBink, ' ', Copy('(NOT FOUND)', 1 + 11 * Ord(mfFileExists(MailBink)), 11));
+      WriteLn('          ', MailCfgTool, ' ', Copy('(NOT FOUND)', 1 + 11 * Ord(mfFileExists(MailCfgTool)), 11));
       WriteLn('          settings ', MailSettings, ' (made from ', MailConfig, ')');
       If MailScan > 0 Then
-        WriteLn('          tosser scan every ', MailScan, ' s: ', MailToss, ' ', Copy('(NOT FOUND)', 1 + 11 * Ord(FileExists(MailToss)), 11));
+        WriteLn('          tosser scan every ', MailScan, ' s: ', MailToss, ' ', Copy('(NOT FOUND)', 1 + 11 * Ord(mfFileExists(MailToss)), 11));
       End;
     For i := 0 To High(Ports) Do
       If Ports[i].Tls Then
@@ -3411,35 +3411,35 @@ Begin
       WriteLn('  login guard: off');
     If EvOn Then
       Begin
-      WriteLn('  events: ', EvTool, ' ', Copy('(NOT FOUND)', 1 + 11 * Ord(FileExists(EvTool)), 11));
+      WriteLn('  events: ', EvTool, ' ', Copy('(NOT FOUND)', 1 + 11 * Ord(mfFileExists(EvTool)), 11));
       WriteLn('          configuration ', EvConfig, ', at most ', EvParallel, ' at once');
       End;
     Halt(0);
     End;
   If MailLogPath <> '' Then
     Begin
-    MailLogFd := fpOpen(MailLogPath, O_WRONLY Or O_CREAT Or O_APPEND, &640);
+    MailLogFd := mfFpOpen(MailLogPath, O_WRONLY Or O_CREAT Or O_APPEND, &640);
     If MailLogFd < 0 Then
       Die('cannot open log file ' + MailLogPath);
     If (fpGetUid = 0) And (RunUser <> '') Then
-      fpChown(MailLogPath, GetUserID(RunUser), TGid(-1));
+      mfFpChown(MailLogPath, GetUserID(RunUser), TGid(-1));
     End;
   If LogPath <> '' Then
     Begin
-    LogFd := fpOpen(LogPath, O_WRONLY Or O_CREAT Or O_APPEND, &640);
+    LogFd := mfFpOpen(LogPath, O_WRONLY Or O_CREAT Or O_APPEND, &640);
     If LogFd < 0 Then
       Die('cannot open log file ' + LogPath);
     If (fpGetUid = 0) And (RunUser <> '') Then
-      fpChown(LogPath, GetUserID(RunUser), TGid(-1));
+      mfFpChown(LogPath, GetUserID(RunUser), TGid(-1));
     End;
   OpenListeners;
   If Not Foreground Then
     Daemonize;
   If PidPath <> '' Then
     Begin
-    Assign(F, PidPath);
+    mfAssign(F, PidPath);
     {$I-}
-    Rewrite(F);
+    mfRewrite(F);
     WriteLn(F, fpGetPid);
     Close(F);
     {$I+}
@@ -3450,5 +3450,5 @@ Begin
   PrepareRunDir;
   MainLoop;
   If PidPath <> '' Then
-    DeleteFile(PidPath);
+    mfDeleteFile(PidPath);
 End.

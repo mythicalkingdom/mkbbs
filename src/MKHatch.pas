@@ -54,11 +54,11 @@ Procedure Say(S: String);
     WriteLn(S);
   If LogName <> '' Then
     Begin
-    Assign(T, LogName);
+    mfAssign(T, LogName);
     {$I-}
-    Append(T);
+    mfAppend(T);
     If IoResult <> 0 Then
-      Rewrite(T);
+      mfRewrite(T);
     If IoResult = 0 Then
       Begin
       WriteLn(T, 'mkhatch: ', S);
@@ -190,11 +190,11 @@ TicOurAddr := HatchOurAddr;
 TicIsOurs := HatchOurs;
 TicSpoolDir := OutDir + 'mktoss/tic/';
 {$I-}
-MkDir(Copy(InDir, 1, Length(InDir) - 1));
-MkDir(Copy(OutDir, 1, Length(OutDir) - 1));
-MkDir(Copy(OutDir, 1, Length(OutDir)) + 'mktoss');
+mfMkDir(Copy(InDir, 1, Length(InDir) - 1));
+mfMkDir(Copy(OutDir, 1, Length(OutDir) - 1));
+mfMkDir(Copy(OutDir, 1, Length(OutDir)) + 'mktoss');
 If IoResult <> 0 Then;
-Fd := fpOpen(InDir + 'mktoss.lock', O_WRONLY Or O_CREAT, $1B6);
+Fd := mfFpOpen(InDir + 'mktoss.lock', O_WRONLY Or O_CREAT, $1B6);
 If Fd >= 0 Then
   fpFlock(Fd, LOCK_EX);
 Failed := False;

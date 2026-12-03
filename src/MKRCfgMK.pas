@@ -381,13 +381,13 @@ Procedure MKRCfgObj.MKLoad;
       MKChat^ := Tmp^;
     Dispose(Tmp);
     End;
-  Assign(MKMsgFile, FindBbsFile('messages.mk') + 'messages.mk');
-  Assign(MKFileFile, FindBbsFile('files.mk') + 'files.mk');
+  mfAssign(MKMsgFile, FindBbsFile('messages.mk') + 'messages.mk');
+  mfAssign(MKFileFile, FindBbsFile('files.mk') + 'files.mk');
   FileMode := fmReadOnly + fmDenyNone;
   MsgLoaded := 1;
   FileLoaded := 1;
-  Reset(MKMsgFile, 1);
-  Reset(MKFileFile, 1);
+  mfReset(MKMsgFile, 1);
+  mfReset(MKFileFile, 1);
   If IoResult <> 0 Then
     Error := 10;
   If Error = 0 Then
@@ -456,7 +456,7 @@ Procedure MKRCfgObj.Load;
     Error := 2000;
   If Error = 0 Then
     Begin
-    ChDir(StripTrail(CfgInfo^.BbsPath, DirectorySeparator));
+    mfChDir(StripTrail(CfgInfo^.BbsPath, DirectorySeparator));
     CfgInfo^.BbsPath := WithBackSlash(FExpand(CfgInfo^.BbsPath));
     MKCfg^.TempPath := WithBackSlash(FExpand(MKCfg^.TempPath));
     For i := 1 to 10 Do
@@ -469,7 +469,7 @@ Procedure MKRCfgObj.Load;
     MKCfg^.NetMailPath := WithBackSlash(FExpand(MKCfg^.NetMailPath));
     MKCfg^.NodeListPath := WithBackSlash(FExpand(MKCfg^.NodeListPath));
     MKCfg^.AttachPath := WithBackSlash(FExpand(MKCfg^.AttachPath));
-    ChDir(StripTrail(CPath, DirectorySeparator));
+    mfChDir(StripTrail(CPath, DirectorySeparator));
     End;
   End;
 

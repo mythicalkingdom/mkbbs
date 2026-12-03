@@ -36,7 +36,7 @@ Procedure RunHooks(Const Event, A1, A2, A3, A4: String);
 
 Implementation
 
-Uses SysUtils, Classes, HostReg, MKHost, MKExtCfg, MKDoor, MKGlobT, MKCfgAbs, MKLogEnt, MKString, MKCodes, MKCp437,
+Uses MKFile, SysUtils, Classes, HostReg, MKHost, MKExtCfg, MKDoor, MKGlobT, MKCfgAbs, MKLogEnt, MKString, MKCodes, MKCp437,
   MKBasicRun, MKPascalRun, MKComAbs;
 
 
@@ -279,7 +279,7 @@ Procedure DoExtension(Data: ShortString);
     End;
   Full := Cfg.FullPath(Cfg.Entries[E]);
   Ext := LowerCase(ExtractFileExt(Full));
-  If (Not FileExists(Full)) Or ((Ext <> '.bas') And (Ext <> '.pas')) Then
+  If (Not mfFileExists(Full)) Or ((Ext <> '.bas') And (Ext <> '.pas')) Then
     Begin
     LogEntry.WriteEntry('Ext ' + Name + ': the program ' + Full + ' is not there or not a .bas / .pas file');
     Say(PromptOr(585, 'That extension is not available.'));
@@ -317,7 +317,7 @@ Procedure RunOneHook(Const Event, Name: String; Words: TStringList);
     Exit;                                {not for this caller: not worth a line in every log}
   Full := HookCfg.FullPath(HookCfg.Entries[E]);
   Ext := LowerCase(ExtractFileExt(Full));
-  If (Not FileExists(Full)) Or ((Ext <> '.bas') And (Ext <> '.pas')) Then
+  If (Not mfFileExists(Full)) Or ((Ext <> '.bas') And (Ext <> '.pas')) Then
     Begin
     LogEntry.WriteEntry('Ext hook ' + Event + ': the program of ' + Name + ' is not there or not a .bas / .pas file');
     Exit;

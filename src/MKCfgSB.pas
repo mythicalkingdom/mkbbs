@@ -584,7 +584,7 @@ Procedure SBCfgObj.Load;
     Error := 2000;
   If Error = 0 Then
     Begin
-    ChDir(StripTrail(CfgInfo^.BbsPath, DirectorySeparator));
+    mfChDir(StripTrail(CfgInfo^.BbsPath, DirectorySeparator));
     CfgInfo^.BbsPath := WithBackSlash(FExpand(CfgInfo^.BbsPath));
     SBCfg^.MenuPath := WithBackSlash(FExpand(SBCfg^.MenuPath));
     SBCfg^.TextPath := WithBackSlash(FExpand(SBCfg^.TextPath));
@@ -594,7 +594,7 @@ Procedure SBCfgObj.Load;
     SBExtra^.TempPath := WithBackSlash(FExpand(SBExtra^.TempPath));
     SBExtra^.CommonDir := WithBackSlash(FExpand(SBExtra^.CommonDir));
     SBExtra^.WorkPath := WithBackSlash(FExpand(SBExtra^.WorkPath));
-    ChDir(StripTrail(CPath, DirectorySeparator));
+    mfChDir(StripTrail(CPath, DirectorySeparator));
     End;
   End;
 

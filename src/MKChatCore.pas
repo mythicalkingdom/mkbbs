@@ -81,7 +81,7 @@ Function SysMsgNext(Const RunDir: ShortString; Var Offset: Int64; ForNode: Integ
 
 Implementation
 
-Uses BaseUnix, DateUtils;
+Uses MKFile, BaseUnix, DateUtils;
 
 
 Function Now_: Int64;
@@ -140,7 +140,7 @@ Function ReadAll(Const FN: String; Var S: String; From: Int64): Boolean;
   Begin
   Result := False;
   S := '';
-  Fd := fpOpen(FN, O_RDONLY);
+  Fd := mfFpOpen(FN, O_RDONLY);
   If Fd < 0 Then
     Exit;
   Size := fpLSeek(Fd, 0, SEEK_END);
@@ -192,12 +192,12 @@ Function TChatRoom.Banned(Const N: String): Boolean;
 
   Begin
   Result := False;
-  If (BanFile = '') Or Not FileExists(BanFile) Then
+  If (BanFile = '') Or Not mfFileExists(BanFile) Then
     Exit;
   L := TStringList.Create;
   Try
     Try
-      L.LoadFromFile(BanFile);
+      mfLoadList(L, BanFile);
     Except
       Exit;
     End;
@@ -222,7 +222,7 @@ Procedure TChatRoom.LogLine(Const S: String);
   If (Not Cfg.LogChat) Or (LogName = '') Then
     Exit;
   L := FormatDateTime('yyyy-mm-dd hh:nn:ss', Now) + ' ' + S + #10;
-  Fd := fpOpen(LogName, O_WRONLY Or O_CREAT Or O_APPEND, &640);
+  Fd := mfFpOpen(LogName, O_WRONLY Or O_CREAT Or O_APPEND, &640);
   If Fd >= 0 Then
     Begin
     fpWrite(Fd, L[1], Length(L));
@@ -238,7 +238,7 @@ Procedure TChatRoom.Put(Kind: Char; Target: Integer; Const Text: String);
 
   Begin
   L := IntToStr(Now_) + #9 + Kind + #9 + IntToStr(Node) + #9 + IntToStr(Target) + #9 + Name + #9 + Text + #10;
-  Fd := fpOpen(Dir + 'room.log', O_WRONLY Or O_CREAT Or O_APPEND, &660);
+  Fd := mfFpOpen(Dir + 'room.log', O_WRONLY Or O_CREAT Or O_APPEND, &660);
   If Fd >= 0 Then
     Begin
     fpWrite(Fd, L[1], Length(L));
@@ -268,33 +268,33 @@ Procedure TChatRoom.Join(Const AName, ARealName: String);
   Name := AName;
   RealName := ARealName;
   Kicked := False;
-  ForceDirectories(Dir);
-  fpChmod(Dir, &770);
+  mfForceDirs(Dir);
+  mfFpChmod(Dir, &770);
   Others := False;
-  If FindFirst(Dir + 'in*', faAnyFile, SR) = 0 Then
+  If mfFindFirst(Dir + 'in*', faAnyFile, SR) = 0 Then
     Begin
     Repeat
       FN := Dir + SR.Name;
       L := TStringList.Create;
       Try
         Try
-          L.LoadFromFile(FN);
+          mfLoadList(L, FN);
         Except
           L.Clear;
         End;
         If (L.Count >= 3) And PidAlive(StrToIntDef(L[2], 0)) And (SR.Name <> 'in' + IntToStr(Node)) Then
           Others := True
         Else If SR.Name <> 'in' + IntToStr(Node) Then
-          DeleteFile(FN);                {stale}
+          mfDeleteFile(FN);                {stale}
       Finally
         L.Free;
       End;
-    Until FindNext(SR) <> 0;
-    FindClose(SR);
+    Until mfFindNext(SR) <> 0;
+    mfFindClose(SR);
     End;
-  If (Not Others) And (fpStat(Dir + 'room.log', St) = 0) And (St.st_size > 65536) Then
+  If (Not Others) And (mfFpStat(Dir + 'room.log', St) = 0) And (St.st_size > 65536) Then
     Begin                                {nobody is here: the old lines are not needed (chat.log has them), a new room starts}
-    Fd := fpOpen(Dir + 'room.log', O_WRONLY Or O_TRUNC);
+    Fd := mfFpOpen(Dir + 'room.log', O_WRONLY Or O_TRUNC);
     If Fd >= 0 Then
       fpClose(Fd);
     End;
@@ -304,16 +304,16 @@ Procedure TChatRoom.Join(Const AName, ARealName: String);
   L.Add(IntToStr(fpGetPid));
   L.Add(RealName);
   Try
-    L.SaveToFile(Dir + 'in' + IntToStr(Node));
+    mfSaveList(L, Dir + 'in' + IntToStr(Node));
   Except
   End;
   L.Free;
   Sz := 0;
-  If fpStat(Dir + 'room.log', St) = 0 Then
+  If mfFpStat(Dir + 'room.log', St) = 0 Then
     Sz := St.st_size;
   Offset := Sz;                          {what comes now; History gives what went before}
   CtlOffset := 0;
-  If fpStat(Dir + 'ctl', St) = 0 Then
+  If mfFpStat(Dir + 'ctl', St) = 0 Then
     CtlOffset := St.st_size;               {commands of before this join are not for this join}
   Joined := True;
   Words.Clear;
@@ -322,7 +322,7 @@ Procedure TChatRoom.Join(Const AName, ARealName: String);
     L := TStringList.Create;
     Try
       Try
-        L.LoadFromFile(Trim(Cfg.WordFile));
+        mfLoadList(L, Trim(Cfg.WordFile));
         For Sz := 0 To L.Count - 1 Do
           If (Trim(L[Sz]) <> '') And (Copy(Trim(L[Sz]), 1, 1) <> '#') Then
             Words.Add(LowerCase(Trim(L[Sz])));
@@ -342,7 +342,7 @@ Procedure TChatRoom.Leave;
     Exit;
   Joined := False;
   Put('L', 0, '');
-  DeleteFile(Dir + 'in' + IntToStr(Node));
+  mfDeleteFile(Dir + 'in' + IntToStr(Node));
   End;
 
 
@@ -698,13 +698,13 @@ Procedure TChatRoom.Who(Lines: TStrings);
 
   Begin
   Items := TStringList.Create;
-  If FindFirst(Dir + 'in*', faAnyFile, SR) = 0 Then
+  If mfFindFirst(Dir + 'in*', faAnyFile, SR) = 0 Then
     Begin
     Repeat
       L := TStringList.Create;
       Try
         Try
-          L.LoadFromFile(Dir + SR.Name);
+          mfLoadList(L, Dir + SR.Name);
         Except
           L.Clear;
         End;
@@ -713,8 +713,8 @@ Procedure TChatRoom.Who(Lines: TStrings);
       Finally
         L.Free;
       End;
-    Until FindNext(SR) <> 0;
-    FindClose(SR);
+    Until mfFindNext(SR) <> 0;
+    mfFindClose(SR);
     End;
   Items.Sort;
   For i := 0 To Items.Count - 1 Do
@@ -729,12 +729,12 @@ Function TChatRoom.NameOfNode(N: Integer): String;
 
   Begin
   Result := '';
-  If (N <= 0) Or Not FileExists(Dir + 'in' + IntToStr(N)) Then
+  If (N <= 0) Or Not mfFileExists(Dir + 'in' + IntToStr(N)) Then
     Exit;
   L := TStringList.Create;
   Try
     Try
-      L.LoadFromFile(Dir + 'in' + IntToStr(N));
+      mfLoadList(L, Dir + 'in' + IntToStr(N));
       If (L.Count >= 3) And PidAlive(StrToIntDef(L[2], 0)) Then
         Result := L[0];
     Except
@@ -761,14 +761,14 @@ Function TChatRoom.NodeOf(Const Who_: String): Integer;
     Exit;
     End;
   Found := 0;
-  If FindFirst(Dir + 'in*', faAnyFile, SR) = 0 Then
+  If mfFindFirst(Dir + 'in*', faAnyFile, SR) = 0 Then
     Begin
     Repeat
       N := StrToIntDef(Copy(SR.Name, 3, 9), 0);
       If (N > 0) And (CompareText(NameOfNode(N), Trim(Who_)) = 0) And (N <> Node) Then
         Found := N;
-    Until FindNext(SR) <> 0;
-    FindClose(SR);
+    Until mfFindNext(SR) <> 0;
+    mfFindClose(SR);
     End;
   Result := Found;
   End;
@@ -798,7 +798,7 @@ Procedure AppendLine(Const FN, L: String);
     Fd: LongInt;
 
   Begin
-  Fd := fpOpen(FN, O_WRONLY Or O_CREAT Or O_APPEND, &660);
+  Fd := mfFpOpen(FN, O_WRONLY Or O_CREAT Or O_APPEND, &660);
   If Fd >= 0 Then
     Begin
     fpWrite(Fd, L[1], Length(L));
@@ -809,7 +809,7 @@ Procedure AppendLine(Const FN, L: String);
 
 Procedure ChatCtl(Const RunDir, Cmd: String; Node, Arg: Integer);
   Begin
-  ForceDirectories(ChatDir(RunDir));
+  mfForceDirs(ChatDir(RunDir));
   AppendLine(ChatDir(RunDir) + 'ctl', IntToStr(Now_) + #9 + Cmd + #9 + IntToStr(Node) + #9 + IntToStr(Arg) + #10);
   End;
 
@@ -824,7 +824,7 @@ Procedure ChatSysopLine(Const RunDir: String; Kind: Char; Const Text: String);
   For i := 1 To Length(Text) Do
     If (Text[i] >= ' ') And (Text[i] <> #127) Then
       T := T + Text[i];
-  ForceDirectories(ChatDir(RunDir));
+  mfForceDirs(ChatDir(RunDir));
   AppendLine(ChatDir(RunDir) + 'room.log', IntToStr(Now_) + #9 + Kind + #9 + '0' + #9 + '0' + #9 + 'Sysop' + #9 + Copy(T, 1, 250) + #10);
   End;
 
@@ -837,12 +837,12 @@ Function ChatPresence(Const RunDir: String; Node: Integer; Out Shown, Real: Stri
   Result := False;
   Shown := '';
   Real := '';
-  If Not FileExists(ChatDir(RunDir) + 'in' + IntToStr(Node)) Then
+  If Not mfFileExists(ChatDir(RunDir) + 'in' + IntToStr(Node)) Then
     Exit;
   L := TStringList.Create;
   Try
     Try
-      L.LoadFromFile(ChatDir(RunDir) + 'in' + IntToStr(Node));
+      mfLoadList(L, ChatDir(RunDir) + 'in' + IntToStr(Node));
       If (L.Count >= 3) And PidAlive(StrToIntDef(L[2], 0)) Then
         Begin
         Shown := L[0];
@@ -867,13 +867,13 @@ Procedure ChatBan(Const BanFile, Name: String);
   Begin
   L := TStringList.Create;
   Try
-    If FileExists(BanFile) Then
-      L.LoadFromFile(BanFile);
+    If mfFileExists(BanFile) Then
+      mfLoadList(L, BanFile);
     For i := 0 To L.Count - 1 Do
       If CompareText(Trim(L[i]), Trim(Name)) = 0 Then
         Exit;
     L.Add(Trim(Name));
-    L.SaveToFile(BanFile);
+    mfSaveList(L, BanFile);
   Finally
     L.Free;
   End;
@@ -887,11 +887,11 @@ Function ChatUnban(Const BanFile, Name: String): Boolean;
 
   Begin
   Result := False;
-  If Not FileExists(BanFile) Then
+  If Not mfFileExists(BanFile) Then
     Exit;
   L := TStringList.Create;
   Try
-    L.LoadFromFile(BanFile);
+    mfLoadList(L, BanFile);
     For i := L.Count - 1 Downto 0 Do
       If CompareText(Trim(L[i]), Trim(Name)) = 0 Then
         Begin
@@ -899,7 +899,7 @@ Function ChatUnban(Const BanFile, Name: String): Boolean;
         Result := True;
         End;
     If Result Then
-      L.SaveToFile(BanFile);
+      mfSaveList(L, BanFile);
   Finally
     L.Free;
   End;
@@ -920,9 +920,9 @@ Procedure SysMsgSend(Const RunDir, Text: String; ToNode: Integer);
       T := T + Text[i];
   If T = '' Then
     Exit;
-  If (fpStat(RunDir + '/sysopmsg.log', St) = 0) And (St.st_size > 65536) Then
+  If (mfFpStat(RunDir + '/sysopmsg.log', St) = 0) And (St.st_size > 65536) Then
     Begin
-    Fd := fpOpen(RunDir + '/sysopmsg.log', O_WRONLY Or O_TRUNC);
+    Fd := mfFpOpen(RunDir + '/sysopmsg.log', O_WRONLY Or O_TRUNC);
     If Fd >= 0 Then
       fpClose(Fd);
     End;
@@ -940,7 +940,7 @@ Function SysMsgNext(Const RunDir: ShortString; Var Offset: Int64; ForNode: Integ
   Result := False;
   If RunDir = '' Then
     Exit;
-  If fpStat(RunDir + '/sysopmsg.log', St) <> 0 Then
+  If mfFpStat(RunDir + '/sysopmsg.log', St) <> 0 Then
     Begin
     If Offset < 0 Then
       Offset := 0;

@@ -715,12 +715,12 @@ Procedure OfflineDL;
     End;
   If Offline <> nil Then
     Dispose(Offline, Done);
-  ChDir(StripTrail(StartUpPath, DirectorySeparator));
+  mfChDir(StripTrail(StartUpPath, DirectorySeparator));
   If IoResult <> 0 Then;
   If Length(WorkPath) > 0 Then
     Begin
     CleanDir(WithBackSlash(WorkPath));
-    RmDir(StripTrail(WorkPath, DirectorySeparator));
+    mfRmDir(StripTrail(WorkPath, DirectorySeparator));
     If IoResult <> 0 Then;
     End;
   User.PostStatus(uoBrowse);
@@ -830,7 +830,7 @@ Function OfflineBuildPacket(WorkPath: String; MaxMsgs: LongInt; Var B: OffBuild)
       Begin
       ArcName := Offline^.GetArchiveName(PackNum);
       Cont := OffRun(Config^.GetPackCmdLine(PackNum), StartUpPath, WorkPath, ArcName + ' *.*');
-      ChDir(StripTrail(StartUpPath, DirectorySeparator));
+      mfChDir(StripTrail(StartUpPath, DirectorySeparator));
       If IoResult <> 0 Then;
       Found := OffFindNoCase(WorkPath, ArcName);
       If (Not Cont) Or (Found = '') Then
@@ -967,12 +967,12 @@ Procedure OfflineUL;
     End;
   If Offline <> nil Then
     Dispose(Offline, Done);
-  ChDir(StripTrail(StartUpPath, DirectorySeparator));
+  mfChDir(StripTrail(StartUpPath, DirectorySeparator));
   If IoResult <> 0 Then;
   If Length(WorkPath) > 0 Then
     Begin
     CleanDir(WithBackSlash(WorkPath));
-    RmDir(StripTrail(WorkPath, DirectorySeparator));
+    mfRmDir(StripTrail(WorkPath, DirectorySeparator));
     If IoResult <> 0 Then;
     End;
   User.PostStatus(uoBrowse);

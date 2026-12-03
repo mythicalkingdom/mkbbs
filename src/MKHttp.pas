@@ -38,7 +38,7 @@ Function JsonValue(Const Text, Key: String): String;                {the value o
 
 Implementation
 
-Uses BaseUnix, Sockets, ctypes, openssl, MKTlsLib, MKPwd, MKNet;
+Uses MKFile, BaseUnix, Sockets, ctypes, openssl, MKTlsLib, MKPwd, MKNet;
 
 Const
   MaxText = 2 * 1024 * 1024;
@@ -223,7 +223,7 @@ Function HttpFileSha256(Const FN: String): String;
     i: Integer;
 
   Begin
-  Fs := TFileStream.Create(FN, fmOpenRead Or fmShareDenyNone);
+  Fs := mfOpenStream(FN, fmOpenRead Or fmShareDenyNone);
   Try
     SetLength(S, Fs.Size);
     If Fs.Size > 0 Then
@@ -317,7 +317,7 @@ Function HttpDo(Const Host: String; Port: Word; Tls: Boolean; Const Ca: String; 
     ReqLen := -1;
     If ReqFile <> '' Then
       Begin
-      Fs := TFileStream.Create(ReqFile, fmOpenRead Or fmShareDenyNone);
+      Fs := mfOpenStream(ReqFile, fmOpenRead Or fmShareDenyNone);
       ReqLen := Fs.Size;
       End;
     Hd := Method + ' ' + Path + ' HTTP/1.1'#13#10 + 'Host: ' + NetJoinHostPort(Host, Port) + #13#10 + 'User-Agent: mk (MK BBS)'#13#10 + 'Accept: */*'#13#10 + 'Connection: close'#13#10;
@@ -393,7 +393,7 @@ Function HttpDo(Const Host: String; Port: Word; Tls: Boolean; Const Ca: String; 
     Want := StrToInt64Def(HttpHeader(R, 'content-length'), -1);
     ToFile := (RespFile <> '') And (R.Status = 200);
     If ToFile Then
-      Out_ := TFileStream.Create(RespFile, fmCreate);
+      Out_ := mfOpenStream(RespFile, fmCreate);
     Total := 0;
     { the body: what came with the head, then the rest, to Content-Length or the end of the connection }
     Repeat

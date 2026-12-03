@@ -21,7 +21,7 @@ Program MKApiTokenTool;
      The exit code: 0 done, 1 not usable.
 }
 
-Uses SysUtils, Classes, BaseUnix, Unix,
+Uses MKFile, SysUtils, Classes, BaseUnix, Unix,
   MKGlobT, MKCfgAbs, MKRCfgMK, MKCfgNew, MKRCfgRA, MKCfgQB, MKCfgSB, MKApiTok, MKApiLimit, MKApiScope;
 
 Var
@@ -425,7 +425,7 @@ While i <= ParamCount Do
   If A = '-c' Then
     Begin
     Inc(i);
-    ConfDir := ExpandFileName(ParamStr(i));
+    ConfDir := mfExpand(ParamStr(i));
     End
   Else If A = '-s' Then
     Begin

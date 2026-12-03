@@ -19,7 +19,7 @@ Program MKBbsSsh;
 }
 
 Uses
-  BaseUnix, termio, SysUtils, MKComAbs, MKComFd, MKComTelnet, MKComClient;
+  MKFile, BaseUnix, termio, SysUtils, MKComAbs, MKComFd, MKComTelnet, MKComClient;
 
 Var
   Host: String;
@@ -56,9 +56,9 @@ Procedure ReadConf(Name: String);
     V: LongInt;
 
   Begin
-  Assign(T, Name);
+  mfAssign(T, Name);
   {$I-}
-  Reset(T);
+  mfReset(T);
   {$I+}
   If IOResult <> 0 Then
     Exit;

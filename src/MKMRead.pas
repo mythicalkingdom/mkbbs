@@ -571,8 +571,8 @@ Procedure CheckExport(Var MsgOut: AbsMsgPtr; Sec: SecType);
       Begin
       If ((Not FileExist(OutName)) and (Not IsDevice(OutName))) Then
         Begin
-        Assign(OutFile, OutName);
-        ReWrite(OutFile);
+        mfAssign(OutFile, OutName);
+        mfRewrite(OutFile);
         If IoResult <> 0 Then;
         DoMsgExport(MsgOut, OutFile);
         Close(OutFile);
@@ -1134,8 +1134,8 @@ Procedure ReplyMsg(Var MsgOut: AbsMsgPtr);
   User.GetUserSec(Sec);
   If Config^.MsgWriteAccess(CurrArea, Sec) Then
     Begin
-    Assign(OutFile, TempName);
-    Erase(OutFile);
+    mfAssign(OutFile, TempName);
+    mfErase(OutFile);
     If IoResult <> 0 Then;
     New(MsgEnt, Init);
     If MsgEnt = Nil Then
@@ -1174,8 +1174,8 @@ Procedure ReplyMsg(Var MsgOut: AbsMsgPtr);
         End;
       i := 0;
       MsgOut^.MsgTxtStartUp;
-      Assign(OutFile, TempName);
-      ReWrite(OutFile);
+      mfAssign(OutFile, TempName);
+      mfRewrite(OutFile);
       If IoResult <> 0 Then;
       QuoteStr := StripTrail(QuoteStr, ' ');
       PriorQuote := QuoteStr;
@@ -1276,8 +1276,8 @@ Procedure ReplyMsg(Var MsgOut: AbsMsgPtr);
       If TF.CloseTextFile Then;
       End;
     TF.Done;
-    Assign(OutFile, TempName);
-    Erase(OutFile);
+    mfAssign(OutFile, TempName);
+    mfErase(OutFile);
     If IoResult <> 0 Then;
     MsgEnt^.GetText;
     If OpenMsgArea(MsgOut, CurrArea) Then

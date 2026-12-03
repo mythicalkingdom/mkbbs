@@ -861,8 +861,8 @@ Function ReadWhole(Const FN: String; Var P: PktBytePtr; Var Len: LongInt): Word;
   Len := 0;
   SaveMode := FileMode;
   FileMode := fmReadOnly + fmDenyNone;
-  Assign(F, FN);
-  Reset(F, 1);
+  mfAssign(F, FN);
+  mfReset(F, 1);
   FileMode := SaveMode;
   If IoResult <> 0 Then
     Begin
@@ -1859,9 +1859,9 @@ Function PktMsgObj.WriteMsg: Word;
       Res := BuildHeader(PI^, HdrBuf);
       If Res = 0 Then
         Begin
-        Assign(F, FN);
+        mfAssign(F, FN);
         FileMode := fmReadWrite + fmDenyWrite;
-        ReWrite(F, 1);
+        mfRewrite(F, 1);
         FileMode := SaveMode;
         If IoResult <> 0 Then
           Res := 1000
@@ -1891,9 +1891,9 @@ Function PktMsgObj.WriteMsg: Word;
             Res := 1007
           Else
             Begin
-            Assign(F, FN);
+            mfAssign(F, FN);
             FileMode := fmReadWrite + fmDenyWrite;
-            Reset(F, 1);
+            mfReset(F, 1);
             FileMode := SaveMode;
             If IoResult <> 0 Then
               Res := 1000
@@ -1985,8 +1985,8 @@ Function PktMsgObj.CreateMsgBase(MaxMsg: Word; MaxDays: Word): Word;
   Z[1] := 0;
   SaveMode := FileMode;
   FileMode := fmReadWrite + fmDenyWrite;
-  Assign(F, PI^.FN);
-  ReWrite(F, 1);
+  mfAssign(F, PI^.FN);
+  mfRewrite(F, 1);
   FileMode := SaveMode;
   If IoResult <> 0 Then
     Begin
@@ -2000,7 +2000,7 @@ Function PktMsgObj.CreateMsgBase(MaxMsg: Word; MaxDays: Word): Word;
   If IoResult <> 0 Then;
   If Res <> 0 Then
     Begin
-    Erase(F);
+    mfErase(F);
     If IoResult <> 0 Then;
     CreateMsgBase := 1000;
     End
@@ -2732,8 +2732,8 @@ Procedure PktMsgObj.ReWriteHdr;
       End;
     SaveMode := FileMode;
     FileMode := fmReadWrite + fmDenyNone;
-    Assign(F, FN);
-    Reset(F, 1);
+    mfAssign(F, FN);
+    mfReset(F, 1);
     FileMode := SaveMode;
     If IoResult <> 0 Then
       Begin
@@ -2793,8 +2793,8 @@ Procedure PktMsgObj.DeleteMsg;
       End;
     SaveMode := FileMode;
     FileMode := fmReadOnly + fmDenyNone;
-    Assign(F, FN);
-    Reset(F, 1);
+    mfAssign(F, FN);
+    mfReset(F, 1);
     FileMode := SaveMode;
     If IoResult <> 0 Then
       Begin
@@ -2816,9 +2816,9 @@ Procedure PktMsgObj.DeleteMsg;
     Else
       After := e;
     TmpName := FN + '.tmp';
-    Assign(F, TmpName);
+    mfAssign(F, TmpName);
     FileMode := fmReadWrite + fmDenyWrite;
-    ReWrite(F, 1);
+    mfRewrite(F, 1);
     FileMode := SaveMode;
     If IoResult <> 0 Then
       Begin
@@ -2833,16 +2833,16 @@ Procedure PktMsgObj.DeleteMsg;
     If IoResult <> 0 Then;
     If Ok Then
       Begin
-      Assign(F, TmpName);
+      mfAssign(F, TmpName);
       {the old name must go first (Rename does not replace on every system)}
-      Rename(F, FN);
+      mfRename(F, FN);
       If IoResult <> 0 Then
         Ok := False;
       End;
     If Not Ok Then
       Begin
-      Assign(F, TmpName);
-      Erase(F);
+      mfAssign(F, TmpName);
+      mfErase(F);
       If IoResult <> 0 Then;
       Error := 1000;
       Exit;

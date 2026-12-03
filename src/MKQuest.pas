@@ -660,7 +660,7 @@ Procedure QuestObj.Process(FN: String);      {Load Q-A file and execute}
       Extn := '.asw'
     Else
       Extn := '.adc';
-    Assign(OutF, Config^.GetBbsPath + FN + Extn);
+    mfAssign(OutF, Config^.GetBbsPath + FN + Extn);
     FileMode := fmReadWrite + fmDenyWrite;
     If FileExist(Config^.GetBbsPath + FN + Extn) Then
       Begin
@@ -674,7 +674,7 @@ Procedure QuestObj.Process(FN: String);      {Load Q-A file and execute}
       End
     Else
       Begin
-      ReWrite(OutF, 1);
+      mfRewrite(OutF, 1);
       QI^.Error := IoResult;
       End;
     If (QI^.Error = 0) Then

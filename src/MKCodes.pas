@@ -354,7 +354,7 @@ Function BbsDisplayObj.DisplayBbsFile(FileName: String; HotStr: String): Char;
     DInfo^.DisplayError := 3000;
   If DInfo^.DisplayError = 0 Then
     Begin
-    Assign(DInfo^.DFile, DInfo^.FileName);
+    mfAssign(DInfo^.DFile, DInfo^.FileName);
     FileMode := fmReadOnly + fmDenyNone;
     If Not shReset(DInfo^.DFile, 1) Then
       DInfo^.DisplayError := 3010;

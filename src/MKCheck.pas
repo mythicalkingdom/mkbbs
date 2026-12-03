@@ -20,7 +20,7 @@ Program MKCheck;
      The exit code: 0 nothing FAIL (WARN is possible), 1 not usable (no configuration), 2 something FAIL.
 }
 
-Uses SysUtils, Classes, BaseUnix, Unix, Process,
+Uses MKFile, SysUtils, Classes, BaseUnix, Unix, Process,
   MKGlobT, MKCfgAbs, MKRCfgMK, MKCfgNew, MKRCfgRA, MKCfgQB, MKCfgSB, MKOpen, MKMsgAbs, MKPwd, MKDoorCfg, MKSandbox, MKUpCfg, MKExtCfg, MKNet, MKApiTok;
 
 Var
@@ -103,10 +103,10 @@ Function FileSz(FN: String): Int64;
 
   Begin
   Result := -1;
-  If FindFirst(FN, faAnyFile, SR) = 0 Then
+  If mfFindFirst(FN, faAnyFile, SR) = 0 Then
     Begin
     Result := SR.Size;
-    FindClose(SR);
+    mfFindClose(SR);
     End;
   End;
 
@@ -127,7 +127,7 @@ Procedure CheckFolders;
     Paths: Array[0..6] Of String;
 
   Begin
-  If fpAccess(PChar(BbsDir), W_OK) <> 0 Then
+  If mfFpAccess(PChar(BbsDir), W_OK) <> 0 Then
     Warn('the BBS folder ' + BbsDir + ' cannot be written by this user: mk, run as this user, cannot make or change its data files')
   Else
     Ok('the BBS folder ' + BbsDir + ' is there and can be written');
@@ -148,7 +148,7 @@ Procedure CheckFolders;
       Else
         Info('the ' + Names[i] + ' is not set');
       End
-    Else If Not DirectoryExists(Rel(D)) Then
+    Else If Not mfDirExists(Rel(D)) Then
       Begin
       If i <= 2 Then
         Fail('the ' + Names[i] + ' ' + D + ' is not there')
@@ -159,7 +159,7 @@ Procedure CheckFolders;
       Ok('the ' + Names[i] + ' ' + D);
     End;
   D := Config^.GetLogFileName;
-  If (D <> '') And Not DirectoryExists(ExtractFilePath(Rel(D))) Then
+  If (D <> '') And Not mfDirExists(ExtractFilePath(Rel(D))) Then
     Warn('the folder of the log file ' + D + ' is not there: the BBS cannot write its log');
   End;
 
@@ -202,13 +202,13 @@ Function FindNoCase(Dir, Name: String): String;
 
   Begin
   FindNoCase := '';
-  If FindFirst(Dir + '*', faAnyFile, SR) = 0 Then
+  If mfFindFirst(Dir + '*', faAnyFile, SR) = 0 Then
     Begin
     Repeat
       If LowerCase(SR.Name) = LowerCase(Name) Then
         FindNoCase := SR.Name;
-    Until FindNext(SR) <> 0;
-    FindClose(SR);
+    Until mfFindNext(SR) <> 0;
+    mfFindClose(SR);
     End;
   End;
 
@@ -264,7 +264,7 @@ Procedure CheckDoorItem(MenuName: String; Item: Integer; Key, Data: String);
     Begin
     DoorCfg := TDoorCfg.Create;
     DoorCfg.Load(BbsDir + 'doors.cfg');
-    DoorCfgOk := FileExists(BbsDir + 'doors.cfg');
+    DoorCfgOk := mfFileExists(BbsDir + 'doors.cfg');
     For i := 0 To DoorCfg.Problems.Count - 1 Do
       Warn('doors.cfg ' + DoorCfg.Problems[i]);
     End;
@@ -293,7 +293,7 @@ Procedure CheckDoorItem(MenuName: String; Item: Integer; Key, Data: String);
         Warn(Prefix + 'the door ' + Name + ' names the drop file ' + NthWord(DropFiles, j) + ', which MK does not write (dorinfo1.def door.sys callinfo.bbs door32.sys)');
     If (Kind = 'dos') And DropFilesWanted(DoorCfg.Doors[i], 'door32.sys') Then
       Warn(Prefix + 'door32.sys is for native doors: a DOS door in dosemu2 does not get it');
-    If (Dir = '') Or Not DirectoryExists(Dir) Then
+    If (Dir = '') Or Not mfDirExists(Dir) Then
       Begin
       Warn(Prefix + 'the directory of the door ' + Name + ' is not there: ' + Dir);
       Exit;
@@ -311,10 +311,10 @@ Procedure CheckDoorItem(MenuName: String; Item: Integer; Key, Data: String);
       Else If Not SandboxWorks(FindBwrap(DoorCfg.SbProgram), Dos) Then
         Warn(Prefix + 'the door ' + Name + ' runs in the sandbox and ' + Dos);
       For j := 0 To Binds.Count - 1 Do
-        If Not (DirectoryExists(Binds[j]) Or FileExists(Binds[j])) Then
+        If Not (mfDirExists(Binds[j]) Or mfFileExists(Binds[j])) Then
           Warn(Prefix + 'the door ' + Name + ': bind = ' + Binds[j] + ' is not there');
       For j := 0 To ROBinds.Count - 1 Do
-        If Not (DirectoryExists(ROBinds[j]) Or FileExists(ROBinds[j])) Then
+        If Not (mfDirExists(ROBinds[j]) Or mfFileExists(ROBinds[j])) Then
           Warn(Prefix + 'the door ' + Name + ': robind = ' + ROBinds[j] + ' is not there');
       End;
     If Kind = 'dos' Then
@@ -326,7 +326,7 @@ Procedure CheckDoorItem(MenuName: String; Item: Integer; Key, Data: String);
         Dos := 'dosemu';
       If (Pos('/', Dos) = 0) And Not OnPath(Dos) Then
         Warn(Prefix + 'the door ' + Name + ' needs dosemu2, which is not on the PATH (doors.cfg: dosemu = ...)')
-      Else If (Pos('/', Dos) > 0) And Not FileExists(Dos) Then
+      Else If (Pos('/', Dos) > 0) And Not mfFileExists(Dos) Then
         Warn(Prefix + 'the door ' + Name + ' needs dosemu2, but ' + Dos + ' is not there');
       End;
     End;
@@ -358,7 +358,7 @@ Procedure CheckUploads;
       If SplitCommand(Cmd, 'file', BbsDir, A) Then
         Begin
         W := A[0];
-        If (Pos('/', W) > 0) And Not FileExists(W) Then
+        If (Pos('/', W) > 0) And Not mfFileExists(W) Then
           Warn('uploads.cfg: ' + What + ': ' + W + ' is not there (uploads of that kind are accepted without it)')
         Else If (Pos('/', W) = 0) And Not OnPath(W) Then
           Warn('uploads.cfg: ' + What + ': ' + W + ' is not installed (a test is skipped; a missing scanner refuses the file unless scanfail = accept)');
@@ -373,7 +373,7 @@ Procedure CheckUploads;
     Exit;
   UploadsChecked := True;
   Fn := BbsDir + 'uploads.cfg';
-  If Not FileExists(Fn) Then
+  If Not mfFileExists(Fn) Then
     Begin
     Info('there is no uploads.cfg: uploaded files are accepted without a test, a scanner or a FILE_ID.DIZ');
     Exit;
@@ -406,18 +406,18 @@ Procedure CheckUploads;
     Else
       Info('uploads.cfg: sandbox = off: the tests and the scanner run with the rights of the BBS user');
     For j := 0 To C.ROBinds.Count - 1 Do
-      If Not (DirectoryExists(C.ROBinds[j]) Or FileExists(C.ROBinds[j])) Then
+      If Not (mfDirExists(C.ROBinds[j]) Or mfFileExists(C.ROBinds[j])) Then
         Warn('uploads.cfg: robind = ' + C.ROBinds[j] + ' is not there');
     For j := 0 To C.Binds.Count - 1 Do
-      If Not (DirectoryExists(C.Binds[j]) Or FileExists(C.Binds[j])) Then
+      If Not (mfDirExists(C.Binds[j]) Or mfFileExists(C.Binds[j])) Then
         Warn('uploads.cfg: bind = ' + C.Binds[j] + ' is not there');
     If C.QuarSet Then
       Q := C.Quarantine
     Else
       Q := BbsDir + 'quarantine';
-    If (Q <> '') And (Not DirectoryExists(Q)) And (Not ForceDirectories(Q)) Then
+    If (Q <> '') And (Not mfDirExists(Q)) And (Not mfForceDirs(Q)) Then
       Warn('uploads.cfg: the quarantine directory ' + Q + ' cannot be made')
-    Else If (Q <> '') And (fpAccess(PChar(Q), W_OK) <> 0) Then
+    Else If (Q <> '') And (mfFpAccess(PChar(Q), W_OK) <> 0) Then
       Warn('uploads.cfg: the quarantine directory ' + Q + ' cannot be written');
     If C.Scan = '' Then
       Info('uploads.cfg: no scanner is set (scan = ...): uploaded files are not scanned');
@@ -439,7 +439,7 @@ Procedure CheckExtensions;
   C := TExtCfg.Create(Config^.GetBbsPath);
   Try
     C.Load;
-    If Not FileExists(C.BbsDir + 'extensions.cfg') Then
+    If Not mfFileExists(C.BbsDir + 'extensions.cfg') Then
       Begin
       Info('there is no extensions.cfg: no script has a name or capabilities of its own (mk -x gives a script every read capability)');
       Exit;
@@ -454,7 +454,7 @@ Procedure CheckExtensions;
       If C.Entries[i].FileName = '' Then
         Continue;
       Inc(N);
-      If Not FileExists(P) Then
+      If Not mfFileExists(P) Then
         Warn('extensions.cfg: ' + C.Entries[i].Name + ': ' + P + ' is not there')
       Else If (Ext <> '.bas') And (Ext <> '.pas') Then
         Warn('extensions.cfg: ' + C.Entries[i].Name + ': ' + P + ' is not a .bas or a .pas file')
@@ -487,14 +487,14 @@ Procedure CheckChat;
     Copy(', no flood limit', 1, 16 * Ord(C.FloodLines = 0)) + Copy(', every line logged', 1, 19 * Ord(C.LogChat)) + Copy(', NOT logged', 1, 12 * Ord(Not C.LogChat)));
   If C.LogChat Then
     Begin
-    D := ExtractFilePath(ExpandFileName(Config^.GetLogFileName));
-    If (D = '') Or (Not DirectoryExists(D)) Or (fpAccess(D, W_OK) <> 0) Then
+    D := ExtractFilePath(mfExpand(Config^.GetLogFileName));
+    If (D = '') Or (Not mfDirExists(D)) Or (mfFpAccess(D, W_OK) <> 0) Then
       Warn('chat: the log folder ' + D + ' cannot be written, so chat.log cannot be kept');
     End
   Else
     Warn('chat: lines are not logged: nothing shows later who said what (mkconfig: Chat > Log every line)');
   W := Trim(C.WordFile);
-  If (W <> '') And Not FileExists(W) Then
+  If (W <> '') And Not mfFileExists(W) Then
     Warn('chat: the word file ' + W + ' is not there (no words are filtered)');
   If C.MinLevel = 0 Then
     Warn('chat: the lowest level is 0, so every caller, new users too, may join; raise it to keep them out until you have looked at them');
@@ -529,7 +529,7 @@ Procedure CheckExtItem(MenuName: String; Item: Integer; Key, Data: String);
       End;
     P := C.FullPath(C.Entries[E]);
     Ext := LowerCase(ExtractFileExt(P));
-    If Not FileExists(P) Then
+    If Not mfFileExists(P) Then
       Warn(Prefix + 'the program of the extension ' + Name + ' is not there: ' + P)
     Else If (Ext <> '.bas') And (Ext <> '.pas') Then
       Warn(Prefix + 'the program of the extension ' + Name + ' is not a .bas or a .pas file');
@@ -570,7 +570,7 @@ Procedure CheckUploadItem(MenuName: String; Item: Integer; Key, Data: String);
     Warn(Prefix + 'uploads into the file area "' + Trim(Data) + '", which is not a file area (the data is an area number, or nothing for the caller''s area)')
   Else If Config^.GetFileNoUl(A) Or (Config^.GetFileAreaPath(A) = '') Then
     Warn(Prefix + 'uploads into the file area ' + IntToStr(A) + ', which does not allow uploads (mkconfig: Allow Uploads, the path)')
-  Else If Not DirectoryExists(Config^.GetFileAreaPath(A)) Then
+  Else If Not mfDirExists(Config^.GetFileAreaPath(A)) Then
     Warn(Prefix + 'the folder of file area ' + IntToStr(A) + ' is not there: ' + Config^.GetFileAreaPath(A));
   End;
 
@@ -630,12 +630,12 @@ Procedure CheckApiTokenItem(MenuName: String; Item: Integer; Key, Data: String);
     A.Free;
   End;
   Tokens := TokenFileName(Config^.GetBbsPath);
-  If FileExists(Tokens) Then
+  If mfFileExists(Tokens) Then
     Begin
-    If fpAccess(PChar(Tokens), W_OK) <> 0 Then
+    If mfFpAccess(PChar(Tokens), W_OK) <> 0 Then
       Warn(Prefix + 'the token file ' + Tokens + ' cannot be written by this user: callers cannot make tokens (and the listener user needs to write it)');
     End
-  Else If fpAccess(PChar(ExtractFileDir(ExcludeTrailingPathDelimiter(Tokens)) + '/'), W_OK) <> 0 Then
+  Else If mfFpAccess(PChar(ExtractFileDir(ExcludeTrailingPathDelimiter(Tokens)) + '/'), W_OK) <> 0 Then
     Warn(Prefix + 'the BBS folder cannot be written by this user: the first token cannot be made');
   End;
 
@@ -652,7 +652,7 @@ Procedure CheckMenuFile(Name: String; Var HasLogoff: Boolean);
 
   Begin
   FN := Config^.GetMnuPath(1) + Name + '.mnu';
-  If Not FileExists(FN) Then
+  If Not mfFileExists(FN) Then
     Begin
     Fail('menu ' + Name + ': ' + FN + ' is not there (an item goes to it)');
     Exit;
@@ -663,7 +663,7 @@ Procedure CheckMenuFile(Name: String; Var HasLogoff: Boolean);
     Exit;
     End;
   N := FileSz(FN) Div SizeOf(MenuType);
-  Fs := TFileStream.Create(FN, fmOpenRead Or fmShareDenyNone);
+  Fs := mfOpenStream(FN, fmOpenRead Or fmShareDenyNone);
   Keys := '';
   Try
     Fs.ReadBuffer(R, SizeOf(R));            {the header}
@@ -689,7 +689,7 @@ Procedure CheckMenuFile(Name: String; Var HasLogoff: Boolean);
           W := FirstWord(Data);
           If W = '' Then
             Fail('menu ' + Name + ' item ' + IntToStr(i) + ' (' + R.Key + '): goes to a menu but the data names none')
-          Else If Not FileExists(Config^.GetMnuPath(1) + W + '.mnu') Then
+          Else If Not mfFileExists(Config^.GetMnuPath(1) + W + '.mnu') Then
             Fail('menu ' + Name + ' item ' + IntToStr(i) + ' (' + R.Key + '): goes to the menu ' + W + ', which is not there (' + Config^.GetMnuPath(1) + W + '.mnu)')
           Else If KnownMenus.IndexOf(W) < 0 Then
             Begin
@@ -702,7 +702,7 @@ Procedure CheckMenuFile(Name: String; Var HasLogoff: Boolean);
           W := FirstWord(Data);
           Found := False;
           For Ext In TStringArray.Create('.asc', '.ans', '.avt') Do
-            If FileExists(Config^.GetTxtPath(1) + W + Ext) Then
+            If mfFileExists(Config^.GetTxtPath(1) + W + Ext) Then
               Found := True;
           If (W <> '') And (Not Found) Then
             Warn('menu ' + Name + ' item ' + IntToStr(i) + ' (' + R.Key + '): shows the screen ' + W + ', which is not in ' + Config^.GetTxtPath(1) + ' (.asc, .ans or .avt)');
@@ -710,14 +710,14 @@ Procedure CheckMenuFile(Name: String; Var HasLogoff: Boolean);
         12:
           Begin
           W := FirstWord(Data);
-          If (W <> '') And (Not FileExists(Config^.FindBbsFile(W + '.q-a') + W + '.q-a')) Then
+          If (W <> '') And (Not mfFileExists(Config^.FindBbsFile(W + '.q-a') + W + '.q-a')) Then
             Warn('menu ' + Name + ' item ' + IntToStr(i) + ' (' + R.Key + '): runs the questionnaire ' + W + ', which is not there (' + W + '.q-a)');
           End;
         7:
           Begin
           W := FirstWord(Data);
           If (W <> '') And (W[1] <> '*') And (W[1] <> '#') Then
-            If Not (FileExists(Rel(W)) Or OnPath(W) Or FileExists(BbsDir + W)) Then
+            If Not (mfFileExists(Rel(W)) Or OnPath(W) Or mfFileExists(BbsDir + W)) Then
               Warn('menu ' + Name + ' item ' + IntToStr(i) + ' (' + R.Key + '): runs ' + W + ', which is not in the BBS folder or on the PATH');
           End;
         172: CheckDoorItem(Name, i, R.Key, Data);
@@ -728,7 +728,7 @@ Procedure CheckMenuFile(Name: String; Var HasLogoff: Boolean);
         169, 170:
           Begin
           W := FirstWord(Data);
-          If (W <> '') And Not FileExists(Rel(W)) Then
+          If (W <> '') And Not mfFileExists(Rel(W)) Then
             Warn('menu ' + Name + ' item ' + IntToStr(i) + ' (' + R.Key + '): runs the program ' + W + ', which is not there (' + Rel(W) + ')');
           End;
         End;
@@ -752,7 +752,7 @@ Procedure CheckMenus;
   CheckExtensions;
   KnownMenus := TStringList.Create;
   Logoff := False;
-  If Not FileExists(Config^.GetMnuPath(1) + 'top.mnu') Then
+  If Not mfFileExists(Config^.GetMnuPath(1) + 'top.mnu') Then
     Begin
     Fail('the menu top.mnu is not in ' + Config^.GetMnuPath(1) + ': mk starts with it, and a caller has no menu at all');
     Exit;
@@ -762,12 +762,12 @@ Procedure CheckMenus;
   If Not Logoff Then
     Warn('no menu reachable from top has the command End the call (type 9): a caller has no way to log off but to hang up');
   n := 0;
-  If FindFirst(Config^.GetMnuPath(1) + '*.mnu', faAnyFile, SR) = 0 Then
+  If mfFindFirst(Config^.GetMnuPath(1) + '*.mnu', faAnyFile, SR) = 0 Then
     Begin
     Repeat
       Inc(n);
-    Until FindNext(SR) <> 0;
-    FindClose(SR);
+    Until mfFindNext(SR) <> 0;
+    mfFindClose(SR);
     End;
   Ok(IntToStr(KnownMenus.Count) + ' menu(s) reachable from top, ' + IntToStr(n) + ' menu file(s) in the folder');
   KnownMenus.Free;
@@ -787,7 +787,7 @@ Procedure CheckNewCaller;
 
   Begin
   Config^.GetNewUserSec(Sec);
-  If FileExists(Config^.FindBbsFile('newuser.q-a') + 'newuser.q-a') Then
+  If mfFileExists(Config^.FindBbsFile('newuser.q-a') + 'newuser.q-a') Then
     Ok('newuser.q-a (the questionnaire of a new caller) is there')
   Else
     Fail('newuser.q-a is not there: a new caller ends registration with "Error in Questionaire newuser"');
@@ -797,7 +797,7 @@ Procedure CheckNewCaller;
   Else
     Begin
     L := TStringList.Create;
-    L.LoadFromFile(F);
+    mfLoadList(L, F);
     Best := -1;
     For i := 0 To L.Count - 1 Do
       If (Trim(L[i]) <> '') And (Trim(L[i])[1] <> ';') Then
@@ -814,7 +814,7 @@ Procedure CheckNewCaller;
     End;
   Names[0] := 'welcome'; Names[1] := 'goodbye'; Names[2] := 'newuser1'; Names[3] := 'news';
   For i := 0 To 3 Do
-    If Not (FileExists(Config^.GetTxtPath(1) + Names[i] + '.asc') Or FileExists(Config^.GetTxtPath(1) + Names[i] + '.ans') Or FileExists(Config^.GetTxtPath(1) + Names[i] + '.avt')) Then
+    If Not (mfFileExists(Config^.GetTxtPath(1) + Names[i] + '.asc') Or mfFileExists(Config^.GetTxtPath(1) + Names[i] + '.ans') Or mfFileExists(Config^.GetTxtPath(1) + Names[i] + '.avt')) Then
       Info('the screen ' + Names[i] + ' is not in ' + Config^.GetTxtPath(1) + ': mk skips it (it is optional)');
   End;
 
@@ -878,7 +878,7 @@ Procedure CheckAreas;
     If Config^.GetFileAreaName(i) <> '' Then
       Begin
       Inc(Named);
-      If Not DirectoryExists(Rel(Config^.GetFileAreaPath(i))) Then
+      If Not mfDirExists(Rel(Config^.GetFileAreaPath(i))) Then
         Warn('file area ' + IntToStr(i) + ' (' + Config^.GetFileAreaName(i) + '): the folder ' + Config^.GetFileAreaPath(i) + ' is not there')
       Else
         Inc(Readable);
@@ -933,7 +933,7 @@ Procedure CheckUsers;
   Sysop := False;
   If N > 0 Then
     Begin
-    Fs := TFileStream.Create(F, fmOpenRead Or fmShareDenyNone);
+    Fs := mfOpenStream(F, fmOpenRead Or fmShareDenyNone);
     Try
       For i := 1 To N Do
         Begin
@@ -998,7 +998,7 @@ Procedure CheckListener;
   Begin
   If ListenFile = '' Then
     Begin
-    If FileExists(BbsDir + 'mklisten.json') Then
+    If mfFileExists(BbsDir + 'mklisten.json') Then
       ListenFile := BbsDir + 'mklisten.json'
     Else
       Begin
@@ -1007,7 +1007,7 @@ Procedure CheckListener;
       End;
     End;
   Prog := ExtractFilePath(ParamStr(0)) + 'mklisten';
-  If Not FileExists(Prog) Then
+  If Not mfFileExists(Prog) Then
     Prog := ExeSearch('mklisten', GetEnvironmentVariable('PATH'));
   If Prog = '' Then
     Begin
@@ -1066,12 +1066,12 @@ While i <= ParamCount Do
   Else If A = '-c' Then
     Begin
     Inc(i);
-    ConfDir := ExpandFileName(ParamStr(i));
+    ConfDir := mfExpand(ParamStr(i));
     End
   Else If A = '-l' Then
     Begin
     Inc(i);
-    ListenFile := ExpandFileName(ParamStr(i));
+    ListenFile := mfExpand(ParamStr(i));
     End
   Else
     Begin

@@ -2779,7 +2779,7 @@ Procedure AbsUsrObj.DoShell(Cmd: String; DoSwap: Boolean);
     GoToXY(Tx, Ty);
     TextAttr := Ta;
     End;
-  ChDir(StripTrail(CDirStr, DirectorySeparator));
+  mfChDir(StripTrail(CDirStr, DirectorySeparator));
   If IoResult <> 0 Then;
   SetTimeOut;
   End;

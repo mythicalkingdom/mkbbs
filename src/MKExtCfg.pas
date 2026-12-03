@@ -60,7 +60,7 @@ Function ExtKnownEvent(Const Ev: String): Boolean;      {logon logoff newuser up
 
 Implementation
 
-Uses SysUtils;
+Uses MKFile, SysUtils;
 
 Const
   KnownCaps = ' users:read msgs:read msgs:private files:read nodes:read events:read stats:read chat:read log:write session:read session:control msgs:post users:write files:add node:send node:kick node:time chat:say chat:moderate * ';
@@ -130,9 +130,9 @@ Function TExtCfg.FindFile(Const Path: String): Integer;
 
   Begin
   Result := -1;
-  P := ExpandFileName(Path);
+  P := mfExpand(Path);
   For i := 0 To High(Entries) Do
-    If ExpandFileName(FullPath(Entries[i])) = P Then
+    If mfExpand(FullPath(Entries[i])) = P Then
       Exit(i);
   End;
 
@@ -155,11 +155,11 @@ Procedure TExtCfg.Load;
   Problems.Clear;
   Hooks.Clear;
   InHooks := False;
-  If Not FileExists(BbsDir + 'extensions.cfg') Then
+  If Not mfFileExists(BbsDir + 'extensions.cfg') Then
     Exit;
   L := TStringList.Create;
   Try
-    L.LoadFromFile(BbsDir + 'extensions.cfg');
+    mfLoadList(L, BbsDir + 'extensions.cfg');
     Cur := '';
     For i := 0 To L.Count - 1 Do
       Begin

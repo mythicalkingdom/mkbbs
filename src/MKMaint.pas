@@ -34,7 +34,7 @@ Program MKMaint;
      The exit code: 0 done, 1 not usable (options, no configuration), 2 an area could not be opened.
 }
 
-Uses SysUtils, Classes, DateUtils, BaseUnix, Unix,
+Uses MKFile, SysUtils, Classes, DateUtils, BaseUnix, Unix,
   MKGlobT, MKCfgAbs, MKRCfgMK, MKCfgNew, MKRCfgRA, MKCfgQB, MKCfgSB, MKMsgAbs, MKMsgJam, MKOpen;
 
 Type
@@ -128,7 +128,7 @@ Function ReadAll(const FN: String; var D: TBytes): Boolean;
   Result := False;
   SetLength(D, 0);
   Try
-    F := TFileStream.Create(FN, fmOpenRead Or fmShareDenyNone);
+    F := mfOpenStream(FN, fmOpenRead Or fmShareDenyNone);
   Except
     Exit;
   End;
@@ -148,10 +148,10 @@ Function WriteAll(const FN: String; const D: TBytes; N: LongInt): Boolean;
   Begin
   Result := False;
   Try
-    If FileExists(FN) Then
-      F := TFileStream.Create(FN, fmOpenReadWrite Or fmShareDenyNone)
+    If mfFileExists(FN) Then
+      F := mfOpenStream(FN, fmOpenReadWrite Or fmShareDenyNone)
     Else
-      F := TFileStream.Create(FN, fmCreate);
+      F := mfOpenStream(FN, fmCreate);
   Except
     Exit;
   End;
@@ -318,21 +318,21 @@ Procedure PackHudson(Dir, AreaId: String);
   { echomail.bbs and netmail.bbs: positions of the headers of the messages that wait to be exported }
   NEch := Nil;
   NNet := Nil;
-  If FileExists(Dir + 'echomail.bbs') Then
+  If mfFileExists(Dir + 'echomail.bbs') Then
     NEch := RemapList(Dir + 'echomail.bbs', Remap, n);
-  If FileExists(Dir + 'netmail.bbs') Then
+  If mfFileExists(Dir + 'netmail.bbs') Then
     NNet := RemapList(Dir + 'netmail.bbs', Remap, n);
   { the old files are kept (name.prepack), then the files are written again, cut to the new size }
   For i := 0 To 4 Do
     CopyFileTo(Dir + Names[i], Dir + Names[i] + '.prepack');
   Good := WriteAll(Dir + Names[3], NTxt, tpos * TxtSize) And WriteAll(Dir + Names[0], NHdr, kept * HdrSize) And WriteAll(Dir + Names[2], NToIdx, kept * ToIdxSize) And
     WriteAll(Dir + Names[1], NIdx, kept * IdxSize) And WriteAll(Dir + Names[4], NInfo, Length(NInfo));
-  If FileExists(Dir + 'echomail.bbs') Then
+  If mfFileExists(Dir + 'echomail.bbs') Then
     Begin
     CopyFileTo(Dir + 'echomail.bbs', Dir + 'echomail.bbs.prepack');
     WriteAll(Dir + 'echomail.bbs', NEch, Length(NEch));
     End;
-  If FileExists(Dir + 'netmail.bbs') Then
+  If mfFileExists(Dir + 'netmail.bbs') Then
     Begin
     CopyFileTo(Dir + 'netmail.bbs', Dir + 'netmail.bbs.prepack');
     WriteAll(Dir + 'netmail.bbs', NNet, Length(NNet));
@@ -352,9 +352,9 @@ Procedure PackHudson(Dir, AreaId: String);
   If Not KeepOld Then
     Begin
     For i := 0 To 4 Do
-      DeleteFile(Dir + Names[i] + '.prepack');
-    DeleteFile(Dir + 'echomail.bbs.prepack');
-    DeleteFile(Dir + 'netmail.bbs.prepack');
+      mfDeleteFile(Dir + Names[i] + '.prepack');
+    mfDeleteFile(Dir + 'echomail.bbs.prepack');
+    mfDeleteFile(Dir + 'netmail.bbs.prepack');
     End;
   End;
 
@@ -549,9 +549,9 @@ Procedure PackJam(Base, AreaId: String);
   Inc(PackBytes, Before - After);
   If Not KeepOld Then
     Begin
-    DeleteFile(Names[0] + '.prepack');
-    DeleteFile(Names[1] + '.prepack');
-    DeleteFile(Names[2] + '.prepack');
+    mfDeleteFile(Names[0] + '.prepack');
+    mfDeleteFile(Names[1] + '.prepack');
+    mfDeleteFile(Names[2] + '.prepack');
     End;
   End;
 
@@ -594,10 +594,10 @@ Procedure PackAll;
         End;
       End;
   For i := 0 To Dirs.Count - 1 Do
-    If FileExists(Dirs[i] + 'msghdr.bbs') Then
+    If mfFileExists(Dirs[i] + 'msghdr.bbs') Then
       PackHudson(Dirs[i], Ids[i]);
   For i := 0 To JamBases.Count - 1 Do
-    If FileExists(JamBases[i] + '.jhr') Then
+    If mfFileExists(JamBases[i] + '.jhr') Then
       PackJam(JamBases[i], JamIds[i]);
   Dirs.Free;
   Ids.Free;
@@ -749,7 +749,7 @@ While i <= ParamCount Do
   Else If A = '-c' Then
     Begin
     Inc(i);
-    ConfDir := ExpandFileName(ParamStr(i));
+    ConfDir := mfExpand(ParamStr(i));
     End
   Else If A = '-a' Then
     Begin

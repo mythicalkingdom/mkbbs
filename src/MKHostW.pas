@@ -30,7 +30,7 @@ Function HwNodeCommand(Const RunDir: String; Node: Integer; Tag: Char; Arg: Byte
 
 Implementation
 
-Uses SysUtils, BaseUnix, Sockets, MKGlobT, MKCfgAbs, MKMsgAbs, MKMsgOpn, MKString, MKDos, MKName, MKFileList;
+Uses MKFile, SysUtils, BaseUnix, Sockets, MKGlobT, MKCfgAbs, MKMsgAbs, MKMsgOpn, MKString, MKDos, MKName, MKFileList;
 
 
 Function HwPostMsg(Area: Integer; Const From_, To_, Subj: String; Priv: Boolean; Body: TStrings; Out Num: LongInt; Out Err: String): Boolean;
@@ -132,7 +132,7 @@ Function HwAddFile(Area: Integer; Const SrcDir, SrcName, Desc: String; Out Name,
     Exit;
     End;
   Dir := Config^.GetFileAreaPath(Area);
-  If (Dir = '') Or Not DirectoryExists(Dir) Then
+  If (Dir = '') Or Not mfDirExists(Dir) Then
     Begin
     Err := 'the folder of the file area is not there';
     Exit;
@@ -145,7 +145,7 @@ Function HwAddFile(Area: Integer; Const SrcDir, SrcName, Desc: String; Out Name,
     Exit;
     End;
   Src := IncludeTrailingPathDelimiter(SrcDir) + SrcName;
-  If Not FileExists(Src) Then
+  If Not mfFileExists(Src) Then
     Begin
     Err := 'the script has no file ' + SrcName;
     Exit;
@@ -163,9 +163,9 @@ Function HwAddFile(Area: Integer; Const SrcDir, SrcName, Desc: String; Out Name,
     End;
   Dest := Dir + Name;
   Try
-    FI := TFileStream.Create(Src, fmOpenRead Or fmShareDenyNone);
+    FI := mfOpenStream(Src, fmOpenRead Or fmShareDenyNone);
     Try
-      FO := TFileStream.Create(Dest, fmCreate);
+      FO := mfOpenStream(Dest, fmCreate);
       Try
         FO.CopyFrom(FI, 0);
       Finally
@@ -175,7 +175,7 @@ Function HwAddFile(Area: Integer; Const SrcDir, SrcName, Desc: String; Out Name,
       FI.Free;
     End;
   Except
-    DeleteFile(Dest);
+    mfDeleteFile(Dest);
     Err := 'the file could not be copied into the area';
     Exit;
   End;

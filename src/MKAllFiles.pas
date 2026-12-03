@@ -24,7 +24,7 @@ Program MKAllFiles;
      An area whose folder is not there is left out.  The exit code: 0 done, 1 not usable.
 }
 
-Uses SysUtils, Classes, BaseUnix, Unix, DateUtils, fpjson,
+Uses MKFile, SysUtils, Classes, BaseUnix, Unix, DateUtils, fpjson,
   MKGlobT, MKCfgAbs, MKRCfgMK, MKCfgNew, MKRCfgRA, MKCfgQB, MKCfgSB, MKCp437, MKFileList, MKFileIdx;
 
 Var
@@ -200,7 +200,7 @@ Procedure MakeList(Out_: TStream);
     Begin
     If (Config^.GetFileAreaName(A) = '') Or (Config^.GetFileAreaPath(A) = '') Or Not Wanted(A) Or Not Allowed(A) Then
       Continue;
-    If Not DirectoryExists(Config^.GetFileAreaPath(A)) Then
+    If Not mfDirExists(Config^.GetFileAreaPath(A)) Then
       Continue;
     AreaFiles(A, Ents, Not NoIdx);
     If Days > 0 Then
@@ -356,7 +356,7 @@ While i <= ParamCount Do
       End
     Else If A = '-o' Then OutName := S
     Else
-      ConfDir := ExpandFileName(S);
+      ConfDir := mfExpand(S);
     End
   Else
     Begin
@@ -448,7 +448,7 @@ If OutName <> '' Then
   Begin
   Tmp := OutName + '.' + IntToStr(fpGetPid) + '.new';
   Try
-    F := TFileStream.Create(Tmp, fmCreate);
+    F := mfOpenStream(Tmp, fmCreate);
   Except
     Die(1, 'cannot write ' + OutName);
   End;
@@ -458,9 +458,9 @@ Else
 MakeList(F);
 F.Free;
 If OutName <> '' Then
-  If Not RenameFile(Tmp, OutName) Then
+  If Not mfRenameFile(Tmp, OutName) Then
     Begin
-    DeleteFile(Tmp);
+    mfDeleteFile(Tmp);
     Die(1, 'cannot write ' + OutName);
     End;
 If Not NoIdx Then

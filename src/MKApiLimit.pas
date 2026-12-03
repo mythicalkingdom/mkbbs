@@ -37,7 +37,7 @@ Function SecondsToReset(Const LimitName: String): LongInt;
 
 Implementation
 
-Uses SysUtils, Classes, BaseUnix, Unix;
+Uses MKFile, SysUtils, Classes, BaseUnix, Unix;
 
 
 Function HourNow: String;
@@ -119,9 +119,9 @@ Function UsageOpen(Const BbsDir, TokenId: String; Var Fd: LongInt; Var U: TUsage
 
   Begin
   Result := False;
-  ForceDirectories(BbsDir + 'apilimits');
-  fpChmod(BbsDir + 'apilimits', &700);
-  Fd := fpOpen(PChar(FileOf(BbsDir, TokenId)), O_RDWR Or O_CREAT, &600);
+  mfForceDirs(BbsDir + 'apilimits');
+  mfFpChmod(BbsDir + 'apilimits', &700);
+  Fd := mfFpOpen(PChar(FileOf(BbsDir, TokenId)), O_RDWR Or O_CREAT, &600);
   If Fd < 0 Then
     Exit;
   T := 0;
@@ -182,10 +182,10 @@ Function UsageRead(Const BbsDir, TokenId: String; Var U: TUsage): Boolean;
 
   Begin
   Raw := '';
-  Result := FileExists(FileOf(BbsDir, TokenId));
+  Result := mfFileExists(FileOf(BbsDir, TokenId));
   If Result Then
     Try
-      F := TFileStream.Create(FileOf(BbsDir, TokenId), fmOpenRead Or fmShareDenyNone);
+      F := mfOpenStream(FileOf(BbsDir, TokenId), fmOpenRead Or fmShareDenyNone);
       Try
         SetLength(Raw, F.Size);
         If F.Size > 0 Then

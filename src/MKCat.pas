@@ -24,7 +24,7 @@ Program MKCat;
 }
 
 Uses
-  TermIO, Dos, MKString, MKCp437, MKSgr;
+  MKFile, TermIO, Dos, MKString, MKCp437, MKSgr;
 
 
 Var
@@ -74,9 +74,9 @@ Case Mode Of
       Utf8 := True;
   End;
 Guard.Init;
-Assign(F, FN);
+mfAssign(F, FN);
 FileMode := 0;
-Reset(F, 1);
+mfReset(F, 1);
 If IOResult <> 0 Then
   Begin
   WriteLn(StdErr, 'mkcat: cannot read ' + FN);

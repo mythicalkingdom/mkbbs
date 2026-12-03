@@ -70,8 +70,8 @@ Procedure TxtOffObj.SetPath(MP: String);
 
 Function TxtOffObj.StartPacket: Word;
   Begin
-  Assign(TI^.TF, TI^.MsgPath + 'message.txt');
-  ReWrite(TI^.TF);
+  mfAssign(TI^.TF, TI^.MsgPath + 'message.txt');
+  mfRewrite(TI^.TF);
   StartPacket := IoResult;
   End;
 

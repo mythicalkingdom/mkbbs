@@ -70,7 +70,7 @@ Function ConnProtoFrom(Const S: String): Char;      {#0 when it is none}
 
 Implementation
 
-Uses SysUtils, Classes, BaseUnix;
+Uses MKFile, SysUtils, Classes, BaseUnix;
 
 
 Function ConnConfigDir: String;
@@ -181,7 +181,7 @@ Constructor TConnBook.Create(Const AFile: String);
 
 Function TConnBook.Exists: Boolean;
   Begin
-  Result := FileExists(FileName);
+  Result := mfFileExists(FileName);
   End;
 
 
@@ -193,7 +193,7 @@ Function ReadFile(Const FN: String; Out S: RawByteString): Boolean;
   Result := False;
   S := '';
   Try
-    F := TFileStream.Create(FN, fmOpenRead Or fmShareDenyNone);
+    F := mfOpenStream(FN, fmOpenRead Or fmShareDenyNone);
     Try
       SetLength(S, F.Size);
       If F.Size > 0 Then
@@ -240,7 +240,7 @@ Function TConnBook.Load(Const Password: String; Out Why: String): Integer;
   Why := '';
   SetLength(Items, 0);
   Sealed := False;
-  If Not FileExists(FileName) Then
+  If Not mfFileExists(FileName) Then
     Exit(0);
   If Not ReadFile(FileName, S) Then
     Begin
@@ -387,32 +387,32 @@ Function TConnBook.Save(Const Password: String; Sealed_: Boolean; Out Why: Strin
       End;
     End;
   Dir := ExtractFileDir(FileName);
-  If (Dir <> '') And Not DirectoryExists(Dir) Then
-    If Not ForceDirectories(Dir) Then
+  If (Dir <> '') And Not mfDirExists(Dir) Then
+    If Not mfForceDirs(Dir) Then
       Begin
       Why := 'the folder cannot be made: ' + Dir;
       Exit;
       End;
   If Dir <> '' Then
-    fpChmod(Dir, &700);
+    mfFpChmod(Dir, &700);
   Tmp := FileName + '.new';
   Try
-    F := TFileStream.Create(Tmp, fmCreate);
+    F := mfOpenStream(Tmp, fmCreate);
     Try
       If Length(S) > 0 Then
         F.WriteBuffer(S[1], Length(S));
     Finally
       F.Free;
     End;
-    fpChmod(Tmp, &600);
-    If Not RenameFile(Tmp, FileName) Then
+    mfFpChmod(Tmp, &600);
+    If Not mfRenameFile(Tmp, FileName) Then
       Begin
-      DeleteFile(Tmp);
+      mfDeleteFile(Tmp);
       Why := 'the phone book cannot be written';
       Exit;
       End;
   Except
-    DeleteFile(Tmp);
+    mfDeleteFile(Tmp);
     Why := 'the phone book cannot be written';
     Exit;
   End;

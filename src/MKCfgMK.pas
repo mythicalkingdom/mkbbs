@@ -807,7 +807,7 @@ Procedure MKCfgObj.Load;
     Error := 2000;
   If Error = 0 Then
     Begin
-    ChDir(StripTrail(CfgInfo^.BbsPath, DirectorySeparator));
+    mfChDir(StripTrail(CfgInfo^.BbsPath, DirectorySeparator));
     CfgInfo^.BbsPath := WithBackSlash(FExpand(CfgInfo^.BbsPath));
     MKCfg^.TempPath := WithBackSlash(FExpand(MKCfg^.TempPath));
     For i := 1 to 10 Do
@@ -820,7 +820,7 @@ Procedure MKCfgObj.Load;
     MKCfg^.NetMailPath := WithBackSlash(FExpand(MKCfg^.NetMailPath));
     MKCfg^.NodeListPath := WithBackSlash(FExpand(MKCfg^.NodeListPath));
     MKCfg^.AttachPath := WithBackSlash(FExpand(MKCfg^.AttachPath));
-    ChDir(StripTrail(CPath, DirectorySeparator));
+    mfChDir(StripTrail(CPath, DirectorySeparator));
     End;
   End;
 

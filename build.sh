@@ -9,6 +9,9 @@ mkdir -p build
 for u in MKString Crc32 MKMisc Crc16 MKPlat MKDos MKFile MKGlobT MKFFile MKMsgAbs MKMsgEzy MKMsgFid MKMsgHud MKMsgJam MKMsgPkt MKMsgSqu MKMsgMer MKMsgSyn MKBTF MKMsgWC MKMsgW2 MKComAbs MKStr MKDupe MKCfgAbs MKLogEnt MKCfgMK MKCfgQB MKCfgSB MKRCfgMK MKRCfgRA MKCfgRA CfgGlob Default CfgForm CfgPal CfgColor CfgSec2 CfgPath CfgGen CfgNuser CfgSec CfgPage CfgResp CfgEl CfgXfer CfgEopt CfgAddr CfgFile CfgLang CfgPack CfgList CfgPLan CfgPAddr CfgPPack CfgFArea CfgOff CfgFast CfgEPack CfgNet CfgESys CfgPSys CfgMail CfgOrig CfgDoor CfgOffp CfgEvent CfgMsg CfgMArea CfgMenu CfgBox MKNSrch MKCfgTxt MKRBan QuoteCvt MkTagLn MKReadO MKReadCf HdrEnt MKVCrt MKScrn MKMusic MKAvatar MKDoor MKComFd MKComStd MKComTelnet MKComWS MKProxy MKSess MKSnoop; do
   fpc -B -Fusrc -FEbuild -FUbuild -vew src/$u.pas
 done
+# every call that names a file or a folder goes through MKFile (the mf... routines): none of the run-time library's own may be left in src/
+python3 tests/filecalls.py | tail -5
+python3 tests/filecalls.py > /dev/null || exit 1
 # the registry of host commands that mkbasic, mkpascal and mk -x share (a separate project, next to this one or named by MKHOSTREG)
 HOSTREG="${MKHOSTREG:-../mkhostreg-fpc/src}"
 if [ ! -f "$HOSTREG/HostReg.pas" ]; then

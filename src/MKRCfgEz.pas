@@ -214,13 +214,13 @@ Procedure EzRCfgObj.EzLoad;
     Error := LoadFile(FindBbsFile('constant.ezy') + 'constant.ezy', EzConst^, SizeOf(EzConst^));
   If Error = 0 Then
     Error := LoadFile(FindBbsFile('files.ezy') + 'files.ezy', EzFile^, SizeOf(EzFile^));
-  Assign(EzMsgFile, FindBbsFile('messages.ezy') + 'messages.ezy');
-  Assign(EzFileFile, FindBbsFile('files.ezy') + 'files.ezy');
+  mfAssign(EzMsgFile, FindBbsFile('messages.ezy') + 'messages.ezy');
+  mfAssign(EzFileFile, FindBbsFile('files.ezy') + 'files.ezy');
   FileMode := fmReadOnly + fmDenyNone;
   MsgLoaded := 1;
   FileLoaded := 1;
-  Reset(EzMsgFile, 1);
-  Reset(EzFileFile, 1);
+  mfReset(EzMsgFile, 1);
+  mfReset(EzFileFile, 1);
   If IoResult <> 0 Then
     Error := 10;
   If Error = 0 Then
@@ -285,7 +285,7 @@ Procedure EzRCfgObj.Load;
     Error := 2000;
   If Error = 0 Then
     Begin
-    ChDir(StripTrail(CfgInfo^.BbsPath, DirectorySeparator));
+    mfChDir(StripTrail(CfgInfo^.BbsPath, DirectorySeparator));
     CfgInfo^.BbsPath := WithBackSlash(FExpand(CfgInfo^.BbsPath));
     EzCfg^.TempPath := WithBackSlash(FExpand(EzCfg^.TempPath));
     EzCfg^.TxtPath := WithBackSlash(FExpand(EzCfg^.TxtPath));
@@ -294,7 +294,7 @@ Procedure EzRCfgObj.Load;
     EzCfg^.NetMailPath := WithBackSlash(FExpand(EzCfg^.NetMailPath));
     EzCfg^.NodeListPath := WithBackSlash(FExpand(EzCfg^.NodeListPath));
     EzCfg^.AttachPath := WithBackSlash(FExpand(EzCfg^.AttachPath));
-    ChDir(StripTrail(CPath, DirectorySeparator));
+    mfChDir(StripTrail(CPath, DirectorySeparator));
     End;
   End;
 

@@ -314,9 +314,9 @@ Function RandomBytes(Var Buf; N: Word): Boolean;
 
   Begin
   RandomBytes := False;
-  Assign(F, '/dev/urandom');
+  mfAssign(F, '/dev/urandom');
   FileMode := 0;
-  Reset(F, 1);
+  mfReset(F, 1);
   If IoResult <> 0 Then
     Exit;
   BlockRead(F, Buf, N, Got);

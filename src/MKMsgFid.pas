@@ -219,8 +219,8 @@ Procedure FidoMsgObj.RemoveTmp;
 
   Begin
   If FM^.MsgFile.CloseFile Then;
-  Assign(TmpFile, FM^.TmpName);
-  Erase(TmpFile);
+  mfAssign(TmpFile, FM^.TmpName);
+  mfErase(TmpFile);
   If IoResult <> 0 Then;
   FM^.TmpOpen := False;
   End;
@@ -613,8 +613,8 @@ Function  FidoMsgObj.WriteMsg: Word;
     Begin
     If FM^.MsgFile.CloseFile Then
       Begin
-      Assign(TmpFile, FM^.TmpName);
-      Rename(TmpFile, FM^.NetMailPath + Long2Str(NetNum) + '.msg')
+      mfAssign(TmpFile, FM^.TmpName);
+      mfRename(TmpFile, FM^.NetMailPath + Long2Str(NetNum) + '.msg')
       End;
     End;
   WriteMsg := IoResult;
@@ -1347,8 +1347,8 @@ Procedure FidoMsgObj.DeleteMsg;
   If FM^.MsgOpen Then
     If FM^.MsgFile.CloseFile Then
       FM^.MsgOpen := False;
-  Assign(TmpFile, FM^.NetMailPath + Long2Str(FM^.CurrMsg) + '.msg');
-  Erase(TmpFile);
+  mfAssign(TmpFile, FM^.NetMailPath + Long2Str(FM^.CurrMsg) + '.msg');
+  mfErase(TmpFile);
   Code := FM^.CurrMsg shr 3; {div by 8 to get byte position}
   FM^.MsgPresent[Code] := FM^.MsgPresent[Code] and
     Not (PosArray[FM^.CurrMsg and 7]);
@@ -1458,7 +1458,7 @@ Procedure FidoMsgObj.Rescan;
 
   Begin
   FillChar(FM^.MsgPresent, SizeOf(FM^.MsgPresent), 0);
-  FindFirst(FM^.NetMailPath + '*.msg', ReadOnly + Archive, SR);
+  mfFindFirst(FM^.NetMailPath + '*.msg', ReadOnly + Archive, SR);
   While DosError = 0 Do
     Begin
     TmpName := SR.Name;
@@ -1471,7 +1471,7 @@ Procedure FidoMsgObj.Rescan;
         FM^.MsgPresent[Code] := FM^.MsgPresent[Code] or PosArray[TmpNum and 7];
         End;
       End;
-    FindNext(SR);
+    mfFindNext(SR);
     End;
   End;
 

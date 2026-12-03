@@ -48,7 +48,7 @@ Function StatsScreen(RunDir: String): String;
 Implementation
 
 Uses
-  BaseUnix, Sockets, Dos, MKString, MKGlobT, MKComAbs, MKSess, MKCp437, MKNodeHost, MKNet, MKChatCore, Classes;
+  MKFile, BaseUnix, Sockets, Dos, MKString, MKGlobT, MKComAbs, MKSess, MKCp437, MKNodeHost, MKNet, MKChatCore, Classes;
 
 
 Const
@@ -1298,8 +1298,8 @@ Function EvLoad(RunDir: String): Boolean;
   EvQueue := 0;
   EvRunning := 0;
   EvNowU := 0;
-  Assign(F, RunDir + '/events.info');
-  Reset(F);
+  mfAssign(F, RunDir + '/events.info');
+  mfReset(F);
   If IoResult <> 0 Then
     Exit;
   While Not Eof(F) Do
@@ -1345,7 +1345,7 @@ Function EvLoad(RunDir: String): Boolean;
     End;
   Close(F);
   If IoResult <> 0 Then;
-  EvStale := (fpStat(RunDir + '/events.info', St) = 0) And (fpTime - LongInt(St.st_mtime) > 15);
+  EvStale := (mfFpStat(RunDir + '/events.info', St) = 0) And (fpTime - LongInt(St.st_mtime) > 15);
   EvLoad := True;
   End;
 
@@ -1514,8 +1514,8 @@ Function EventsScreen(RunDir: String): String;
                Ask := UpCase(GetKey(30000));
                If Ask = 'Y' Then
                  Begin
-                 Assign(F, RunDir + '/events.cmd');
-                                If fpAccess(RunDir + '/events.cmd', F_OK) = 0 Then Append(F) Else Rewrite(F);
+                 mfAssign(F, RunDir + '/events.cmd');
+                                If mfFpAccess(RunDir + '/events.cmd', F_OK) = 0 Then mfAppend(F) Else mfRewrite(F);
                  If IoResult = 0 Then
                    Begin
                    WriteLn(F, 'RUN ', EvRows[Sel].N);
@@ -1880,9 +1880,9 @@ Function StatsScreen(RunDir: String): String;
       If DayNum(Y0, M0, 28) + 3 >= T0 Then
         Begin
         FN := Dir + '/' + Num(Y0) + '-' + Two(M0) + '.tsv';
-        Assign(F, FN);
+        mfAssign(F, FN);
         {$I-}
-        Reset(F);
+        mfReset(F);
         {$I+}
         If IoResult = 0 Then
           Begin

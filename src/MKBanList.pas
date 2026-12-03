@@ -65,7 +65,7 @@ Function BanFileOfConfig(Const CfgFile: String): String;
 
 Implementation
 
-Uses SysUtils, Classes, BaseUnix, DateUtils, fpjson, jsonparser, MKNet;
+Uses MKFile, SysUtils, Classes, BaseUnix, DateUtils, fpjson, jsonparser, MKNet;
 
 
 Function BanFileStamp(Const FileName: String): Int64;
@@ -73,7 +73,7 @@ Function BanFileStamp(Const FileName: String): Int64;
     St: Stat;
 
   Begin
-  If fpStat(FileName, St) = 0 Then
+  If mfFpStat(FileName, St) = 0 Then
     Result := Int64(St.st_mtime) * 4294967296 + (St.st_size And $FFFFFFFF)
   Else
     Result := 0;
@@ -184,12 +184,12 @@ Procedure BanLoad(Const FileName: String; Var L: TBanList);
 
   Begin
   SetLength(L, 0);
-  If Not FileExists(FileName) Then
+  If Not mfFileExists(FileName) Then
     Exit;
   Lines := TStringList.Create;
   Try
     Try
-      Lines.LoadFromFile(FileName);
+      mfLoadList(Lines, FileName);
     Except
       Exit;
     End;
@@ -303,10 +303,10 @@ Procedure Save(Const FileName: String; Lines: TStringList);
 
   Begin
   Tmp := FileName + '.' + IntToStr(fpGetPid) + '.new';
-  Lines.SaveToFile(Tmp);
-  If Not RenameFile(Tmp, FileName) Then
+  mfSaveList(Lines, Tmp);
+  If Not mfRenameFile(Tmp, FileName) Then
     Begin
-    DeleteFile(Tmp);
+    mfDeleteFile(Tmp);
     Raise Exception.Create('cannot replace ' + FileName);
     End;
   End;
@@ -325,8 +325,8 @@ Function Rewrite_(Const FileName: String; Mode: Integer; Const Pattern: String; 
   Count := 0;
   Lines := TStringList.Create;
   Try
-    If FileExists(FileName) Then
-      Lines.LoadFromFile(FileName);
+    If mfFileExists(FileName) Then
+      mfLoadList(Lines, FileName);
     i := 0;
     While i < Lines.Count Do
       Begin
@@ -414,14 +414,14 @@ Function BanFileOfConfig(Const CfgFile: String): String;
     D: TJSONData;
 
   Begin
-  Dir := ExtractFilePath(ExpandFileName(CfgFile));
+  Dir := ExtractFilePath(mfExpand(CfgFile));
   Name := 'banip.lst';
-  If FileExists(CfgFile) Then
+  If mfFileExists(CfgFile) Then
     Begin
     F := TStringList.Create;
     Try
       Try
-        F.LoadFromFile(CfgFile);
+        mfLoadList(F, CfgFile);
         D := GetJSON(F.Text);
         Try
           If (D <> Nil) And (D.JSONType = jtObject) And (TJSONObject(D).Find('banlist') <> Nil) Then

@@ -545,11 +545,11 @@ Procedure JamMsgObj.DoChar(Ch: Char);
     Begin
     If JM^.TxtBufStart = 0 Then
       Begin
-      GetDir(0, TmpStr);
+      mfGetDir(0, TmpStr);
       TmpStr := GetTempName(TmpStr);
-      Assign(JM^.BufFile, TmpStr);
+      mfAssign(JM^.BufFile, TmpStr);
       FileMode := fmReadWrite + fmDenyNone;
-      ReWrite(JM^.BufFile, 1);
+      mfRewrite(JM^.BufFile, 1);
       End;
     NumWrite := JM^.TxtPos - JM^.TxtBufStart;
     BlockWrite(JM^.BufFile, TxtBuf^, NumWrite);
@@ -720,7 +720,7 @@ Function  JamMsgObj.WriteMsg: Word;
         End;
       Close(JM^.BufFile);
       Error := IoResult;
-      Erase(JM^.BufFile);
+      mfErase(JM^.BufFile);
       Error := IoResult;
       End
     Else
@@ -1440,11 +1440,11 @@ Function JamMsgObj.OpenMsgBase: Word;
   Begin
   OpenError := 0;
   JM^.LockCount := 0;
-  Assign(JM^.HdrFile, JM^.MsgPath + '.jhr');
-  Assign(JM^.TxtFile, JM^.MsgPath + '.jdt');
-  Assign(JM^.IdxFile, JM^.MsgPath + '.jdx');
+  mfAssign(JM^.HdrFile, JM^.MsgPath + '.jhr');
+  mfAssign(JM^.TxtFile, JM^.MsgPath + '.jdt');
+  mfAssign(JM^.IdxFile, JM^.MsgPath + '.jdx');
   FileMode := fmReadWrite + fmDenyNone;
-  Reset(JM^.HdrFile, 1);
+  mfReset(JM^.HdrFile, 1);
   OpenError := IoResult;
   If OpenError = 0 Then
     Begin
@@ -1455,13 +1455,13 @@ Function JamMsgObj.OpenMsgBase: Word;
   If OpenError = 0 Then
     Begin
     FileMode := fmReadWrite + fmDenyNone;
-    Reset(JM^.TxtFile, 1);
+    mfReset(JM^.TxtFile, 1);
     OpenError := IoResult;
     End;
   If OpenError = 0 Then
     Begin
     FileMode := fmReadWrite + fmDenyNone;
-    Reset(JM^.IdxFile, SizeOf(JamIdxType));
+    mfReset(JM^.IdxFile, SizeOf(JamIdxType));
     OpenError := IoResult;
     End;
   JM^.IdxStart := -10;
@@ -1648,9 +1648,9 @@ Function JamMsgObj.GetLastRead(UNum: LongInt): LongInt;
     TmpLast: JamLastType;
 
   Begin
-  Assign(LastFile, JM^.MsgPath + '.jlr');
+  mfAssign(LastFile, JM^.MsgPath + '.jlr');
   FileMode := fmReadWrite + fmDenyNone;
-  Reset(LastFile, SizeOf(JamLastType));
+  mfReset(LastFile, SizeOf(JamLastType));
   Error := IoResult;
   RecNum := FindLastRead(LastFile, UNum);
   If RecNum >= 0 Then
@@ -1677,9 +1677,9 @@ Procedure JamMsgObj.SetLastRead(UNum: LongInt; LR: LongInt);
     TmpLast: JamLastType;
 
   Begin
-  Assign(LastFile, JM^.MsgPath + '.jlr');
+  mfAssign(LastFile, JM^.MsgPath + '.jlr');
   FileMode := fmReadWrite + fmDenyNone;
-  Reset(LastFile, SizeOf(JamLastType));
+  mfReset(LastFile, SizeOf(JamLastType));
   Error := IoResult;
   RecNum := FindLastRead(LastFile, UNum);
   If RecNum >= 0 Then

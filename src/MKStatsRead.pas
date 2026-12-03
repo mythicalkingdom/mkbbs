@@ -22,7 +22,7 @@ Procedure StatCodesReset;                  {forget what was read (a test aid)}
 
 Implementation
 
-Uses SysUtils, Classes, DateUtils;
+Uses MKFile, SysUtils, Classes, DateUtils;
 
 Type
   TAgg = Record
@@ -151,9 +151,9 @@ Procedure ReadFileInto(Const FN: String; Const CallerName: String; Today: Intege
     i: Integer;
 
   Begin
-  Assign(T, FN);
+  mfAssign(T, FN);
   {$I-}
-  Reset(T);
+  mfReset(T);
   {$I+}
   If IOResult <> 0 Then
     Exit;
@@ -229,13 +229,13 @@ Procedure Load(Level: Integer; Const CallerName, StatDir: String);
   Prev := Date - 31;
   PrevMonth := FormatDateTime('yyyy-mm', Prev);
   Names := TStringList.Create;
-  If FindFirst(IncludeTrailingPathDelimiter(StatDir) + '*.tsv', faAnyFile, SR) = 0 Then
+  If mfFindFirst(IncludeTrailingPathDelimiter(StatDir) + '*.tsv', faAnyFile, SR) = 0 Then
     Begin
     Repeat
       If Length(SR.Name) = 11 Then
         Names.Add(SR.Name);
-    Until FindNext(SR) <> 0;
-    FindClose(SR);
+    Until mfFindNext(SR) <> 0;
+    mfFindClose(SR);
     End;
   Names.Sort;
   For i := 0 To Names.Count - 1 Do

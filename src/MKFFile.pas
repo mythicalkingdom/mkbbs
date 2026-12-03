@@ -123,7 +123,7 @@ Function FFileObj.OpenFile(FName: String; FMode: Word): Boolean;
     End;
   If DoneOk Then
     Begin                    {open file}
-    Assign(BufFile, FName);
+    mfAssign(BufFile, FName);
     FileMode := FMode;
     If DoneOk Then
       DoneOk := shReset(BufFile, 1);

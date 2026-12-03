@@ -99,7 +99,7 @@ Function Newest(Mask: String): String;
   Res := '';
   Best := -1;
   FSplit(Mask, D, N, E);
-  FindFirst(D + '*', AnyFile, SR);
+  mfFindFirst(D + '*', AnyFile, SR);
   While DosError = 0 Do
     Begin
     If ((SR.Attr And Directory) = 0) And (SR.Time > Best) Then
@@ -111,9 +111,9 @@ Function Newest(Mask: String): String;
         Res := D + SR.Name;
         End;
       End;
-    FindNext(SR);
+    mfFindNext(SR);
     End;
-  FindClose(SR);
+  mfFindClose(SR);
   Newest := Res;
   End;
 
@@ -208,10 +208,10 @@ Procedure IndexList(N: Word; Path: String);
   Z0 := Zones;
   R0 := Regions;
   N0 := Nets;
-  Assign(F, Path);
+  mfAssign(F, Path);
   FileMode := fmReadOnly + fmDenyNone;
   {$I-}
-  Reset(F, 1);
+  mfReset(F, 1);
   {$I+}
   If IoResult <> 0 Then
     Fail('cannot read ' + Path, 2);
@@ -258,10 +258,10 @@ Procedure ReadInclude;
   FN := ListDir + Config^.GetNodeIncName;
   If Not FileExist(FN) Then
     Exit;
-  Assign(F, FN);
+  mfAssign(F, FN);
   FileMode := fmReadOnly + fmDenyNone;
   {$I-}
-  Reset(F, SizeOf(Rec));
+  mfReset(F, SizeOf(Rec));
   {$I+}
   If IoResult <> 0 Then
     Exit;

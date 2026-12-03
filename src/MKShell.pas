@@ -52,8 +52,8 @@ Function WriteDorInfo: Word;
 
   Begin
   Error := 0;
-  Assign(DorFile, 'dorinfo1.def');
-  ReWrite(DorFile);
+  mfAssign(DorFile, 'dorinfo1.def');
+  mfRewrite(DorFile);
   Error := IoResult;
   If Error = 0 Then
     Begin
@@ -141,8 +141,8 @@ Function WriteDoorSys: Word;
 
   Begin
   Error := 0;
-  Assign(DorFile, 'door.sys');
-  ReWrite(DorFile);
+  mfAssign(DorFile, 'door.sys');
+  mfRewrite(DorFile);
   Error := IoResult;
   If Error = 0 Then
     Begin
@@ -321,8 +321,8 @@ Function WriteCallInfo: Word;
 
   Begin
   Error := 0;
-  Assign(DorFile, 'callinfo.bbs');
-  ReWrite(DorFile);
+  mfAssign(DorFile, 'callinfo.bbs');
+  mfRewrite(DorFile);
   Error := IoResult;
   If Error = 0 Then
     Begin
@@ -556,8 +556,8 @@ Function WriteDoor32(Raw: Boolean): Word;
   Ansi := 0;
   If User.GetUserAnsi Then
     Ansi := 1;
-  Assign(F, 'door32.sys');
-  ReWrite(F);
+  mfAssign(F, 'door32.sys');
+  mfRewrite(F);
   Error := IoResult;
   If Error = 0 Then
     Begin
@@ -669,11 +669,11 @@ Procedure TypeSeven(Cmd: String);
   NodeDir := HomeDir + 'node' + Long2Str(User.GetUserLineNum);
   InNode := False;
   If Not DirExist(NodeDir) Then
-    MkDir(NodeDir);
+    mfMkDir(NodeDir);
   If IoResult <> 0 Then;
   If DirExist(NodeDir) Then
     Begin
-    ChDir(NodeDir);
+    mfChDir(NodeDir);
     InNode := IoResult = 0;
     End;
   Error := WriteDorInfo;
@@ -722,7 +722,7 @@ Procedure TypeSeven(Cmd: String);
     User.ReadExit('');
   If InNode Then
     Begin
-    ChDir(StripTrail(HomeDir, DirectorySeparator));
+    mfChDir(StripTrail(HomeDir, DirectorySeparator));
     If IoResult <> 0 Then;
     End;
   If Failed <> 0 Then

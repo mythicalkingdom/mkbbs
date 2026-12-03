@@ -127,7 +127,7 @@ Procedure SnoopNotify(Msg: String);    {Tell the monitors (shown in their bar)}
 
 Implementation
 
-Uses BaseUnix, Sockets;
+Uses MKFile, BaseUnix, Sockets;
 
 
 Type
@@ -170,7 +170,7 @@ Constructor SnoopComObj.Init(AInner: AbsComPtr; AOwns: Boolean; SockPath: String
   FillChar(A, SizeOf(A), 0);
   A.family := AF_UNIX;
   Move(Path[1], A.path, Length(Path));
-  fpUnlink(Path);                      {left behind by a node that died}
+  mfFpUnlink(Path);                      {left behind by a node that died}
   OldMask := fpUmask($7F);
   If fpBind(ListenFd, @A, SizeOf(A)) <> 0 Then
     Begin
@@ -180,12 +180,12 @@ Constructor SnoopComObj.Init(AInner: AbsComPtr; AOwns: Boolean; SockPath: String
     Exit;
     End;
   fpUmask(OldMask);
-  fpChmod(Path, $180);
+  mfFpChmod(Path, $180);
   fpFcntl(ListenFd, F_SetFl, fpFcntl(ListenFd, F_GetFl) Or O_NONBLOCK);
   If fpListen(ListenFd, 2) <> 0 Then
     Begin
     fpClose(ListenFd);
-    fpUnlink(Path);
+    mfFpUnlink(Path);
     ListenFd := -1;
     End;
   End;
@@ -204,7 +204,7 @@ Destructor SnoopComObj.Done;
   If ListenFd >= 0 Then
     Begin
     fpClose(ListenFd);
-    fpUnlink(Path);
+    mfFpUnlink(Path);
     End;
   If OwnsInner And (Inner <> Nil) Then
     Dispose(Inner, Done);

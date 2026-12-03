@@ -879,9 +879,9 @@ Function SynMsgObj.CreateMsgBase(MaxMsg: Word; MaxDays: Word): Word;
     For i := 1 To NExt Do
       If Err = 0 Then
         Begin
-        Assign(F, MInfo^.BasePath + '.' + Exts[i]);
+        mfAssign(F, MInfo^.BasePath + '.' + Exts[i]);
         FileMode := fmReadWrite + fmDenyNone;
-        ReWrite(F, 1);
+        mfRewrite(F, 1);
         If IoResult <> 0 Then
           Err := synWriteErr
         Else
@@ -901,8 +901,8 @@ Function SynMsgObj.CreateMsgBase(MaxMsg: Word; MaxDays: Word): Word;
     If Err <> 0 Then
       For i := 1 To Made Do
         Begin                            {take back what was made}
-        Assign(F, MInfo^.BasePath + '.' + Exts[i]);
-        Erase(F);
+        mfAssign(F, MInfo^.BasePath + '.' + Exts[i]);
+        mfErase(F);
         If IoResult <> 0 Then;
         End;
     End;
@@ -924,13 +924,13 @@ Function SynMsgObj.OpenMsgBase: Word;
 
     Begin
     Name := MInfo^.BasePath + '.' + Ext;
-    Assign(F, Name);
+    mfAssign(F, Name);
     FileMode := fmReadWrite + fmDenyNone;
-    Reset(F, 1);
+    mfReset(F, 1);
     If IoResult <> 0 Then
       Begin
       FileMode := fmReadOnly + fmDenyNone;
-      Reset(F, 1);
+      mfReset(F, 1);
       If IoResult <> 0 Then
         Begin
         OpenOne := False;

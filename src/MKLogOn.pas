@@ -108,7 +108,7 @@ Procedure DoSysInfo;
 
   Begin
   SysPath := Config^.FindBbsFile('sysinfo.bbs') + 'sysinfo.bbs';
-  Assign(SysFile, SysPath);
+  mfAssign(SysFile, SysPath);
   FileMode := fmReadWrite + fmDenyWrite;
   If shReset(SysFile, SizeOf(SysInfo)) Then
     Begin
@@ -141,7 +141,7 @@ Procedure LogOffSysInfo;
 
   Begin
   SysPath := Config^.FindBbsFile('sysinfo.bbs') + 'sysinfo.bbs';
-  Assign(SysFile, SysPath);
+  mfAssign(SysFile, SysPath);
   FileMode := fmReadWrite + fmDenyWrite;
   If shReset(SysFile, SizeOf(SysInfo)) Then
     Begin

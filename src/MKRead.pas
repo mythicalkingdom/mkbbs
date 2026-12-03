@@ -270,7 +270,7 @@ Procedure WriteLogEntry(Entry: String);
   If Length(Config^.GetEchoLog) > 0 Then
     Begin
     FileMode := fmReadWrite + fmDenyNone;
-    Assign(LogFile, Config^.GetEchoLog);
+    mfAssign(LogFile, Config^.GetEchoLog);
     If IoResult <> 0 Then;
     If FileExist(Config^.GetEchoLog) Then
       Begin
@@ -278,7 +278,7 @@ Procedure WriteLogEntry(Entry: String);
       End
     Else
       Begin
-      ReWrite(LogFile,1);
+      mfRewrite(LogFile,1);
       If IoResult <> 0 Then;
       End;
     Seek(LogFile,FileSize(LogFile));
@@ -1854,8 +1854,8 @@ Procedure CheckExport;
       Begin
       If ((Not FileExist(CfgRec.LastExport)) and (Not IsDevice(CfgRec.LastExport))) Then
         Begin
-        Assign(OutFile, CfgRec.LastExport);
-        ReWrite(OutFile);
+        mfAssign(OutFile, CfgRec.LastExport);
+        mfRewrite(OutFile);
         If IoResult <> 0 Then;
         DoMsgExport(MsgOut, OutFile);
         Close(OutFile);
@@ -1865,8 +1865,8 @@ Procedure CheckExport;
         Begin
         If DoYesNo('[ Append Existing ]', True) = 1 Then
           Begin
-          Assign(OutFile, CfgRec.LastExport);
-          Append(OutFile);
+          mfAssign(OutFile, CfgRec.LastExport);
+          mfAppend(OutFile);
           If IoResult <> 0 Then;
           DoMsgExport(MsgOut, OutFile);
           Close(OutFile);
@@ -1876,8 +1876,8 @@ Procedure CheckExport;
           Begin
           If DoYesNo('[ Replace Existing ]', False) = 1 Then
             Begin
-            Assign(OutFile, CfgRec.LastExport);
-            ReWrite(OutFile);
+            mfAssign(OutFile, CfgRec.LastExport);
+            mfRewrite(OutFile);
             If IoResult <> 0 Then;
             DoMsgExport(MsgOut, OutFile);
             Close(OutFile);
@@ -1897,8 +1897,8 @@ Procedure PrintMsg;
     OutFile: Text;
 
   Begin
-  Assign(OutFile, CfgRec.PrnName);
-  ReWrite(OutFile);
+  mfAssign(OutFile, CfgRec.PrnName);
+  mfRewrite(OutFile);
   If IoResult <> 0 Then;
   DoMsgExport(MsgOut, OutFile);
   Close(OutFile);
@@ -2245,11 +2245,11 @@ Procedure DoMsgFinish(NewArea: Word; DefPriv: Boolean;  Var NewNum: LongInt);
     Write(#7, #7, #7);
     Halt;
     End;
-  Assign(OutFile, TempName);
-  Erase(OutFile);
+  mfAssign(OutFile, TempName);
+  mfErase(OutFile);
   If IoResult <> 0 Then;
-  Assign(OutFile, BackName);
-  Erase(OutFile);
+  mfAssign(OutFile, BackName);
+  mfErase(OutFile);
   If IoResult <> 0 Then;
   DisplayCurrentMsg;
   End;
@@ -2346,8 +2346,8 @@ Procedure DoReply;
     NewNum: LongInt;
 
   Begin
-  Assign(OutFile, TempName);
-  Erase(OutFile);
+  mfAssign(OutFile, TempName);
+  mfErase(OutFile);
   If IoResult <> 0 Then;
   NewArea := CurrArea;
   DoNewPickArea(NewArea);
@@ -2389,8 +2389,8 @@ Procedure DoReply;
     End;
   i := 0;
   MsgOut^.MsgTxtStartUp;
-  Assign(OutFile, TempName);
-  ReWrite(OutFile);
+  mfAssign(OutFile, TempName);
+  mfRewrite(OutFile);
   If IoResult <> 0 Then;
   QuoteHdr := CvtQuoteStr(CfgRec.QuoteHdr, MsgOut);
   If Length(QuoteHdr) > 0 Then
@@ -2502,8 +2502,8 @@ Procedure DoEnterNew;
   MsgHdrInfo.RefNum := 0;
   If FileExist(TempName) Then
     Begin
-    Assign(F, TempName);
-    Erase(F);
+    mfAssign(F, TempName);
+    mfErase(F);
     If IoResult <> 0 Then;
     End;
   If SaveFile(TempName, CfgRec, 0) = 0 Then;

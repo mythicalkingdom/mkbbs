@@ -147,7 +147,7 @@ Procedure MakeDirs(P: String);
     If (j > Length(P)) Or (P[j] = '/') Then
       Begin
       {$I-}
-      MkDir(Copy(P, 1, j - 1));
+      mfMkDir(Copy(P, 1, j - 1));
       {$I+}
       If IoResult <> 0 Then;
       End;
@@ -323,14 +323,14 @@ Function SameFile(A, B: String): Boolean;
 
   Begin
   SameFile := False;
-  Assign(FA, A);
-  Assign(FB, B);
+  mfAssign(FA, A);
+  mfAssign(FB, B);
   {$I-}
   FileMode := 0;
-  Reset(FA, 1);
+  mfReset(FA, 1);
   If IoResult <> 0 Then
     Exit;
-  Reset(FB, 1);
+  mfReset(FB, 1);
   If IoResult <> 0 Then
     Begin
     Close(FA);
@@ -414,31 +414,31 @@ If Not Valid[1] Then
   Fail('the BBS has no main address (General, Addresses)');
 If ToScreen Then
   Begin
-  Assign(T, '');
-  Rewrite(T);
+  mfAssign(T, '');
+  mfRewrite(T);
   End
 Else
   Begin
   If OutName = '' Then
     OutName := BbsPath + 'mkbink.conf';
-  Assign(T, OutName + '.new');
+  mfAssign(T, OutName + '.new');
   Res := 0;
   {$I-}
-  Rewrite(T);
+  mfRewrite(T);
   {$I+}
   If IoResult <> 0 Then
     Begin
     Fail('cannot write ' + OutName + '.new');
     Halt(1);
     End;
-  fpChmod(OutName + '.new', 384);
+  mfFpChmod(OutName + '.new', 384);
   End;
 Generate;
 Close(T);
 If Errors > 0 Then
   Begin
   If Not ToScreen Then
-    Erase(T);
+    mfErase(T);
   WriteLn(StdErr, 'mkbinkcfg: ' + Long2Str(Errors) + ' problem(s), nothing written');
   Halt(1);
   End;
@@ -446,20 +446,20 @@ If ToScreen Then
   Halt(0);
 If SameFile(OutName, OutName + '.new') Then
   Begin
-  Erase(T);
+  mfErase(T);
   If Not Quiet Then
     WriteLn(OutName + ' is up to date');
   End
 Else
   Begin
-  Assign(T, OutName + '.new');
-  Rename(T, OutName);
+  mfAssign(T, OutName + '.new');
+  mfRename(T, OutName);
   If IoResult <> 0 Then
     Begin
     Fail('cannot replace ' + OutName);
     Halt(1);
     End;
-  fpChmod(OutName, 384);
+  mfFpChmod(OutName, 384);
   If Not Quiet Then
     WriteLn('Wrote ' + OutName);
   End;

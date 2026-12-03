@@ -427,7 +427,7 @@ Procedure R2RCfgObj.Load;
     Error := 2000;
   If Error = 0 Then
     Begin
-    ChDir(StripTrail(CfgInfo^.BbsPath, DirectorySeparator));
+    mfChDir(StripTrail(CfgInfo^.BbsPath, DirectorySeparator));
     CfgInfo^.BbsPath := WithBackSlash(FExpand(CfgInfo^.BbsPath));
     RACfg^.MenuPath := WithBackSlash(FExpand(RACfg^.MenuPath));
     RACfg^.TextPath := WithBackSlash(FExpand(RACfg^.TextPath));
@@ -435,7 +435,7 @@ Procedure R2RCfgObj.Load;
     RACfg^.NodeListPath := WithBackSlash(FExpand(RACfg^.NodeListPath));
     RaCfg^.MsgBasePath := WithBackSlash(FExpand(RACfg^.MsgBasePath));
     RACfg^.SysPath := WithBackSlash(FExpand(RACfg^.SysPath));
-    ChDir(StripTrail(CPath, DirectorySeparator));
+    mfChDir(StripTrail(CPath, DirectorySeparator));
     End;
   End;
 

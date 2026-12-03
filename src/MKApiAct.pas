@@ -53,13 +53,13 @@ Function ApiRunEvent(Const RunDir: String; N: Integer; Var Code: Integer; Var Er
 
   Begin
   Result := Nil;
-  If (RunDir = '') Or Not FileExists(RunDir + '/events.info') Then
+  If (RunDir = '') Or Not mfFileExists(RunDir + '/events.info') Then
     Begin
     Code := 503;
     Err := 'the scheduler is not running (no events.info)';
     Exit;
     End;
-  If (fpStat(RunDir + '/events.info', St) = 0) And (fpTime - St.st_mtime > 15) Then
+  If (mfFpStat(RunDir + '/events.info', St) = 0) And (fpTime - St.st_mtime > 15) Then
     Begin
     Code := 503;
     Err := 'the scheduler does not answer (events.info is old)';
@@ -69,7 +69,7 @@ Function ApiRunEvent(Const RunDir: String; N: Integer; Var Code: Integer; Var Er
   Found := False;
   Try
     Try
-      L.LoadFromFile(RunDir + '/events.info');
+      mfLoadList(L, RunDir + '/events.info');
     Except
       L.Clear;
     End;
@@ -87,7 +87,7 @@ Function ApiRunEvent(Const RunDir: String; N: Integer; Var Code: Integer; Var Er
     Exit;
     End;
   S := 'RUN ' + IntToStr(N) + #10;
-  Fd := fpOpen(PChar(RunDir + '/events.cmd'), O_WRONLY Or O_CREAT Or O_APPEND, &600);
+  Fd := mfFpOpen(PChar(RunDir + '/events.cmd'), O_WRONLY Or O_CREAT Or O_APPEND, &600);
   If (Fd < 0) Or (fpWrite(Fd, S[1], Length(S)) <> Length(S)) Then
     Begin
     If Fd >= 0 Then
@@ -421,7 +421,7 @@ Function OpenTossDupes: Boolean;
   If D = '' Then
     Exit(False);
   D := IncludeTrailingPathDelimiter(D);
-  If Not DirectoryExists(D) Then
+  If Not mfDirExists(D) Then
     Exit(False);                                     {no inbound directory: no tosser here (an existing dupe.mk is the tosser's; one that is not there is made as the tosser makes it)}
   TossDupes.Init;
   TossDupes.Open(D + 'dupe.mk', 20000);
@@ -810,7 +810,7 @@ Function ApiFileDownload(Area: Integer; Const Name, UserName: String; Var Path, 
       End;
     End;
   Dir := WithBackSlash(Config^.GetFileAreaPath(Area));
-  If (Dir = '') Or Not DirectoryExists(Dir) Then
+  If (Dir = '') Or Not mfDirExists(Dir) Then
     Begin
     Code := 503;
     Err := 'the folder of the file area is not there';
@@ -839,7 +839,7 @@ Function ApiFileDownload(Area: Integer; Const Name, UserName: String; Var Path, 
     End;
   Path := Dir + Ents[k].Name;
   Shown := Ents[k].Name;
-  If fpStat(Path, St) <> 0 Then
+  If mfFpStat(Path, St) <> 0 Then
     Begin
     Code := 404;
     Err := 'no such file in this area';
@@ -905,7 +905,7 @@ Function ApiAnnounce(Const RunDir: String; Req: TJSONObject; Var Code: Integer; 
     Err := '"node" is a node number, or 0 (or none) for every node';
     Exit;
     End;
-  If (RunDir = '') Or Not DirectoryExists(RunDir) Then
+  If (RunDir = '') Or Not mfDirExists(RunDir) Then
     Begin
     Code := 503;
     Err := 'the run directory is not there';

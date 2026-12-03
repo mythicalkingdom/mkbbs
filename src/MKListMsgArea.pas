@@ -58,9 +58,9 @@ If Config^.GetError <> 0 Then
   WriteLn(StdErr, Long2Str(Config^.GetError) + ': Error loading config files');
   Halt(1);
   End;
-Assign(OutFile, ParamStr(1));
+mfAssign(OutFile, ParamStr(1));
 {$I-}
-ReWrite(OutFile);
+mfRewrite(OutFile);
 {$I+}
 If IoResult <> 0 Then
   Begin

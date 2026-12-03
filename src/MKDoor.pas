@@ -2129,7 +2129,7 @@ Procedure DoorUser.WriteExit(EPath: String);
     End
   Else
     Begin
-    ReWrite(ExitInfoFile, 1);
+    mfRewrite(ExitInfoFile, 1);
     If IoResult <> 1 Then;
     End;
   BlockWrite(ExitInfoFile,UserInfo^.ExitInfo,UserInfo^.ExitSize);
@@ -4091,7 +4091,7 @@ Function ExpandShellArgs(S: String): String;
       Begin
       Pat := Tok;
       n := 0;
-      FindFirst('*', AnyFile, SR);
+      mfFindFirst('*', AnyFile, SR);
       While (DosError = 0) And (n < 200) Do
         Begin
         If ((SR.Attr And Directory) = 0) And (WildMatch(Pat, SR.Name) Or
@@ -4100,9 +4100,9 @@ Function ExpandShellArgs(S: String): String;
           Inc(n);
           List[n] := SR.Name;
           End;
-        FindNext(SR);
+        mfFindNext(SR);
         End;
-      FindClose(SR);
+      mfFindClose(SR);
       If n = 0 Then
         Out_ := Out_ + Tok
       Else
@@ -4233,7 +4233,7 @@ Procedure DoShell(Cmd: String; DoSwap: Boolean; DoWindow: Boolean);
       ShellError := DosError;
       End;
     End;
-  ChDir(StripTrail(CDirStr, DirectorySeparator));
+  mfChDir(StripTrail(CDirStr, DirectorySeparator));
   If IoResult <> 0 Then;
   User.SetTimeOut;
   End;

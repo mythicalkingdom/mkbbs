@@ -466,8 +466,8 @@ Procedure QwkOffObj.PersIdx;
   Begin
   If QI^.NumPers > 0 Then
     Begin
-    Assign(PersFile, QI^.MsgPath + 'personal.ndx');
-    ReWrite(PersFile, SizeOf(QwkIdxType));
+    mfAssign(PersFile, QI^.MsgPath + 'personal.ndx');
+    mfRewrite(PersFile, SizeOf(QwkIdxType));
     For i := 1 To QI^.NumPers Do
       Begin
       Rec.QwkPtr := Lng2Bas(QI^.Pers^[i].Blk + 1);
@@ -489,8 +489,8 @@ Procedure QwkOffObj.WriteDoorId;
 
   Begin
   If IoResult <> 0 Then;
-  Assign (CFile, QI^.MsgPath + 'door.id');
-  ReWrite(CFile);
+  mfAssign (CFile, QI^.MsgPath + 'door.id');
+  mfRewrite(CFile);
   WriteLn(CFile, 'DOOR = MKQwk');
   WriteLn(CFile, 'VERSION = 1.1');
   WriteLn(CFile, 'SYSTEM = Mythical Kingdom');
@@ -516,8 +516,8 @@ Procedure QwkOffObj.DoControl;
   Begin
   If IoResult <> 0 Then;
   FileMode := fmReadWrite + fmDenyNone;
-  Assign(CF, QI^.MsgPath + 'control.dat');
-  ReWrite(CF);
+  mfAssign(CF, QI^.MsgPath + 'control.dat');
+  mfRewrite(CF);
   If IoResult <> 0 Then;
   WriteLn(CF, Config^.GetBBSName);
   WriteLn(CF, Config^.GetBBSLoc);
@@ -582,8 +582,8 @@ Procedure QwkOffObj.DoIdx;
     Begin
     If QI^.ConfCount[i] > 0 Then
       Begin
-      Assign(IdxFile, ConCat(QI^.MsgPath, PadLeft(Long2Str(i),'0',3),'.ndx'));
-      ReWrite(IdxFile, SizeOf(QwkIdxType));
+      mfAssign(IdxFile, ConCat(QI^.MsgPath, PadLeft(Long2Str(i),'0',3),'.ndx'));
+      mfRewrite(IdxFile, SizeOf(QwkIdxType));
       For j := 1 to QI^.NumExp Do
         If QI^.Exp^[j].Area = i Then
           Begin
@@ -1068,8 +1068,8 @@ Procedure ImpTodoor(FN: String);
     i: Word;
 
   Begin
-  Assign(T, FN);
-  Reset(T);
+  mfAssign(T, FN);
+  mfReset(T);
   If IoResult <> 0 Then
     Exit;
   While Not Eof(T) Do
@@ -1146,11 +1146,11 @@ Procedure LedgerAdd(Area: LongInt; Num: LongInt);
     Y, M, D, W: Word;
 
   Begin
-  Assign(F, QwkImportLedger);
+  mfAssign(F, QwkImportLedger);
   If FileExist(QwkImportLedger) Then
-    Append(F)
+    mfAppend(F)
   Else
-    Rewrite(F);
+    mfRewrite(F);
   If IoResult = 0 Then
     Begin
     Dos.GetDate(Y, M, D, W);

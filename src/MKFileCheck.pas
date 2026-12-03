@@ -21,7 +21,7 @@ Program MKFileCheck;
      The exit code: 0 nothing wrong (or everything that was wrong has been fixed), 1 not usable, 2 something is wrong and was left (no -f / -l).
 }
 
-Uses SysUtils, Classes, BaseUnix, Unix,
+Uses MKFile, SysUtils, Classes, BaseUnix, Unix,
   MKGlobT, MKCfgAbs, MKRCfgMK, MKCfgNew, MKRCfgRA, MKCfgQB, MKCfgSB;
 
 Var
@@ -81,11 +81,11 @@ Procedure CheckArea(A: Integer);
   Name := Config^.GetFileAreaName(A);
   FilesDir := Dir_(Config^.GetFileAreaPath(A));
   ListFile := Config^.GetFileListPath(A);                 {the name of the list (the whole path); some configurations name a directory}
-  If (ListFile = '') Or DirectoryExists(ListFile) Then
+  If (ListFile = '') Or mfDirExists(ListFile) Then
     ListFile := Dir_(ListFile + Copy('/', 1, 1)) + 'files.bbs';
   If ListFile = 'files.bbs' Then
     ListFile := FilesDir + 'files.bbs';
-  If (FilesDir = '') Or Not DirectoryExists(FilesDir) Then
+  If (FilesDir = '') Or Not mfDirExists(FilesDir) Then
     Begin
     If Not Quiet Then
       WriteLn('area ', A, ' ', Name, ': the directory ', FilesDir, ' is not there');
@@ -104,15 +104,15 @@ Procedure CheckArea(A: Integer);
   Disk := TStringList.Create;
   Disk.CaseSensitive := False;
   DiskNames := TStringList.Create;
-  If FileExists(ListFile) Then
-    Lines.LoadFromFile(ListFile);
+  If mfFileExists(ListFile) Then
+    mfLoadList(Lines, ListFile);
   For i := 0 To Lines.Count - 1 Do
     Begin
     L := Lines[i];
     If (L <> '') And (L[1] > ' ') And (L[1] <> ';') And (L[1] <> '/') Then
       Listed.Add(FirstWord(L));
     End;
-  If FindFirst(FilesDir + '*', faAnyFile, SR) = 0 Then
+  If mfFindFirst(FilesDir + '*', faAnyFile, SR) = 0 Then
     Begin
     Repeat
       If ((SR.Attr And faDirectory) = 0) And (SR.Name[1] <> '.') And (LowerCase(SR.Name) <> 'files.bbs') And (LowerCase(SR.Name) <> 'files.bbs.bak') And (LowerCase(SR.Name) <> 'files.bbs.new') Then
@@ -120,8 +120,8 @@ Procedure CheckArea(A: Integer);
         Disk.Add(SR.Name);
         DiskNames.Add(SR.Name);
         End;
-    Until FindNext(SR) <> 0;
-    FindClose(SR);
+    Until mfFindNext(SR) <> 0;
+    mfFindClose(SR);
     End;
   Missing := 0;
   Unlisted := 0;
@@ -186,12 +186,12 @@ Procedure CheckArea(A: Integer);
       For i := 0 To DiskNames.Count - 1 Do
         If Listed.IndexOf(DiskNames[i]) < 0 Then
           Out_.Add(Copy(DiskNames[i] + '                ', 1, 12) + ' (not described)');
-    If FileExists(ListFile) Then
+    If mfFileExists(ListFile) Then
       Begin
-      Lines.SaveToFile(ListFile + '.bak');
+      mfSaveList(Lines, ListFile + '.bak');
       End;
-    Out_.SaveToFile(ListFile + '.new');
-    fpRename(ListFile + '.new', ListFile);
+    mfSaveList(Out_, ListFile + '.new');
+    mfFpRename(ListFile + '.new', ListFile);
     Out_.Free;
     If Fix Then
       Inc(Fixed, Missing + Case_);
@@ -256,7 +256,7 @@ While i <= ParamCount Do
   Else If A = '-c' Then
     Begin
     Inc(i);
-    ConfDir := ExpandFileName(ParamStr(i));
+    ConfDir := mfExpand(ParamStr(i));
     End
   Else
     Begin

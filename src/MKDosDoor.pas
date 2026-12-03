@@ -30,21 +30,21 @@ Procedure RemoveTree(Const Dir: String);
     St: Stat;
 
   Begin
-  If FindFirst(IncludeTrailingPathDelimiter(Dir) + '*', faAnyFile, SR) = 0 Then
+  If mfFindFirst(IncludeTrailingPathDelimiter(Dir) + '*', faAnyFile, SR) = 0 Then
     Begin
     Repeat
       If (SR.Name <> '.') And (SR.Name <> '..') Then
         Begin
         P := IncludeTrailingPathDelimiter(Dir) + SR.Name;
-        If (fpLStat(P, St) = 0) And fpS_ISDIR(St.st_mode) Then
+        If (mfFpLStat(P, St) = 0) And fpS_ISDIR(St.st_mode) Then
           RemoveTree(P)
         Else
-          fpUnlink(P);
+          mfFpUnlink(P);
         End;
-    Until FindNext(SR) <> 0;
-    FindClose(SR);
+    Until mfFindNext(SR) <> 0;
+    mfFindClose(SR);
     End;
-  fpRmDir(Dir);
+  mfFpRmDir(Dir);
   End;
 
 
@@ -55,21 +55,21 @@ Procedure LinkTree(Const FromDir, ToDir: String);
     A, B: String;
 
   Begin
-  ForceDirectories(ToDir);
-  If FindFirst(IncludeTrailingPathDelimiter(FromDir) + '*', faAnyFile, SR) = 0 Then
+  mfForceDirs(ToDir);
+  If mfFindFirst(IncludeTrailingPathDelimiter(FromDir) + '*', faAnyFile, SR) = 0 Then
     Begin
     Repeat
       If (SR.Name <> '.') And (SR.Name <> '..') Then
         Begin
         A := IncludeTrailingPathDelimiter(FromDir) + SR.Name;
         B := IncludeTrailingPathDelimiter(ToDir) + SR.Name;
-        If DirectoryExists(A) Then
+        If mfDirExists(A) Then
           LinkTree(A, B)
         Else
-          fpSymlink(PChar(A), PChar(B));
+          mfFpSymlink(PChar(A), PChar(B));
         End;
-    Until FindNext(SR) <> 0;
-    FindClose(SR);
+    Until mfFindNext(SR) <> 0;
+    mfFindClose(SR);
     End;
   End;
 
@@ -80,14 +80,14 @@ Procedure RemoveOldWork(Const Base: String);
     SR: TSearchRec;
 
   Begin
-  If FindFirst(IncludeTrailingPathDelimiter(Base) + 'node*', faDirectory, SR) = 0 Then
+  If mfFindFirst(IncludeTrailingPathDelimiter(Base) + 'node*', faDirectory, SR) = 0 Then
     Begin
     Repeat
       If (SR.Attr And faDirectory) <> 0 Then
         If Now - FileDateToDateTime(SR.Time) > 1 Then
           RemoveTree(IncludeTrailingPathDelimiter(Base) + SR.Name);
-    Until FindNext(SR) <> 0;
-    FindClose(SR);
+    Until mfFindNext(SR) <> 0;
+    mfFindClose(SR);
     End;
   End;
 
@@ -98,9 +98,9 @@ Procedure CopyFile(Const A, B: String);
 
   Begin
   Try
-    Src := TFileStream.Create(A, fmOpenRead Or fmShareDenyNone);
+    Src := mfOpenStream(A, fmOpenRead Or fmShareDenyNone);
     Try
-      Dst := TFileStream.Create(B, fmCreate);
+      Dst := mfOpenStream(B, fmCreate);
       Try
         Dst.CopyFrom(Src, 0);
       Finally
@@ -176,8 +176,8 @@ Function WorkBase(Cfg: TDoorCfg): String;
     WorkBase := GetEnvironmentVariable('MKDOS_TMP');
   If WorkBase = '' Then
     WorkBase := '/tmp/mkdosdoor-' + IntToStr(fpGetUid);
-  If ForceDirectories(WorkBase) Then
-    fpChmod(WorkBase, &700);
+  If mfForceDirs(WorkBase) Then
+    mfFpChmod(WorkBase, &700);
   End;
 
 
@@ -277,7 +277,7 @@ Procedure RunNative(Const D: TDoorDef; Cfg: TDoorCfg);
   If (D.Dir <> '') And (Cmd <> '') Then
     Begin
     W := Copy(Cmd, 1, Pos(' ', Cmd + ' ') - 1);
-    If (Pos('/', W) = 0) And (Pos('\', W) = 0) And FileExists(IncludeTrailingPathDelimiter(D.Dir) + W) Then
+    If (Pos('/', W) = 0) And (Pos('\', W) = 0) And mfFileExists(IncludeTrailingPathDelimiter(D.Dir) + W) Then
       Cmd := IncludeTrailingPathDelimiter(D.Dir) + Cmd;
     End;
   If DropFilesWanted(D, 'door.sys') Then
@@ -322,12 +322,12 @@ Procedure RunDos(Const D: TDoorDef; Cfg: TDoorCfg);
     Dosemu := 'dosemu';
   If Pos('/', Dosemu) = 0 Then
     Dosemu := FSearch(Dosemu, GetEnvironmentVariable('PATH'));
-  If (Dosemu = '') Or Not FileExists(Dosemu) Then
+  If (Dosemu = '') Or Not mfFileExists(Dosemu) Then
     Begin
     Unavailable(D.Name, 'dosemu2 is not installed');
     Exit;
     End;
-  If (D.Dir = '') Or Not DirectoryExists(D.Dir) Then
+  If (D.Dir = '') Or Not mfDirExists(D.Dir) Then
     Begin
     Unavailable(D.Name, 'the door directory is not there: ' + D.Dir);
     Exit;
@@ -348,18 +348,18 @@ Procedure RunDos(Const D: TDoorDef; Cfg: TDoorCfg);
     Base := GetEnvironmentVariable('MKDOS_TMP');
   If Base = '' Then
     Base := '/tmp/mkdosdoor-' + IntToStr(fpGetUid);
-  If Not ForceDirectories(Base) Then
+  If Not mfForceDirs(Base) Then
     Begin
     Unavailable(D.Name, 'cannot make ' + Base);
     Exit;
     End;
-  fpChmod(Base, &700);
+  mfFpChmod(Base, &700);
   RemoveOldWork(Base);
   Work := IncludeTrailingPathDelimiter(Base) + 'node' + IntToStr(Node);
-  If DirectoryExists(Work) Then
+  If mfDirExists(Work) Then
     RemoveTree(Work);
   LinkTree(D.Dir, Work);
-  If Not DirectoryExists(Work) Then
+  If Not mfDirExists(Work) Then
     Begin
     Unavailable(D.Name, 'cannot make ' + Work);
     Exit;
@@ -369,11 +369,11 @@ Procedure RunDos(Const D: TDoorDef; Cfg: TDoorCfg);
   HomeDir := GetCurrentPath;
   NodeDir := HomeDir + 'node' + IntToStr(Node);
   InNode := False;
-  If Not DirectoryExists(NodeDir) Then
-    ForceDirectories(NodeDir);
-  If DirectoryExists(NodeDir) Then
+  If Not mfDirExists(NodeDir) Then
+    mfForceDirs(NodeDir);
+  If mfDirExists(NodeDir) Then
     Begin
-    ChDir(NodeDir);
+    mfChDir(NodeDir);
     InNode := IoResult = 0;
     End;
   Error := WriteDorInfo;
@@ -386,28 +386,28 @@ Procedure RunDos(Const D: TDoorDef; Cfg: TDoorCfg);
   {the drop files in the work directory, with the COM port of the door}
   If Error = 0 Then
     Begin
-    If FileExists('dorinfo1.def') Then
+    If mfFileExists('dorinfo1.def') Then
       Begin
-      fpUnlink(IncludeTrailingPathDelimiter(Work) + 'dorinfo1.def');
+      mfFpUnlink(IncludeTrailingPathDelimiter(Work) + 'dorinfo1.def');
       CopyFile('dorinfo1.def', IncludeTrailingPathDelimiter(Work) + 'dorinfo1.def');
       SetLine(IncludeTrailingPathDelimiter(Work) + 'dorinfo1.def', 4, 'COM' + IntToStr(D.Com));
       End;
-    If DropFilesWanted(D, 'door.sys') And FileExists('door.sys') Then
+    If DropFilesWanted(D, 'door.sys') And mfFileExists('door.sys') Then
       Begin
-      fpUnlink(IncludeTrailingPathDelimiter(Work) + 'door.sys');
+      mfFpUnlink(IncludeTrailingPathDelimiter(Work) + 'door.sys');
       CopyFile('door.sys', IncludeTrailingPathDelimiter(Work) + 'door.sys');
       SetLine(IncludeTrailingPathDelimiter(Work) + 'door.sys', 1, 'COM' + IntToStr(D.Com) + ':');
       End;
-    If DropFilesWanted(D, 'callinfo.bbs') And FileExists('callinfo.bbs') Then
+    If DropFilesWanted(D, 'callinfo.bbs') And mfFileExists('callinfo.bbs') Then
       Begin
-      fpUnlink(IncludeTrailingPathDelimiter(Work) + 'callinfo.bbs');
+      mfFpUnlink(IncludeTrailingPathDelimiter(Work) + 'callinfo.bbs');
       CopyFile('callinfo.bbs', IncludeTrailingPathDelimiter(Work) + 'callinfo.bbs');
       End;
     {the batch file: DOS's command line as the sysop wrote it}
     Bat := IncludeTrailingPathDelimiter(Work) + 'mkdoor.bat';
-    fpUnlink(Bat);
-    AssignFile(F, Bat);
-    ReWrite(F);
+    mfFpUnlink(Bat);
+    mfAssign(F, Bat);
+    mfRewrite(F);
     Write(F, '@echo off'#13#10);
     If D.SubDir <> '' Then
       Begin
@@ -474,7 +474,7 @@ Procedure RunDos(Const D: TDoorDef; Cfg: TDoorCfg);
     End;
   If InNode Then
     Begin
-    ChDir(ExcludeTrailingPathDelimiter(HomeDir));
+    mfChDir(ExcludeTrailingPathDelimiter(HomeDir));
     If IoResult <> 0 Then;
     End;
   RemoveTree(Work);

@@ -1029,19 +1029,19 @@ Function HudsonMsgObj.CreateMsgBase(MaxMsg: Word; MaxDays: Word): Word;
   CreateError := 0;
   If Not MakePath(MsgRec^.MsgPath) Then
     CreateError := 1;
-  ReWrite(MsgRec^.MsgIdxFile, SizeOf(MsgIdxType));
+  mfRewrite(MsgRec^.MsgIdxFile, SizeOf(MsgIdxType));
   If CreateError = 0 Then
     CreateError := IoResult;
-  ReWrite(MsgRec^.MsgToIdxFile, SizeOf(MsgToIdxType));
+  mfRewrite(MsgRec^.MsgToIdxFile, SizeOf(MsgToIdxType));
   If CreateError = 0 Then
     CreateError := IoResult;
-  ReWrite(MsgRec^.MsgHdrFile, SizeOf(MsgHdrType));
+  mfRewrite(MsgRec^.MsgHdrFile, SizeOf(MsgHdrType));
   If CreateError = 0 Then
     CreateError := IoResult;
-  ReWrite(MsgRec^.MsgTxtFile, SizeOf(MsgTxtType));
+  mfRewrite(MsgRec^.MsgTxtFile, SizeOf(MsgTxtType));
   If CreateError = 0 Then
     CreateError := IoResult;
-  ReWrite(MsgRec^.MsgInfoFile, SizeOf(MsgInfoType));
+  mfRewrite(MsgRec^.MsgInfoFile, SizeOf(MsgInfoType));
   If CreateError = 0 Then
     CreateError := IoResult;
   MsgRec^.MsgInfo.LowMsg := 1;
@@ -1215,7 +1215,7 @@ Function HudsonMsgObj.WriteMailIdx(FN: String; MsgPos: Word): Word; {Write Netma
     End
   Else
     Begin
-    ReWrite(IdxFile, SizeOf(MsgPos));
+    mfRewrite(IdxFile, SizeOf(MsgPos));
     WriteError := IoResult;
     End;
   If WriteError = 0 Then
@@ -1624,7 +1624,7 @@ Procedure HudsonMsgObj.GetHighest(Var LR: LastReadType);
   New(MIdx);
   For i := 1 to 200 Do
     LR[i] := 0;
-  Assign(IdxFile, MsgRec^.MsgPath + 'msgidx.bbs');
+  mfAssign(IdxFile, MsgRec^.MsgPath + 'msgidx.bbs');
   FileMode := fmReadOnly + fmDenyNone;
   If shReset(IdxFile, SizeOf(MsgIdxType)) Then;
   While Not(Eof(IdxFile)) Do

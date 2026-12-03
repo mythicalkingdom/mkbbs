@@ -142,14 +142,14 @@ Procedure StatsEnd(Failed: Boolean);
   If (Dir <> '') And (Dir[Length(Dir)] <> '/') Then
     Dir := Dir + '/';
   Dir := Dir + 'stats';
-  fpMkDir(Dir, 509);
+  mfFpMkDir(Dir, 509);
   FN := Dir + '/' + Long2Str(Y) + '-' + Pad2(Mo) + '.tsv';
   Fresh := Not FileExist(FN);
   Head := '#mkstats 1' + #10 + '#start' + #9 + 'end' + #9 + 'date' + #9 + 'node' + #9 + 'type' + #9 + 'label' + #9 + 'port' + #9 + 'addr' + #9 + 'user' + #9 + 'result' + #9 + 'secs' + #9 +
     'ulfiles' + #9 + 'dlfiles' + #9 + 'ulk' + #9 + 'dlk' + #9 + 'msgs' + #9 + 'reason' + #10;
   Line := Long2Str(StartAt) + #9 + Long2Str(Now_) + #9 + Date_ + #9 + Long2Str(SNode) + #9 + SType + #9 + Clean(SLabel) + #9 + Clean(SPort) + #9 + Clean(SAddr) + #9 + Clean(UserName) + #9 +
     Result_ + #9 + Long2Str(Now_ - StartAt) + #9 + Long2Str(Ul) + #9 + Long2Str(Dl) + #9 + Long2Str(Ulk) + #9 + Long2Str(Dlk) + #9 + Long2Str(Msgs) + #9 + Long2Str(Reason) + #10;
-  Fd := fpOpen(FN, O_WRONLY Or O_CREAT Or O_APPEND, 436);
+  Fd := mfFpOpen(FN, O_WRONLY Or O_CREAT Or O_APPEND, 436);
   If Fd < 0 Then
     Exit;
   If Fresh Then

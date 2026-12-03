@@ -168,14 +168,14 @@ Function OffRun(CmdLine: String; Base: String; WorkDir: String; Tail: String): B
   OffRun := False;
   If Not OffProgram(CmdLine, Base, Prog, Args) Then
     Exit;
-  GetDir(0, Cur);
-  ChDir(StripTrail(WorkDir, '/'));
+  mfGetDir(0, Cur);
+  mfChDir(StripTrail(WorkDir, '/'));
   If IoResult = 0 Then
     Begin
     DoShell(Prog + ' ' + Args + ' ' + Tail, True, False);
     OffRun := Ran;
     End;
-  ChDir(Cur);
+  mfChDir(Cur);
   If IoResult <> 0 Then;
   End;
 
@@ -188,8 +188,8 @@ Function OffTransfer(CmdLine: String; Base: String; WorkDir: String): Boolean;
   OffTransfer := False;
   If Not OffProgram(CmdLine, Base, Prog, Args) Then
     Exit;
-  GetDir(0, Cur);
-  ChDir(StripTrail(WorkDir, '/'));
+  mfGetDir(0, Cur);
+  mfChDir(StripTrail(WorkDir, '/'));
   If IoResult = 0 Then
     Begin
     {a file transfer program needs the caller's connection as it is: no pseudo terminal}
@@ -200,7 +200,7 @@ Function OffTransfer(CmdLine: String; Base: String; WorkDir: String): Boolean;
     CommInit;
     OffTransfer := Ran;
     End;
-  ChDir(Cur);
+  mfChDir(Cur);
   If IoResult <> 0 Then;
   End;
 
@@ -231,8 +231,8 @@ Procedure OffRenameUploads(WorkPath: String);
   FI.Done;
   For i := 1 To NumNames Do
     Begin
-    Assign(UpFile, WithBackSlash(WorkPath) + Names[i]);
-    Rename(UpFile, WithBackSlash(WorkPath) + 'upload.' + Long2Str(Next));
+    mfAssign(UpFile, WithBackSlash(WorkPath) + Names[i]);
+    mfRename(UpFile, WithBackSlash(WorkPath) + 'upload.' + Long2Str(Next));
     If IoResult <> 0 Then;
     Inc(Next);
     End;

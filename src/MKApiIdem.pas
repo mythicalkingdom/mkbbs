@@ -41,7 +41,7 @@ Procedure IdemEnd(Var St: TIdem; Code: Integer; Const Body, ContentType: String)
 
 Implementation
 
-Uses SysUtils, Classes, BaseUnix, MKPwd, MKApiTok;
+Uses MKFile, SysUtils, Classes, BaseUnix, MKPwd, MKApiTok;
 
 
 Function IdemKeyValid(Const K: String): Boolean;
@@ -77,9 +77,9 @@ Function BodyHash(Const FN: String): String;
 
   Begin
   Sha256Init(C);
-  If (FN <> '') And FileExists(FN) Then
+  If (FN <> '') And mfFileExists(FN) Then
     Begin
-    F := TFileStream.Create(FN, fmOpenRead Or fmShareDenyNone);
+    F := mfOpenStream(FN, fmOpenRead Or fmShareDenyNone);
     Try
       Repeat
         N := F.Read(Buf, SizeOf(Buf));
@@ -127,13 +127,13 @@ Procedure Purge(Const Dir: String);
 
   Begin
   Old := fpTime - IdemHours * 3600;
-  If FindFirst(Dir + '*.idm', faAnyFile, SR) = 0 Then
+  If mfFindFirst(Dir + '*.idm', faAnyFile, SR) = 0 Then
     Begin
     Repeat
       If SR.Time < Old Then
-        DeleteFile(Dir + SR.Name);
-    Until FindNext(SR) <> 0;
-    FindClose(SR);
+        mfDeleteFile(Dir + SR.Name);
+    Until mfFindNext(SR) <> 0;
+    mfFindClose(SR);
     End;
   End;
 
@@ -148,7 +148,7 @@ Function WriteRecord(Const FN: String; Const Lines: Array Of String; Const Body:
   Result := False;
   Tmp := FN + '.' + IntToStr(fpGetPid) + '.new';
   Try
-    F := TFileStream.Create(Tmp, fmCreate);
+    F := mfOpenStream(Tmp, fmCreate);
     Try
       For i := 0 To High(Lines) Do
         Begin
@@ -160,12 +160,12 @@ Function WriteRecord(Const FN: String; Const Lines: Array Of String; Const Body:
     Finally
       F.Free;
     End;
-    fpChmod(Tmp, &600);
-    Result := RenameFile(Tmp, FN);
+    mfFpChmod(Tmp, &600);
+    Result := mfRenameFile(Tmp, FN);
     If Not Result Then
-      DeleteFile(Tmp);
+      mfDeleteFile(Tmp);
   Except
-    DeleteFile(Tmp);
+    mfDeleteFile(Tmp);
   End;
   End;
 
@@ -183,12 +183,12 @@ Function IdemBegin(Const BbsDir, TokenId, Key, Method, Path, Query, BodyFile: St
   St.Active := False;
   St.FileName := '';
   Dir := BbsDir + 'apiidem/' + TokenId + '/';
-  ForceDirectories(Dir);
-  fpChmod(BbsDir + 'apiidem', &700);
+  mfForceDirs(Dir);
+  mfFpChmod(BbsDir + 'apiidem', &700);
   Purge(Dir);
   FN := KeyFile(BbsDir, TokenId, Key);
   Print := Fingerprint(Method, Path, Query, BodyFile);
-  Fd := fpOpen(PChar(FN), O_WRONLY Or O_CREAT Or O_EXCL, &600);
+  Fd := mfFpOpen(PChar(FN), O_WRONLY Or O_CREAT Or O_EXCL, &600);
   If Fd >= 0 Then
     Begin                                                      {the claim: this request is the first with the key}
     Raw := 'started'#10 + Print + #10 + IntToStr(fpTime) + #10;
@@ -202,7 +202,7 @@ Function IdemBegin(Const BbsDir, TokenId, Key, Method, Path, Query, BodyFile: St
   Try
     Raw := '';
     Try
-      F := TFileStream.Create(FN, fmOpenRead Or fmShareDenyNone);
+      F := mfOpenStream(FN, fmOpenRead Or fmShareDenyNone);
       Try
         SetLength(Raw, F.Size);
         If F.Size > 0 Then
@@ -258,7 +258,7 @@ Procedure IdemEnd(Var St: TIdem; Code: Integer; Const Body, ContentType: String)
   St.Active := False;
   If (Code >= 500) Or (Code = 429) Then                  {a refusal for a limit is not the answer to keep: the same key may try again later}
     Begin
-    DeleteFile(St.FileName);
+    mfDeleteFile(St.FileName);
     Exit;
     End;
   Print := '';
@@ -266,7 +266,7 @@ Procedure IdemEnd(Var St: TIdem; Code: Integer; Const Body, ContentType: String)
   L := TStringList.Create;
   Try
     Try
-      L.LoadFromFile(St.FileName);
+      mfLoadList(L, St.FileName);
       If L.Count >= 3 Then
         Begin
         Print := L[1];
@@ -280,11 +280,11 @@ Procedure IdemEnd(Var St: TIdem; Code: Integer; Const Body, ContentType: String)
   End;
   If Print = '' Then
     Begin
-    DeleteFile(St.FileName);
+    mfDeleteFile(St.FileName);
     Exit;
     End;
   If Not WriteRecord(St.FileName, ['done', Print, T, IntToStr(Code), ContentType], Body) Then
-    DeleteFile(St.FileName);
+    mfDeleteFile(St.FileName);
   End;
 
 

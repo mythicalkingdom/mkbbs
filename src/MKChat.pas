@@ -18,7 +18,7 @@ Procedure DoMultiChat(Data: ShortString);
 
 Implementation
 
-Uses SysUtils, Classes, MKGlobT, MKVCrt, MKDoor, MKCfgAbs, MKString, MKLogEnt, MKChatCore;
+Uses MKFile, SysUtils, Classes, MKGlobT, MKVCrt, MKDoor, MKCfgAbs, MKString, MKLogEnt, MKChatCore;
 
 
 Procedure Show(Const S: String; Attr: Byte);
@@ -189,7 +189,7 @@ Procedure DoMultiChat(Data: ShortString);
   Nm := User.GetUserName;
   If C.ShowHandle And (Trim(User.GetUserHandle) <> '') Then
     Nm := Trim(User.GetUserHandle);
-  LogName := ExtractFilePath(ExpandFileName(Config^.GetLogFileName)) + 'chat.log';
+  LogName := ExtractFilePath(mfExpand(Config^.GetLogFileName)) + 'chat.log';
   Room := TChatRoom.Create(RunDir, LogName, Config^.GetBbsPath + 'chatban.lst', C, NodeNumber);
   If Room.Banned(User.GetUserName) Or Room.Banned(Nm) Then
     Begin

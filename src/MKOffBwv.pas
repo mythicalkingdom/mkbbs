@@ -208,15 +208,15 @@ Procedure BwvOffObj.SetPath(MP: String);
 
 Function BwvOffObj.StartPacket: Word;
   Begin
-  Assign(BI^.MixFile, BI^.MsgPath + BI^.BBSID + '.mix');
-  ReWrite(BI^.MixFile);
-  Assign(BI^.MFile, BI^.MsgPath + BI^.BBSID + '.dat');
-  ReWrite(BI^.MFile, 1);
+  mfAssign(BI^.MixFile, BI^.MsgPath + BI^.BBSID + '.mix');
+  mfRewrite(BI^.MixFile);
+  mfAssign(BI^.MFile, BI^.MsgPath + BI^.BBSID + '.dat');
+  mfRewrite(BI^.MFile, 1);
   BI^.MsgsPerArea := 0;
   BI^.PersPerArea := 0;
   BI^.CurrArea := $ffff;
-  Assign(BI^.FTIFile, BI^.MsgPath + BI^.BBSID + '.fti');
-  ReWrite(BI^.FTIFile, SizeOf(BWFTIType));
+  mfAssign(BI^.FTIFile, BI^.MsgPath + BI^.BBSID + '.fti');
+  mfRewrite(BI^.FTIFile, SizeOf(BWFTIType));
   BI^.CurrFTI := 0;
   StartPacket := IoResult;
   End;
@@ -309,8 +309,8 @@ Procedure BwvOffObj.DoInf;
   Config^.GetCrashNMSec(RSec);
   If Access(Sec, RSec) Then
     Inc(Inf^.NMFlags, NMFlagCrash);
-  Assign(IFile, BI^.MsgPath + BI^.BBSId + '.inf');
-  Rewrite(IFile, 1);
+  mfAssign(IFile, BI^.MsgPath + BI^.BBSId + '.inf');
+  mfRewrite(IFile, 1);
   BlockWrite(IFile, Inf^, SizeOf(Inf^));
   Dispose(Inf);
   New(Area);

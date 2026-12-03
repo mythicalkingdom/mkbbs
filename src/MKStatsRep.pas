@@ -19,7 +19,7 @@ Program MKStatsRep;
      The exit code: 0 done, 1 not usable (options, nothing to report on).
 }
 
-Uses SysUtils, Classes, DateUtils, BaseUnix, Unix;
+Uses MKFile, SysUtils, Classes, DateUtils, BaseUnix, Unix;
 
 Type
   TAgg = Class
@@ -121,9 +121,9 @@ Procedure ReadFile(FN: String);
     k: Integer;
 
   Begin
-  Assign(T, FN);
+  mfAssign(T, FN);
   {$I-}
-  Reset(T);
+  mfReset(T);
   {$I+}
   If IOResult <> 0 Then
     Exit;
@@ -303,7 +303,7 @@ While i <= ParamCount Do
   If A = '-c' Then
     Begin
     Inc(i);
-    ConfDir := ExpandFileName(ParamStr(i));
+    ConfDir := mfExpand(ParamStr(i));
     End
   Else If (A = '-m') Or (A = '-d') Or (A = '-y') Then
     Begin
@@ -351,12 +351,12 @@ Users := TStringList.Create;
 Users.CaseSensitive := True;
 Days := TStringList.Create;
 Names := TStringList.Create;
-If FindFirst(StatDir + '/*.tsv', faAnyFile, SR) = 0 Then
+If mfFindFirst(StatDir + '/*.tsv', faAnyFile, SR) = 0 Then
   Begin
   Repeat
     Names.Add(SR.Name);
-  Until FindNext(SR) <> 0;
-  FindClose(SR);
+  Until mfFindNext(SR) <> 0;
+  mfFindClose(SR);
   End;
 Names.Sort;
 For i := 0 To Names.Count - 1 Do

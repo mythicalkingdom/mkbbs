@@ -57,7 +57,7 @@ function FtpOpen(const AHost: String; Port: Word; Tls: Boolean; const ACa: Strin
 
 Implementation
 
-Uses SysUtils, Classes, BaseUnix, Sockets, DynLibs, ctypes, openssl, MKTlsLib, MKNet;
+Uses MKFile, SysUtils, Classes, BaseUnix, Sockets, DynLibs, ctypes, openssl, MKTlsLib, MKNet;
 
 Const
   CrLf = #13#10;
@@ -458,9 +458,9 @@ function TFtp.Retr(const Remote, Local: String): Integer;
       DataClose(DFd, Nil);
       Exit;
       End;
-  Assign(Out, Local);
+  mfAssign(Out, Local);
   {$I-}
-  Rewrite(Out, 1);
+  mfRewrite(Out, 1);
   {$I+}
   If IOResult <> 0 Then
     Begin
@@ -488,7 +488,7 @@ function TFtp.Retr(const Remote, Local: String): Integer;
   If Ok Then
     Retr := 0
   Else
-    DeleteFile(Local);
+    mfDeleteFile(Local);
   End;
 
 
@@ -504,9 +504,9 @@ function TFtp.Stor(const Local, Remote: String): Boolean;
 
   Begin
   Stor := False;
-  Assign(Inp, Local);
+  mfAssign(Inp, Local);
   {$I-}
-  Reset(Inp, 1);
+  mfReset(Inp, 1);
   {$I+}
   If IOResult <> 0 Then
     Begin

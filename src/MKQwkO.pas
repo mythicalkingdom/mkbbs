@@ -711,16 +711,16 @@ Procedure OfflineUL(BatchMode: Boolean);
       End;
     End;
   Dispose(Offline, Done);
-  ChDir('\');
+  mfChDir('\');
   If IoResult <> 0 Then;
-  ChDir(StripTrail(Config^.GetTempPath,'\'));
+  mfChDir(StripTrail(Config^.GetTempPath,'\'));
   If IoResult <> 0 Then;
-  ChDir(StripTrail(OrigDir,'\'));
+  mfChDir(StripTrail(OrigDir,'\'));
   If IoResult <> 0 Then;
   If Length(WorkPath) > 0 Then
     Begin
     CleanDir(WithBackSlash(WorkPath));
-    RmDir(StripTrail(WorkPath,'\'));
+    mfRmDir(StripTrail(WorkPath,'\'));
     If IoResult <> 0 Then;
     End;
   End;
@@ -930,12 +930,12 @@ Procedure OfflineDL(BatchMode: Boolean);
     End;
   If Offline <> nil Then
     Dispose(Offline, Done);
-  ChDir(StripTrail(OrigDir,'\'));
+  mfChDir(StripTrail(OrigDir,'\'));
   If IoResult <> 0 Then;
   If Length(WorkPath) > 0 Then
     Begin
     CleanDir(WithBackSlash(WorkPath));
-    RmDir(StripTrail(WorkPath,'\'));
+    mfRmDir(StripTrail(WorkPath,'\'));
     If IoResult <> 0 Then;
     End;
   End;

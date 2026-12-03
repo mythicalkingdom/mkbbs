@@ -111,7 +111,7 @@ Function HubProfileNames: String;                   {the names of the built in p
 Implementation
 
 
-Uses MKString, MKPlat;
+Uses MKFile, MKString, MKPlat;
 
 
 Const
@@ -204,8 +204,8 @@ Function HubScriptObj.EnsureLog: Boolean;
   Begin
   If (Not LogOpen) And (LogName <> '') Then
     Begin
-    Assign(LogF, LogName);
-    Rewrite(LogF);
+    mfAssign(LogF, LogName);
+    mfRewrite(LogF);
     If IoResult <> 0 Then
       LogName := ''
     Else

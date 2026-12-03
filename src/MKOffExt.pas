@@ -149,8 +149,8 @@ Procedure MakeNewFiles(WorkPath: String; Var S: OffExtraSpec; Var R: OffExtraRes
   DT.Min := 0;
   DT.Sec := 0;
   PackTime(DT, Since);
-  Assign(T, WithBackSlash(WorkPath) + OffNewFilesName);
-  Rewrite(T);
+  mfAssign(T, WithBackSlash(WorkPath) + OffNewFilesName);
+  mfRewrite(T);
   If IoResult <> 0 Then
     Exit;
   Lines := 0;
@@ -159,9 +159,9 @@ Procedure MakeNewFiles(WorkPath: String; Var S: OffExtraSpec; Var R: OffExtraRes
     Head := BbsDisplay.ScreenFileExpand(S.Head);
     If FileExist(Head) Then
       Begin
-      Assign(HF, Head);
+      mfAssign(HF, Head);
       FileMode := 0;
-      Reset(HF);
+      mfReset(HF);
       If IoResult = 0 Then
         Begin
         While Not Eof(HF) Do
@@ -259,8 +259,8 @@ Procedure MakeToReader(Offline: AbsOffPtr; WorkPath: String; Var S: OffExtraSpec
 
   Begin
   User.GetUserSec(Sec);
-  Assign(T, WithBackSlash(WorkPath) + 'toreader.ext');
-  Rewrite(T);
+  mfAssign(T, WithBackSlash(WorkPath) + 'toreader.ext');
+  mfRewrite(T);
   If IoResult <> 0 Then
     Exit;
   If S.Alias <> '' Then

@@ -75,7 +75,7 @@ Function SplitCommand(Const Cmd, FileName, Dir: String; Args: TStrings): Boolean
 
 Implementation
 
-Uses SysUtils;
+Uses MKFile, SysUtils;
 
 
 Constructor TUpCfg.Create;
@@ -134,7 +134,7 @@ Procedure TUpCfg.Load(Const Path: String);
   L := TStringList.Create;
   Try
     Try
-      L.LoadFromFile(Path);
+      mfLoadList(L, Path);
     Except
       Exit;
     End;

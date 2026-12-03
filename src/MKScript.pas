@@ -32,7 +32,7 @@ Function ScriptShortName(Const Script: String): String;
 
 Implementation
 
-Uses SysUtils, Math, BaseUnix, MKHost, MKExtCfg, MKCfgAbs, MKLogEnt, MKDoor, MKGlobT
+Uses MKFile, SysUtils, Math, BaseUnix, MKHost, MKExtCfg, MKCfgAbs, MKLogEnt, MKDoor, MKGlobT
 {$IFDEF MKBASIC}, BasicNum, BasicFiles, BasicTerm, BasicConsole, Basic{$ENDIF}
 {$IFDEF MKPASCAL}, mkp_harness, mkpascal{$ENDIF};
 
@@ -76,12 +76,12 @@ Function ScriptPickNode(Const RunDir: String): Integer;
   For N := First To Last Do
     Begin
     NodeFile := RunDir + '/node' + IntToStr(N) + '.info';
-    If FileExists(NodeFile) Then
+    If mfFileExists(NodeFile) Then
       Begin
       L := TStringList.Create;
       Pid := 0;
       Try
-        L.LoadFromFile(NodeFile);
+        mfLoadList(L, NodeFile);
         Pid := StrToIntDef(L.Values['pid'], 0);
       Except
         Pid := 0;
@@ -89,11 +89,11 @@ Function ScriptPickNode(Const RunDir: String): Integer;
       L.Free;
       If Alive(Pid) Then
         Continue;
-      DeleteFile(NodeFile);               {left by a script that is gone}
+      mfDeleteFile(NodeFile);               {left by a script that is gone}
       End;
     Info := 'node=' + IntToStr(N) + #10 + 'pid=' + IntToStr(fpGetPid) + #10 + 'port=0' + #10 + 'type=script' + #10 + 'baud=0' + #10 + 'addr=script' + #10 +
       'start=' + IntToStr(fpTime) + #10;
-    Fd := fpOpen(NodeFile, O_WRONLY Or O_CREAT Or O_EXCL, &644);
+    Fd := mfFpOpen(NodeFile, O_WRONLY Or O_CREAT Or O_EXCL, &644);
     If Fd < 0 Then
       Continue;                           {another script took it in the meantime}
     fpWrite(Fd, Info[1], Length(Info));
@@ -113,7 +113,7 @@ Function ScriptShortName(Const Script: String): String;
 Procedure ScriptFinish;
   Begin
   If NodeFile <> '' Then
-    DeleteFile(NodeFile);
+    mfDeleteFile(NodeFile);
   NodeFile := '';
   End;
 
@@ -134,7 +134,7 @@ Function ReadAll(Const FN: String; Out S: String): Boolean;
   L := TStringList.Create;
   Try
     Try
-      L.LoadFromFile(FN);
+      mfLoadList(L, FN);
       S := L.Text;
       Result := True;
     Except
@@ -205,15 +205,15 @@ Function ScriptRun(Const Script: String; ScriptArgs: TStringList; Const CapsOpt:
 
   Begin
   Result := 2;
-  Full := ExpandFileName(Script);
-  If Not FileExists(Full) Then
+  Full := mfExpand(Script);
+  If Not mfFileExists(Full) Then
     Full := Config^.GetBbsPath + Script;
-  If Not FileExists(Full) Then
+  If Not mfFileExists(Full) Then
     Begin
     Say('mk -x: ' + Script + ' is not there');
     Exit;
     End;
-  Full := ExpandFileName(Full);
+  Full := mfExpand(Full);
   Ext := LowerCase(ExtractFileExt(Full));
   If (Ext <> '.bas') And (Ext <> '.pas') Then
     Begin

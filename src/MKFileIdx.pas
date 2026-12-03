@@ -63,7 +63,7 @@ Function IndexSummary(Var Areas, Files: Integer; Var Bytes: Int64; Var Made: Int
 
 Implementation
 
-Uses SysUtils, Classes, BaseUnix, contnrs, MKGlobT, MKCfgAbs, MKFileList;
+Uses MKFile, SysUtils, Classes, BaseUnix, contnrs, MKGlobT, MKCfgAbs, MKFileList;
 
 Type
   TStamp = Record
@@ -117,9 +117,9 @@ Function ListOfArea(Area: Integer): String;
   Begin
   Dir := Slash(Config^.GetFileAreaPath(Area));
   Result := Config^.GetFileListPath(Area);
-  If (Result = '') Or DirectoryExists(Result) Then
+  If (Result = '') Or mfDirExists(Result) Then
     Result := Dir + 'files.bbs';
-  If Not FileExists(Result) Then                    {no files.bbs: a PCBoard DIR file, when there is one}
+  If Not mfFileExists(Result) Then                    {no files.bbs: a PCBoard DIR file, when there is one}
     If FindDirFile(Dir, Config^.GetFileListPath(Area)) <> '' Then
       Result := FindDirFile(Dir, Config^.GetFileListPath(Area));
   End;
@@ -135,12 +135,12 @@ Procedure StampOf(Area: Integer; Var S: TStamp);
   S.LMtime := 0;
   S.LSize := 0;
   S.DMtime := 0;
-  If fpStat(S.List, St) = 0 Then
+  If mfFpStat(S.List, St) = 0 Then
     Begin
     S.LMtime := St.st_mtime;
     S.LSize := St.st_size;
     End;
-  If fpStat(S.Dir, St) = 0 Then
+  If mfFpStat(S.Dir, St) = 0 Then
     S.DMtime := St.st_mtime;
   End;
 
@@ -241,16 +241,16 @@ Procedure ScanDir(Const Dir, ListFile: String; Var Ents: TFileEnts);
 
   Begin
   SetLength(Ents, 0);
-  If (Dir = '') Or Not DirectoryExists(Dir) Then
+  If (Dir = '') Or Not mfDirExists(Dir) Then
     Exit;
   ListBase := LowerCase(ExtractFileName(ListFile));
   Descs := TFPStringHashTable.Create;
   Lines := TStringList.Create;
   Try
-    If (ListFile <> '') And FileExists(ListFile) Then
+    If (ListFile <> '') And mfFileExists(ListFile) Then
       Begin
       Try
-        Lines.LoadFromFile(ListFile);
+        mfLoadList(Lines, ListFile);
       Except
         Lines.Clear;
       End;
@@ -298,7 +298,7 @@ Procedure ScanDir(Const Dir, ListFile: String; Var Ents: TFileEnts);
       End;
     SetLength(Tmp, 0);
     n := 0;
-    If FindFirst(Dir + '*', faAnyFile, SR) = 0 Then
+    If mfFindFirst(Dir + '*', faAnyFile, SR) = 0 Then
       Begin
       Repeat
         If ((SR.Attr And faDirectory) = 0) And (SR.Name[1] <> '.') And (LowerCase(SR.Name) <> 'files.bbs') And (LowerCase(SR.Name) <> 'files.bbs.bak')
@@ -313,8 +313,8 @@ Procedure ScanDir(Const Dir, ListFile: String; Var Ents: TFileEnts);
           Tmp[n].Listed := Descs.Find(SR.Name) <> Nil;
           Inc(n);
           End;
-      Until FindNext(SR) <> 0;
-      FindClose(SR);
+      Until mfFindNext(SR) <> 0;
+      mfFindClose(SR);
       End;
     SetLength(Tmp, n);
     SortEnts(Tmp);
@@ -339,11 +339,11 @@ Function AreaOfDir(Const Dir: String): Integer;
 
   Begin
   Result := 0;
-  D := Slash(ExpandFileName(Dir));
+  D := Slash(mfExpand(Dir));
   For A := 1 To Config^.GetMaxFileAreas Do
     If (Config^.GetFileAreaName(A) <> '') And (Config^.GetFileAreaPath(A) <> '') Then
       Begin
-      X := Slash(ExpandFileName(Config^.GetFileAreaPath(A)));
+      X := Slash(mfExpand(Config^.GetFileAreaPath(A)));
       If X = D Then
         Exit(A);
       End;
@@ -456,10 +456,10 @@ Function OpenIndex(Var F: TFileStream; Var Blocks: LongInt): Boolean;
   Begin
   Result := False;
   F := Nil;
-  If Not FileExists(IndexPath) Then
+  If Not mfFileExists(IndexPath) Then
     Exit;
   Try
-    F := TFileStream.Create(IndexPath, fmOpenRead Or fmShareDenyNone);
+    F := mfOpenStream(IndexPath, fmOpenRead Or fmShareDenyNone);
     F.ReadBuffer(Magic, 4);
     F.ReadBuffer(V, 2);
     F.ReadBuffer(Blocks, 4);
@@ -645,7 +645,7 @@ Procedure WriteIndex(Const AreasNow: Array Of TPend; Keep: Boolean);
           Buf.Position := Mark;
           Total := Mark2;
         End;
-      NewF := TFileStream.Create(Tmp, fmCreate);
+      NewF := mfOpenStream(Tmp, fmCreate);
       Try
         Magic := 'MKFX';
         V := 2;
@@ -656,10 +656,10 @@ Procedure WriteIndex(Const AreasNow: Array Of TPend; Keep: Boolean);
       Finally
         NewF.Free;
       End;
-      If Not RenameFile(Tmp, IndexPath) Then
-        DeleteFile(Tmp);
+      If Not mfRenameFile(Tmp, IndexPath) Then
+        mfDeleteFile(Tmp);
     Except
-      DeleteFile(Tmp);
+      mfDeleteFile(Tmp);
     End;
   Finally
     Old.Free;
@@ -696,7 +696,7 @@ Procedure IndexRebuild(Var Areas, Files: Integer);
   SetLength(Pend, 0);
   SetLength(N, 0);
   For A := 1 To Config^.GetMaxFileAreas Do
-    If (Config^.GetFileAreaName(A) <> '') And (Config^.GetFileAreaPath(A) <> '') And DirectoryExists(Config^.GetFileAreaPath(A)) Then
+    If (Config^.GetFileAreaName(A) <> '') And (Config^.GetFileAreaPath(A) <> '') And mfDirExists(Config^.GetFileAreaPath(A)) Then
       Begin
       k := Length(N);
       SetLength(N, k + 1);
@@ -748,7 +748,7 @@ Function IndexSummary(Var Areas, Files: Integer; Var Bytes: Int64; Var Made: Int
   Finally
     F.Free;
   End;
-  If fpStat(IndexPath, St) = 0 Then
+  If mfFpStat(IndexPath, St) = 0 Then
     Begin
     Bytes := St.st_size;
     Made := St.st_mtime;

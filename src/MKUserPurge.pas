@@ -23,7 +23,7 @@ Program MKUserPurge;
      The exit code: 0 done, 1 not usable (options, no configuration, no user file).
 }
 
-Uses SysUtils, Classes, BaseUnix, Unix,
+Uses MKFile, SysUtils, Classes, BaseUnix, Unix,
   MKGlobT, MKCfgAbs, MKRCfgMK, MKCfgNew, MKRCfgRA, MKCfgQB, MKCfgSB, MKName;
 
 Var
@@ -74,9 +74,9 @@ Procedure LoadKeep(FN: String);
     L: String;
 
   Begin
-  Assign(T, FN);
+  mfAssign(T, FN);
   {$I-}
-  Reset(T);
+  mfReset(T);
   {$I+}
   If IOResult <> 0 Then
     Exit;
@@ -147,7 +147,7 @@ While i <= ParamCount Do
   Else If A = '-c' Then
     Begin
     Inc(i);
-    ConfDir := ExpandFileName(ParamStr(i));
+    ConfDir := mfExpand(ParamStr(i));
     End
   Else If A = '-n' Then Dry := True
   Else If A = '-v' Then Verbose := True
@@ -230,7 +230,7 @@ If KeepFile = '' Then
   Cfg := Config^.GetBbsPath;
   If (Cfg <> '') And (Cfg[Length(Cfg)] <> '/') Then
     Cfg := Cfg + '/';
-  If FileExists(Cfg + 'keepusers.txt') Then
+  If mfFileExists(Cfg + 'keepusers.txt') Then
     KeepFile := Cfg + 'keepusers.txt';
   End;
 If KeepFile <> '' Then

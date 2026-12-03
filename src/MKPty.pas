@@ -31,7 +31,7 @@ Function PtyRun(Prog: String; Args: String; Term: String; Var ExitCode: LongInt)
 
 Implementation
 
-Uses Classes, BaseUnix, Unix, MKString, MKComAbs;
+Uses MKFile, Classes, BaseUnix, Unix, MKString, MKComAbs;
 
 
 Const
@@ -133,7 +133,7 @@ Function PtyRun(Prog: String; Args: String; Term: String; Var ExitCode: LongInt)
   ExitCode := 0;
   If ComSession = Nil Then
     Exit;
-  Master := fpOpen('/dev/ptmx', O_RDWR Or O_NOCTTY);
+  Master := mfFpOpen('/dev/ptmx', O_RDWR Or O_NOCTTY);
   If Master < 0 Then
     Exit;
   Idx := 0;
@@ -176,7 +176,7 @@ Function PtyRun(Prog: String; Args: String; Term: String; Var ExitCode: LongInt)
     {---- the program}
     fpClose(ExecPipe[0]);
     fpSetsid;
-    Slave := fpOpen(SlaveName, O_RDWR);
+    Slave := mfFpOpen(SlaveName, O_RDWR);
     If Slave < 0 Then
       Begin
       Err := 1;

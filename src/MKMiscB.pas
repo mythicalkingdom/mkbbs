@@ -382,9 +382,9 @@ Procedure ListNodes;
   User.DisplaystrLn(Prompts.GetString(330));
   If FileExist(Config^.GetBBSPath + 'useron.bbs') Then
     Begin
-    Assign(UOFile, Config^.GetBBSPath + 'useron.bbs');
+    mfAssign(UOFile, Config^.GetBBSPath + 'useron.bbs');
     Filemode := fmreadonly + fmdenynone;
-    Reset(UOFile, Sizeof(UserOnType));
+    mfReset(UOFile, Sizeof(UserOnType));
     If IoResult = 0 Then
       Begin
       While Not EOF(UOFile) Do

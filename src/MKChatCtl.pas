@@ -22,7 +22,7 @@ Program MKChatCtl;
      picked up by the nodes within a second; the log of the BBS (chat.log) records what the nodes do about it.
 }
 
-Uses SysUtils, Classes, MKChatCore, MKGlobT;
+Uses MKFile, SysUtils, Classes, MKChatCore, MKGlobT;
 
 Var
   RunDir, BbsDir, Cmd, Arg, Shown, Real: String;
@@ -163,10 +163,10 @@ Begin
     End
   Else If Cmd = 'bans' Then
     Begin
-    If (BbsDir <> '') And FileExists(BbsDir + 'chatban.lst') Then
+    If (BbsDir <> '') And mfFileExists(BbsDir + 'chatban.lst') Then
       Begin
       L := TStringList.Create;
-      L.LoadFromFile(BbsDir + 'chatban.lst');
+      mfLoadList(L, BbsDir + 'chatban.lst');
       For N := 0 To L.Count - 1 Do
         If (Trim(L[N]) <> '') And (Copy(Trim(L[N]), 1, 1) <> '#') Then
           WriteLn(L[N]);

@@ -23,7 +23,7 @@ Program MKApi;
      The answers are built in MKApiData from the files and the socket the BBS has (node files, useron.bbs, events.info, the mailer's control socket, stats/*.tsv, the bases, the user file).
 }
 
-Uses SysUtils, Classes, BaseUnix, DateUtils, fpjson, jsonparser, MKPwd, MKJsonSafe, MKApiAct, MKApiIdem, MKApiLimit, MKApiScope, MKUpCfg, MKUpCore,
+Uses MKFile, SysUtils, Classes, BaseUnix, DateUtils, fpjson, jsonparser, MKPwd, MKJsonSafe, MKApiAct, MKApiIdem, MKApiLimit, MKApiScope, MKUpCfg, MKUpCore,
   MKGlobT, MKCfgAbs, MKRCfgMK, MKCfgNew, MKRCfgRA, MKCfgQB, MKCfgSB, MKComAbs, MKSess, MKApiTok, MKApiData, MKApiMetrics, MKQwkApi;
 
 Const
@@ -156,7 +156,7 @@ Procedure ErrorAnswer(Code: Integer; Msg: String; Extra: String = '');
 Procedure CleanupBody;
   Begin
   If BodyFile <> '' Then
-    DeleteFile(BodyFile);
+    mfDeleteFile(BodyFile);
   BodyFile := '';
   End;
 
@@ -248,12 +248,12 @@ Function CountNodes: Integer;
   Dir := GetEnvironmentVariable('MKRUN');
   If Dir = '' Then
     Exit;
-  If FindFirst(Dir + '/node*.info', faAnyFile, SR) = 0 Then
+  If mfFindFirst(Dir + '/node*.info', faAnyFile, SR) = 0 Then
     Begin
     Repeat
       L := TStringList.Create;
       Try
-        L.LoadFromFile(Dir + '/' + SR.Name);
+        mfLoadList(L, Dir + '/' + SR.Name);
         Pid := L.Values['pid'];
         If (StrToIntDef(Pid, 0) > 0) And ((fpKill(StrToInt(Pid), 0) = 0) Or (fpGetErrno = ESysEPERM)) Then
           Inc(Result);
@@ -261,8 +261,8 @@ Function CountNodes: Integer;
         i := 0;
       End;
       L.Free;
-    Until FindNext(SR) <> 0;
-    FindClose(SR);
+    Until mfFindNext(SR) <> 0;
+    mfFindClose(SR);
     End;
   End;
 
@@ -318,7 +318,7 @@ Procedure AnswerFile(Code: Integer; ContentType, FN: String; Extra: String = '')
     H: String;
 
   Begin
-  Fs := TFileStream.Create(FN, fmOpenRead Or fmShareDenyNone);
+  Fs := mfOpenStream(FN, fmOpenRead Or fmShareDenyNone);
   Try
     Size := Fs.Size;
     Sent := True;
@@ -489,9 +489,9 @@ Function SpoolName(Const Kind: String): String;
 
   Begin
   D := Config^.GetTempPath;
-  If (D = '') Or Not DirectoryExists(D) Then
+  If (D = '') Or Not mfDirExists(D) Then
     D := Config^.GetBbsPath + 'tmp/';
-  If Not DirectoryExists(D) Then
+  If Not mfDirExists(D) Then
     D := GetTempDir;
   Result := IncludeTrailingPathDelimiter(D) + 'api' + IntToStr(fpGetPid) + '.' + Kind;
   End;
@@ -508,8 +508,8 @@ Procedure ReadBody(Len: Int64);
 
   Begin
   BodyFile := SpoolName('body');
-  Fs := TFileStream.Create(BodyFile, fmCreate);
-  fpChmod(PChar(BodyFile), &600);
+  Fs := mfOpenStream(BodyFile, fmCreate);
+  mfFpChmod(PChar(BodyFile), &600);
   Got := 0;
   Start := Now;
   LastByte := Now;
@@ -696,7 +696,7 @@ Function BodyJson(Const Hint: String): TJSONObject;
   Raw := '';
   If (BodyFile <> '') And (ReqIn > 0) Then
     Begin
-    Fs2 := TFileStream.Create(BodyFile, fmOpenRead);
+    Fs2 := mfOpenStream(BodyFile, fmOpenRead);
     SetLength(Raw, Fs2.Size);
     Fs2.ReadBuffer(Raw[1], Fs2.Size);
     Fs2.Free;
@@ -944,7 +944,7 @@ Procedure Route;
     Name := '';
     If (BodyFile <> '') And (ReqIn > 0) Then
       Begin
-      Fs := TFileStream.Create(BodyFile, fmOpenRead);
+      Fs := mfOpenStream(BodyFile, fmOpenRead);
       SetLength(Name, Fs.Size);
       Fs.ReadBuffer(Name[1], Fs.Size);
       Fs.Free;
@@ -1002,7 +1002,7 @@ Procedure Route;
     O.Add('bytes', ReqIn);
     If (BodyFile <> '') And (ReqIn > 0) Then
       Begin
-      Fs := TFileStream.Create(BodyFile, fmOpenRead);
+      Fs := mfOpenStream(BodyFile, fmOpenRead);
       SetLength(Name, Fs.Size);
       Fs.ReadBuffer(Name[1], Fs.Size);
       Fs.Free;
@@ -1022,7 +1022,7 @@ Procedure Route;
     Else
       Begin
       BlobName := SpoolName('blob');
-      Fs := TFileStream.Create(BlobName, fmCreate);
+      Fs := mfOpenStream(BlobName, fmCreate);
       For i := 0 To Blob - 1 Do
         Begin
         Bt := (i * 7 + 3) Mod 251;
@@ -1030,7 +1030,7 @@ Procedure Route;
         End;
       Fs.Free;
       AnswerFile(200, 'application/octet-stream', BlobName);
-      DeleteFile(BlobName);
+      mfDeleteFile(BlobName);
       End;
     End
   Else If (Copy(P, 1, 11) = '/v1/events/') And (Copy(P, Length(P) - 3, 4) = '/run') Then
@@ -1074,7 +1074,7 @@ Procedure Route;
     Name := '';
     If (BodyFile <> '') And (ReqIn > 0) Then
       Begin
-      Fs := TFileStream.Create(BodyFile, fmOpenRead);
+      Fs := mfOpenStream(BodyFile, fmOpenRead);
       SetLength(Name, Fs.Size);
       Fs.ReadBuffer(Name[1], Fs.Size);
       Fs.Free;

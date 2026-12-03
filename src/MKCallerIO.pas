@@ -354,7 +354,7 @@ Function ReadWholeFile(Const FN: String; Var Text: AnsiString): Boolean;
   Result := False;
   Text := '';
   Try
-    F := TFileStream.Create(FN, fmOpenRead Or fmShareDenyNone);
+    F := mfOpenStream(FN, fmOpenRead Or fmShareDenyNone);
     Try
       If F.Size > 4 * 1024 * 1024 Then
         Exit;
