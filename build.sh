@@ -10,6 +10,7 @@ for u in MKString Crc32 MKMisc Crc16 MKPlat MKDos MKFile MKGlobT MKFFile MKMsgAb
   fpc -B -Fusrc -FEbuild -FUbuild -vew src/$u.pas
 done
 # every call that names a file or a folder goes through MKFile (the mf... routines): none of the run-time library's own may be left in src/
+tools/wincheck.sh || exit 1   # the units that are ported to Windows still compile for it (skipped without a win64 library)
 python3 tests/filecalls.py | tail -5
 python3 tests/filecalls.py > /dev/null || exit 1
 # the registry of host commands that mkbasic, mkpascal and mk -x share (a separate project, next to this one or named by MKHOSTREG)
@@ -89,13 +90,14 @@ fpc -B -Fusrc -FEbuild -FUbuild -vew -omkconnect src/MKConnect.pas
 fpc -B -Fusrc -FEbuild -FUbuild -vew -obuild/pkttest tests/pkttest.pas 2>&1 | grep -E "Error|Fatal" || true
 for t in tosssetup tossdump tossmake tosscfg qwkmsgtest netsetup prottest clienttest clientxfer scripttest postmsg useradd setlr pwdtest pwusertest pwstate eventtest hubexectest hubreplayunit nettest; do fpc -B -Fusrc -FEbuild -FUbuild -vew -o$t tests/$t.pas 2>&1 | grep -E "Error|Fatal" || true; done
 if [ "$1" = "--build-only" ]; then touch build/.built; exit 0; fi   # make / make install
-for t in smoke mertest merstress comtest dupetest doortest stdtest opentest syntest wctest wc2test teltest wstest fakemk listentest charsettest; do
+for t in smoke mertest merstress comtest dupetest doortest stdtest opentest winfiletest syntest wctest wc2test teltest wstest fakemk listentest charsettest; do
   fpc -B -Fusrc -FEbuild -FUbuild -vew tests/$t.pas
 done
 mkdir -p build/work
 # the tests copy a snapshot of the sample BBS (build/fixture), not the sample that a running BBS may use; at the end it says if anything changed meanwhile
 if [ -f bbs/bbsc/ra/config.mk ]; then python3 tests/fixture.py make > /dev/null; fi
 build/smoke build/work
+mkdir -p build/work/winfile; build/winfiletest build/work/winfile | grep -E "^(FAIL|failures)"
 # The slow tests run in four lanes at the same time (a lane runs its tests one after the other, in the order they are given here),
 # next to the rest of the tests, which run one after the other.  Each lane writes its own log; the logs are shown, and the build
 # fails if a lane failed, at the end.  The tests of different lanes use other ports and other work directories.
