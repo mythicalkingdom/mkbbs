@@ -7,7 +7,7 @@
 //   term.connect('wss://bbs.example.org:2325');
 //
 // options: cols (80), rows (25), cellWidth (9), cellHeight (16), avatar (false), charset ('utf8' by default: mklisten's web socket port sends UTF-8 (CP437 translated) when its "charset" is "auto" or "utf8"; 'cp437' for a port with "charset": "cp437"), fit (true: scale to the width of the container, whole numbers first),
-//          scrollback (2000 lines; 0 = none), copyOnSelect (false), ice (false: the iCE colors default for each connection; the BBS can switch with ESC[?33h / l), font (the CSS font stack), onOpen, onClose, onError, onMusic(text, background)
+//          music (false: ANSI music is played only when switched on, with setMusic(true) from a click), scrollback (2000 lines; 0 = none), copyOnSelect (false), ice (false: the iCE colors default for each connection; the BBS can switch with ESC[?33h / l), font (the CSS font stack), onOpen, onClose, onError, onMusic(text, background)
 
 import { Screen } from './screen.js';
 import { Parser } from './parser.js';
@@ -15,6 +15,7 @@ import { Renderer, DEFAULT_FONT } from './renderer.js';
 import { keyToBytes, pasteToBytes } from './keys.js';
 import { Scrollback, thumbGeometry, offsetFromThumb } from './scrollback.js';
 import { Selection } from './selection.js';
+import { MusicPlayer } from './music.js';
 
 export class MKTerm {
   constructor(container, options = {}) {
@@ -45,7 +46,9 @@ export class MKTerm {
     this.socket = null;
     this.screen.setIce(!!options.ice);
     this.parser.onReply = bytes => this.send(bytes);
-    this.parser.onMusic = (text, bg) => { if (options.onMusic) options.onMusic(text, bg); };
+    this.music = new MusicPlayer();                           // off until setMusic(true)
+    if (options.music) this.music.enable(true);
+    this.parser.onMusic = (text, bg) => { this.music.play(text); if (options.onMusic) options.onMusic(text, bg); };
     this.parser.onBell = () => {};
     this.canvas.addEventListener('keydown', ev => this.keydown(ev));
     this.canvas.addEventListener('paste', ev => this.paste(ev));
@@ -89,9 +92,18 @@ export class MKTerm {
   }
 
   stop() {
+    this.music.stop();
     this.running = false;
     clearInterval(this.blinkTimer);
     clearInterval(this.cursorTimer);
+  }
+
+  // ---- ANSI music (off by default: a BBS must not make noise on its own)
+
+  // Call from a click or a key press (browsers allow sound only after one).  Returns whether music is on.
+  setMusic(on) {
+    this.music.enable(on);
+    return this.music.enabled;
   }
 
   // ---- data in and out
@@ -112,6 +124,8 @@ export class MKTerm {
   connect(url) {
     this.disconnect();
     this.screen.setIce(!!this.options.ice);            // each connection starts with the default
+    this.music.reset();
+    this.music.unlock();                                // the click that connects also allows sound, when it is on
     const ws = new WebSocket(url, ['binary']);
     ws.binaryType = 'arraybuffer';
     ws.onopen = () => { this.canvas.focus(); if (this.options.onOpen) this.options.onOpen(); };
@@ -122,6 +136,7 @@ export class MKTerm {
   }
 
   disconnect() {
+    this.music.stop();
     if (this.socket) {
       this.socket.onclose = null;
       this.socket.close();
@@ -132,6 +147,7 @@ export class MKTerm {
   // ---- keyboard
 
   keydown(ev) {
+    this.music.unlock();
     const r = this.renderer;
     const rows = this.screen.rows;
     if (ev.shiftKey && !ev.ctrlKey && !ev.altKey && ['PageUp', 'PageDown', 'Home', 'End'].includes(ev.key)) {      // Shift-PageUp ...: through the scrollback

@@ -16,6 +16,7 @@
   <div id="bar">
     <input id="url" type="text" placeholder="wss://your.bbs.example:2325   (or ws://, the web socket port of mklisten)">
     <label><input id="avatar" type="checkbox"> AVATAR</label>
+    <label><input id="music" type="checkbox"> ANSI music</label>
     <button id="go">Connect</button>
     <button id="demo">Demo screen</button>
   </div>
@@ -50,6 +51,8 @@
 
     document.getElementById('go').onclick = () => { term.parser.avatar = avBox.checked; term.parser.reset(); term.connect(urlBox.value); };
     document.getElementById('demo').onclick = showDemo;
+    const musicBox = document.getElementById('music');          // off until ticked (the click lets the browser play sound)
+    musicBox.onchange = () => { musicBox.checked = term.setMusic(musicBox.checked); };
     window.mkterm = term;
   </script>
 </body>

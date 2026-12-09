@@ -385,7 +385,8 @@ export class Parser {
     } else {
       const up = c >= 97 && c <= 122 ? c - 32 : c;
       if (MUSIC_CHARS.has(up)) {
-        if (this.musicText.length > 120) this.flushMusic();
+        if (this.musicText.length > 400) this.flushMusic();
+        if (this.musicText.length > 120 && 'ABCDEFGLMNOPT<>'.includes(String.fromCharCode(up)) && !this.musicText.endsWith('M')) this.flushMusic();   // long: cut before a command, not inside one
         this.musicText += String.fromCharCode(up);
       } else {
         this.flushMusic();                       // not a music character: the string is over and the byte is dropped
