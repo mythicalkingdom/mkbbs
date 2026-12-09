@@ -112,6 +112,16 @@ begin
   Check('ANSI cursor up stops at the top', WhereY = 1);
   Check('AnsiColor', AnsiColor(7, 0) <> '');
   Check('not inside an escape', not InAvatar);
+  { AVATAR (FSC-0025): ^V^H row col, ^V^E left, ^V^F right, ^V^C up, ^V^D down }
+  AvStr(#22#8#5#10);
+  Check('AVATAR ^V^H', (WhereX = 10) and (WhereY = 5));
+  AvStr(#22#5);
+  Check('AVATAR ^V^E is cursor left', (WhereX = 9) and (WhereY = 5));
+  AvStr(#22#6#22#6);
+  Check('AVATAR ^V^F is cursor right', (WhereX = 11) and (WhereY = 5));
+  AvStr(#22#3#22#4#22#4);
+  Check('AVATAR ^V^C up, ^V^D down', (WhereX = 11) and (WhereY = 6));
+  Check('not inside an escape (AVATAR)', not InAvatar);
   PlayInit; Play('T120 O3 L8 CDEFG');
   Check('Play does not sound or wait', SoundHz = 0);
   { MKDoor on a loopback session }

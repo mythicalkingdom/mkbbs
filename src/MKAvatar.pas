@@ -549,13 +549,13 @@ Procedure AvatarChar(ch:Char);
                AvState := 0;
                End;
          #005: Begin
-               GoToXy(WhereX + 1, WhereY);   {^E}
+               If WhereX > 1 Then            {^E: cursor left (FSC-0025; this and ^F were swapped before)}
+                 GoToXy(WhereX - 1, WhereY);
                InsertMode := False;
                AvState := 0;
                End;
          #006: Begin
-               If WhereX > 1 Then            {^F}
-                 GoToXy(WhereX - 1, WhereY);
+               GoToXy(WhereX + 1, WhereY);   {^F: cursor right}
                InsertMode := False;
                AvState := 0;
                End;
