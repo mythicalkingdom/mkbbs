@@ -118,6 +118,10 @@ begin
   Check('BBS: no iCE sent when there was none', Sent('xterm', False, 'x') = 'x');
   Check('BBS: a CP437 character after a held ESC releases it', Sent('ansi', False, #27#$B0) = #27#$B0);
 
+  Check('BBS: ANSI music (ESC[MFT120O3L8CDE^N) reaches an ansi caller as it is', Sent('ansi', False, 'a' + #27'[MFT120O3L8CDE'#14'b') = 'a' + #27'[MFT120O3L8CDE'#14'b');
+  Check('BBS: ... and a UTF-8 caller', Sent('xterm', True, 'a' + #27'[MFT120O3L8CDE'#14'b') = 'a' + #27'[MFT120O3L8CDE'#14'b');
+  Check('BBS: ... also after a colour code and an escape that was not one', Sent('ansi', False, #27'[91m' + #27'[MBCDE'#14) = #27'[91m' + #27'[MBCDE'#14);
+
   writeln('failures: ', Fails);
   if Fails > 0 then Halt(1);
 end.
