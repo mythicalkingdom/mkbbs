@@ -172,6 +172,7 @@ Type MKRCfgObj = Object(CfgObj)
   Function  GetLockFails: Byte; Virtual;
   Function  GetLockMinutes: Word; Virtual;
   Function  GetPwdWarn: Byte; Virtual;
+  Function  GetPipeCodes: Boolean; Virtual;
   Function  GetBDCheck: Byte; Virtual; {Get calls between birthdate confirms}
   Function  GetPhoneCheck: Byte; Virtual; {Get calls between phone num confirms}
   Function  GetMinPwd: Byte; Virtual; {Get min password length}
@@ -1768,6 +1769,11 @@ Function MKRCfgObj.GetLockMinutes: Word;
     GetLockMinutes := 15
   Else
     GetLockMinutes := MKCfg^.LockMinutes;
+  End;
+
+Function MKRCfgObj.GetPipeCodes: Boolean;
+  Begin
+  GetPipeCodes := (MKCfg^.GfxMark = GfxMarkValue) And ((MKCfg^.GfxFlags And gfPipeCodes) <> 0);
   End;
 
 Function MKRCfgObj.GetPwdWarn: Byte;

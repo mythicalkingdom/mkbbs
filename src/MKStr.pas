@@ -32,6 +32,11 @@ Type StrInfoType = Record
   SSize: Word;
   End;
 
+Type PromptFilterFunc = Function(S: String): String;
+
+Var
+  PromptFilter: PromptFilterFunc;      {nil, or what every prompt text goes through (pipe codes, MKDoor.ExpandPipes)}
+
 Type StrObj = Object
   Work: ^WorkArray;
   StrInfo: ^StrInfoType;
@@ -126,7 +131,10 @@ Function StrObj.GetString(Num: Word):String; {Get string}
     StrStrt := WordPtr(@Work^[((Num * 2) + 1)])^;
     If ((StrStrt > 0) and (StrStrt <= StrInfo^.SSize)) Then
       Begin
-      GetString := StrPtr(@Work^[StrStrt])^;
+      If Not Assigned(PromptFilter) Then
+        GetString := StrPtr(@Work^[StrStrt])^
+      Else
+        GetString := PromptFilter(StrPtr(@Work^[StrStrt])^);
       End
     Else
       GetString := '';

@@ -256,7 +256,9 @@ Type BbsCfg = Record                   {Config.Mk file}
   LockFails: Byte;                     {Wrong passwords in a row, over all calls, that lock the account (0 = never lock)}
   LockMinutes: Word;                   {Minutes a locked account stays locked (0 = 15)}
   PwdWarn: Byte;                       {Days before a password expires that its owner is told at log-on (0 = no warning)}
-  AddOn: Array[1..33] of Byte;         {For add-ons to claim space}
+  GfxMark: Byte;                       {= GfxMarkValue when GfxFlags was set by this version (older files have other bytes there: the flags are then off)}
+  GfxFlags: Byte;                      {Graphics options, see the gf constants: bit 1 = pipe codes (|00..|23) in screens and prompts}
+  AddOn: Array[1..31] of Byte;         {For add-ons to claim space}
   LogAttr: Byte;                       {Type and level of logging}
   CheckBD: Byte;                       {Check birthdate at log-on}
   CheckPhone: Byte;                    {Check phone at log-on}
@@ -345,6 +347,8 @@ Const                                  {Config.Mk NewOpt}
 
 Const
   LimitsMarkValue = 173;               {BbsCfg.LimitsMark}
+  GfxMarkValue = 174;                  {BbsCfg.GfxMark}
+  gfPipeCodes = 1;                     {BbsCfg.GfxFlags: pipe codes (|00..|15 foreground, |16..|23 background) in screens and language prompts}
 
 Const                                  {OffAttr = offline mail settings}
  oaAllowNew = 1;                       {Allow new files list}

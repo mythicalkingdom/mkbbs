@@ -299,6 +299,8 @@ Type CfgObj = Object
   Procedure SetLockMinutes(LM: Word); Virtual;
   Function  GetPwdWarn: Byte; Virtual; {Days before a password expires that its owner is told (0 = no warning)}
   Procedure SetPwdWarn(PW: Byte); Virtual;
+  Function  GetPipeCodes: Boolean; Virtual; {Pipe codes (|00..|23) in screens and language prompts}
+  Procedure SetPipeCodes(On: Boolean); Virtual;
   Function  GetBDCheck: Byte; Virtual; {Get calls between birthdate confirms}
   Procedure SetBDCheck(BD: Byte); Virtual; {Set calls between birthdate confirms}
   Function  GetPhoneCheck: Byte; Virtual; {Get calls between phone num confirms}
@@ -1637,6 +1639,15 @@ Function CfgObj.GetLockMinutes: Word;
   End;
 
 Procedure CfgObj.SetLockMinutes(LM: Word);
+  Begin
+  End;
+
+Function CfgObj.GetPipeCodes: Boolean;
+  Begin
+  GetPipeCodes := False;
+  End;
+
+Procedure CfgObj.SetPipeCodes(On: Boolean);
   Begin
   End;
 

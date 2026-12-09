@@ -8,7 +8,7 @@ Uses
   MKScrn, MKVCrt, MKSess,
 MKGlobT, MKMenus, MKCmd, MKDoor, MKString, MKLogEnt, MKComAbs,
 MKSys, MKCodes, MKLogHook, MKStats, MKFile, MKCfgAbs, MKRCfgMK, MKCfgNew, MKRCfgRA, MKCfgQB, MKCfgSB,
-MKLogOn, MKAvatar, MKSnoop, MKQwkNet, MKQwkLog, MKOfflin, MKPwd, MKScript, MKExtRun, Classes, Dos
+MKLogOn, MKAvatar, MKSnoop, MKQwkNet, MKQwkLog, MKOfflin, MKPwd, MKStr, MKScript, MKExtRun, Classes, Dos
   ;
 
 
@@ -295,6 +295,8 @@ If LogToPrinter Then
   LogEntry.SetPrnName(Config^.GetPrnName);
 ClrScr;
 Prompts.Init;
+If Config^.GetPipeCodes Then
+  PromptFilter := ExpandPipes;           {pipe codes (|14) in the prompts of the language file}
 Prompts.Load(Config^.FindBbsFile(Config^.GetLangFile(1) + '.lc') +
   Config^.GetLangFile(1) + '.lc');
 CommaChar := Prompts.GetChar(320);

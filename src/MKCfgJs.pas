@@ -342,6 +342,9 @@ Procedure MKJsonCfgObj.MKLoad;
           If (TJSONObject(D).Find('LimitsMark') = Nil) And ((TJSONObject(D).Find('LockFails') <> Nil) Or (TJSONObject(D).Find('LockMinutes') <> Nil) Or
              (TJSONObject(D).Find('PwdWarn') <> Nil) Or (TJSONObject(D).Find('PwdExpire') <> Nil)) Then
             MKCfg^.LimitsMark := LimitsMarkValue;
+          {likewise a file with GfxFlags set and no (or a zero) GfxMark}
+          If (TJSONObject(D).Find('GfxFlags') <> Nil) And (MKCfg^.GfxFlags <> 0) Then
+            MKCfg^.GfxMark := GfxMarkValue;        {flags that are set say that this version wrote them, with or without the mark}
           End;
         D := Root.Find('messages');
         If (D <> Nil) And (D.JSONType = jtObject) Then

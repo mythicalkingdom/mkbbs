@@ -242,6 +242,7 @@ Procedure CvtCfg(Var IConfig: CfgObj; Var OConfig: CfgObj);
   OConfig.SetLockFails(IConfig.GetLockFails);
   OConfig.SetLockMinutes(IConfig.GetLockMinutes);
   OConfig.SetPwdWarn(IConfig.GetPwdWarn);
+  OConfig.SetPipeCodes(IConfig.GetPipeCodes);
   OConfig.SetBDCheck(IConfig.GetBDCheck);
   OConfig.SetPhoneCheck(IConfig.GetPhoneCheck);
   OConfig.SetMinPwd(IConfig.GetMinPwd);

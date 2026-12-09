@@ -101,6 +101,13 @@ The local screen of the sysop shows what CP437 has and `?` for the rest.
 Whether a caller shows UTF-8 is known from the Telnet terminal type, from the web socket port (always UTF-8) or, for a terminal that says nothing, from a probe
 (`ESC[6n` after a test character: `mk` reads where the cursor went); `mk -UUTF8` and `mk -UCP437` (the `charset` of a `mklisten` port) fix it.
 
+### Pipe codes
+
+With the switch "Pipe Codes" on (mkconfig, or `GfxFlags` = 1 in `bbsconfig.json`; off by default) a bar and two digits in a screen or in a prompt of the language file
+set the colour of a caller who has ANSI (or AVATAR): `|00`..`|15` the foreground (0 black, 1 blue, 2 green, 3 cyan, 4 red, 5 magenta, 6 brown, 7 light gray, 8..15 the bright
+ones), `|16`..`|23` the background (black .. light gray).  A code changes only the part it names.  A bar that is not followed by two digits of 00..23 is an ordinary bar
+(`||14` is a bar and a colour); a caller without colours gets the text only.  Pipe codes are not looked for in messages, chat or anything a caller wrote.
+
 ## The programs
 
 | Program | Purpose |

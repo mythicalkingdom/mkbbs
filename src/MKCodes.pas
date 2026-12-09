@@ -18,8 +18,10 @@ Type DisplayInfoType = Record
   TChar: Char;
   FileName: String;
   DisplayError: Word;
+  PipeD: Char;         {a pipe code: its first digit (state 6)}
+  Streaming: Boolean;  {DisplayStr is called for the pieces of a file: a pipe code can go over from one piece to the next}
   Utf8: Boolean;       {the screen is a .utf file: its bytes from 128 on go to the caller as they are}
-  State: Word;         {0=normal 1=^F 2=^K 3=^T, the period letter comes 4=^T<period>, the item letter comes}
+  State: Word;         {0=normal 1=^F 2=^K 3=^T, the period letter comes 4=^T<period>, the item letter comes, 5=a pipe code: its first digit comes, 6=its second digit comes}
   StatPeriod: Char;    {the period letter of a ^T code}
   Sec: SecType;
   End;
@@ -46,7 +48,7 @@ Implementation
 
 Uses
       MKVCrt,
-  MKDoor, MKCfgAbs, MKString, MKSys, MKDos, MKAvatar, MKOfflin, MKLogHook, MKStatsRead;
+  MKDoor, MKCfgAbs, MKString, MKSys, MKDos, MKAvatar, MKOfflin, MKLogHook, MKStatsRead, MKPipe;
 
 
 
@@ -54,6 +56,7 @@ Procedure BbsDisplayObj.Init;
   Begin
   New(DInfo);
   DInfo^.Utf8 := False;
+  DInfo^.Streaming := False;
   ResetState;
   End;
 
@@ -87,6 +90,7 @@ Procedure BbsDisplayObj.DisplayStr(Var DStr: String);
   Var
     i: Word;
     HotCount: Word;
+    PipeN: Word;
 
   Const
     HotFreq = 16;
@@ -122,6 +126,10 @@ Procedure BbsDisplayObj.DisplayStr(Var DStr: String);
            '': User.ClearScreen;
            '': Delay(1000);
            #26: ;
+           '|': If Config^.GetPipeCodes Then
+                  DInfo^.State := 5
+                Else
+                  User.DisplayChr('|');
            Else
              If DInfo^.Utf8 And (DStr[i] >= #128) Then
                User.DisplayUtf8Byte(DStr[i])
@@ -290,6 +298,30 @@ Procedure BbsDisplayObj.DisplayStr(Var DStr: String);
          DInfo^.State := 0;
          User.DisplayStr(StatCodeText(DInfo^.StatPeriod, DStr[i], User.GetUserName, WithBackSlash(Config^.GetBbsPath) + 'stats'));
          End;
+      5: Begin                {| : a pipe code (MKPipe) needs a digit; anything else and the bar was just a bar}
+         If DStr[i] In ['0'..'9'] Then
+           Begin
+           DInfo^.PipeD := DStr[i];
+           DInfo^.State := 6;
+           End
+         Else
+           Begin
+           DInfo^.State := 0;
+           User.DisplayChr('|');
+           Dec(i);                {the character is looked at again, as the first of a new piece of text}
+           End;
+         End;
+      6: Begin                {|<digit>}
+         DInfo^.State := 0;
+         If PipeDigits(DInfo^.PipeD, DStr[i], PipeN) Then
+           User.DisplayAttr(PipeAttr(PipeN, TextAttr))
+         Else
+           Begin
+           User.DisplayChr('|');
+           User.DisplayChr(DInfo^.PipeD);
+           Dec(i);
+           End;
+         End;
       End; {End Case}
     Dec(HotCount);
     If HotCount < 1 Then
@@ -307,6 +339,17 @@ Procedure BbsDisplayObj.DisplayStr(Var DStr: String);
         End; {End If InputChar}
       End; {End If HotCount < 1}
     Inc(I);
+    End;
+  If (Not DInfo^.Streaming) And (DInfo^.State >= 5) Then
+    Begin                        {a piece of text that ends inside a pipe code: it was not one}
+    If DInfo^.State = 6 Then
+      Begin
+      User.DisplayChr('|');
+      User.DisplayChr(DInfo^.PipeD);
+      End
+    Else
+      User.DisplayChr('|');
+    DInfo^.State := 0;
     End;
   End;
 
@@ -377,6 +420,7 @@ Function BbsDisplayObj.DisplayBbsFile(FileName: String; HotStr: String): Char;
     If Not shRead(DInfo^.DFile, DInfo^.TmpStr[1], 255,
       DInfo^.CharsRead) Then;
     DInfo^.TmpStr[0] := Chr(DInfo^.CharsRead);
+    DInfo^.Streaming := True;
     While (Length(DInfo^.TmpStr) > 0) and (Not DInfo^.HotStop) and (User.Ok) Do
       Begin
       DisplayStr(DInfo^.TmpStr);
@@ -387,6 +431,15 @@ Function BbsDisplayObj.DisplayBbsFile(FileName: String; HotStr: String): Char;
     End;
   Close(DInfo^.DFile);
   If IoResult <> 0 Then;
+  DInfo^.Streaming := False;
+  If (DInfo^.State >= 5) And User.Ok And (Not DInfo^.HotStop) Then
+    Begin                        {the file ended inside a pipe code: it was not one}
+    User.DisplayChr('|');
+    If DInfo^.State = 6 Then
+      User.DisplayChr(DInfo^.PipeD);
+    End;
+  If DInfo^.State >= 5 Then
+    DInfo^.State := 0;
   DInfo^.Utf8 := False;
   DisplayBbsFile := DInfo^.KeyChar;
   End;

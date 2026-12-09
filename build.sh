@@ -104,7 +104,7 @@ fpc -B -Fusrc -FEbuild -FUbuild -vew -omkconnect src/MKConnect.pas
 fpc -B -Fusrc -FEbuild -FUbuild -vew -obuild/pkttest tests/pkttest.pas 2>&1 | grep -E "Error|Fatal" || true
 for t in tosssetup tossdump tossmake tosscfg qwkmsgtest netsetup prottest clienttest clientxfer scripttest postmsg useradd setlr pwdtest pwusertest pwstate eventtest hubexectest hubreplayunit nettest; do fpc -B -Fusrc -FEbuild -FUbuild -vew -o$t tests/$t.pas 2>&1 | grep -E "Error|Fatal" || true; done
 if [ "$1" = "--build-only" ]; then touch build/.built; exit 0; fi   # make / make install
-for t in smoke mertest merstress comtest dupetest doortest stdtest opentest winfiletest socktest fdtest proctest spawntest syntest wctest wc2test teltest wstest fakemk listentest charsettest; do
+for t in smoke mertest merstress comtest dupetest doortest stdtest opentest winfiletest socktest fdtest proctest spawntest syntest wctest wc2test teltest wstest fakemk listentest charsettest pipetest; do
   fpc -B -Fusrc -FEbuild -FUbuild -vew tests/$t.pas
 done
 mkdir -p build/work
@@ -161,6 +161,7 @@ if [ -f ../mkbtf/tests/btfcheck.py ]; then python3 ../mkbtf/tests/btfcheck.py bu
 if [ -f ../mkbtf/tests/btfcheck.py ]; then for b in new001 msg004 msg006; do python3 ../mkbtf/tests/btfcheck.py build/wcdata/$b | { grep -v ": OK" || true; }; done; fi
 build/teltest | grep -E "FAIL|failures"
 (cd build/work && ../charsettest) | grep -E "FAIL|failures"
+(cd build/work && ../pipetest) | grep -E "FAIL|failures"
 build/wstest | grep -E "FAIL|failures"
 build/listentest build/mklisten build/fakemk build/work 2>&1 | grep -E "^(FAIL|failures)"
 par_2() {
@@ -358,6 +359,11 @@ fi
 if [ -f bbs/bbsc/ra/config.mk ]; then
   python3 tests/utfscreentest.py build/work/utfscreen | grep -E "^(ok|FAIL|skip|failures)" | tee build/utfscreenresult.txt
   if grep -q "^FAIL" build/utfscreenresult.txt; then exit 1; fi
+fi
+# pipe codes (|14) in screens and language prompts, with the switch off and on
+if [ -f bbs/bbsc/ra/config.mk ]; then
+  python3 tests/pipescreentest.py build/work/pipescreen | grep -E "^(ok|FAIL|skip|failures)" | tee build/pipescreenresult.txt
+  if grep -q "^FAIL" build/pipescreenresult.txt; then exit 1; fi
 fi
 # MKNet: addresses, connect and listen over IPv4 and IPv6 on the loopback (IPV6-PLAN.md)
 build/nettest | grep -E "^(ok|FAIL|skip|failures)" | tee build/netresult.txt

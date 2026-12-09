@@ -24,6 +24,7 @@ Type UserRecord = Record
   SnowCheck: Boolean;
   MonoMode: Boolean;
   PrnName: String[20];
+  PipeCodes: Boolean;
   End;
 
 Var
@@ -47,8 +48,9 @@ Procedure DoCfgGen;
   UR^.SysopName := Config^.GetSysopName;
   UR^.BoardId := Config^.GetBbsId;
   UR^.PrnName := Config^.GetPrnName;
+  UR^.PipeCodes := Config^.GetPipeCodes;
   F.Init('General System Info');
-  F.Window(3, 6, 73, 20);
+  F.Window(3, 6, 73, 22);
   F.At(2, 3, 2, 16);
   F.AddString('System Name:', UR^.SystemName, 40, 'System Name');
   F.At(4, 3, 4, 13);
@@ -82,11 +84,14 @@ Procedure DoCfgGen;
   F.AddYesNo('Mono Mode:', UR^.MonoMode, 'Mono Mode');
   F.At(14, 3, 14, 17);
   F.AddString('Printer Name:', UR^.PrnName, 20, 'Printer Name');
+  F.At(16, 3, 16, 20);
+  F.AddYesNo('Pipe Codes:', UR^.PipeCodes, 'Pipe codes (|00-|15 foreground, |16-|23 background) in screens and language prompts');
   If F.Execute Then
     Begin
     Config^.SetDirectWrite(UR^.DirectWrite);
     Config^.SetMonoMode(UR^.MonoMode);
     Config^.SetPrnName(UR^.PrnName);
+    Config^.SetPipeCodes(UR^.PipeCodes);
     Config^.SetSnowCheck(UR^.SnowCheck);
     For i := 1 to 5 Do
       Config^.SetSystemColor(i, UR^.Color[i]);

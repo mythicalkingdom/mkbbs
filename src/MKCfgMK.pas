@@ -292,6 +292,8 @@ Type MKCfgObj = Object(CfgObj)
   Procedure SetLockMinutes(LM: Word); Virtual;
   Function  GetPwdWarn: Byte; Virtual; {Days before a password expires that its owner is told (0 = no warning)}
   Procedure SetPwdWarn(PW: Byte); Virtual;
+  Function  GetPipeCodes: Boolean; Virtual;
+  Procedure SetPipeCodes(On: Boolean); Virtual;
   Function  GetBDCheck: Byte; Virtual; {Get calls between birthdate confirms}
   Procedure SetBDCheck(BD: Byte); Virtual; {Set calls between birthdate confirms}
   Function  GetPhoneCheck: Byte; Virtual; {Get calls between phone num confirms}
@@ -2879,6 +2881,22 @@ Procedure MKCfgObj.SetLockMinutes(LM: Word);
   Begin
   MKCfg^.LimitsMark := LimitsMarkValue;
   MKCfg^.LockMinutes := LM;
+  End;
+
+Function MKCfgObj.GetPipeCodes: Boolean;
+  Begin
+  GetPipeCodes := (MKCfg^.GfxMark = GfxMarkValue) And ((MKCfg^.GfxFlags And gfPipeCodes) <> 0);
+  End;
+
+Procedure MKCfgObj.SetPipeCodes(On: Boolean);
+  Begin
+  If MKCfg^.GfxMark <> GfxMarkValue Then
+    MKCfg^.GfxFlags := 0;              {a file from before: what is in the field was never used for anything}
+  MKCfg^.GfxMark := GfxMarkValue;
+  If On Then
+    MKCfg^.GfxFlags := MKCfg^.GfxFlags Or gfPipeCodes
+  Else
+    MKCfg^.GfxFlags := MKCfg^.GfxFlags And Not gfPipeCodes;
   End;
 
 Function MKCfgObj.GetPwdWarn: Byte;

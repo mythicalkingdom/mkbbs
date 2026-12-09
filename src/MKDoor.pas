@@ -326,13 +326,14 @@ Function PromptOr(N: Word; Const Default: String): String; {A prompt of the lang
 Function SysopWaiting: Boolean;        {the sysop asked for a chat, or typed a key for the chat / the page}
 Function CallerUtf8: Boolean;          {text for the caller is sent as UTF-8 (CP437 translated)}
 Function IsUtf8Screen(Const FileName: String): Boolean; {the name ends in .utf (any case): a screen written in UTF-8}
+Function ExpandPipes(S: String): String; {a prompt text with its pipe codes (|14) as the caller's colour codes: none for a caller without colours (MKPipe)}
 
 Implementation
 
 Uses
     MKVCrt,
     MKScrn,
-  MKString, MKFile, MKAvatar, MKComAbs, MKCfgAbs, MKMisc, MKDos, MKCp437, MKSgr, MKPwd;
+  MKString, MKFile, MKAvatar, MKComAbs, MKCfgAbs, MKMisc, MKDos, MKCp437, MKSgr, MKPwd, MKPipe;
 
 
 Type
@@ -795,6 +796,45 @@ Procedure DoorUser.DisplayChr (OutChr:Char);
 Var
   U8Need: Byte;                        {DisplayUtf8Byte: continuation bytes still to come}
   U8Cp: LongInt;
+
+
+Function ExpandPipes(S: String): String;
+  Var
+    i: Word;
+    R: String;
+    N: Word;
+    Attr: Byte;
+
+  Begin
+  If Pos('|', S) = 0 Then
+    Begin
+    ExpandPipes := S;
+    Exit;
+    End;
+  R := '';
+  Attr := TextAttr;
+  i := 1;
+  While i <= Length(S) Do
+    Begin
+    If (S[i] = '|') And (i + 2 <= Length(S)) And PipeDigits(S[i + 1], S[i + 2], N) Then
+      Begin
+      Attr := PipeAttr(N, Attr);
+      R := R + User.GetAttrStr(Attr);
+      Inc(i, 3);
+      End
+    Else
+      Begin
+      R := R + S[i];
+      Inc(i);
+      End;
+    If Length(R) > 240 Then
+      Begin
+      ExpandPipes := S;                  {too long for a string once the codes are expanded: left as it was}
+      Exit;
+      End;
+    End;
+  ExpandPipes := R;
+  End;
 
 
 Function IsUtf8Screen(Const FileName: String): Boolean;

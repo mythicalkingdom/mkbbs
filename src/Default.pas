@@ -228,6 +228,7 @@ Procedure SetCfgDefaults(Var DConfig: CfgObj);
   DConfig.SetLockFails(0);
   DConfig.SetLockMinutes(15);
   DConfig.SetPwdWarn(0);
+  DConfig.SetPipeCodes(False);
   DConfig.SetBDCheck(11);
   DConfig.SetPhoneCheck(7);
   DConfig.SetMinPwd(4);
