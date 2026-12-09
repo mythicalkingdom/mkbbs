@@ -10,7 +10,7 @@ Unit MKExtRun;   {Menu command 175: run an extension of the sysop for the caller
           who
           scores top 10
 
-     The program of the entry (.bas = BASIC, .pas = Pascal) runs for the caller as menu commands 169 and 170 do (the caller's terminal, Ctrl-C, locked, the interpreter's limits), with
+     The program of the entry (.bas = BASIC, .pas = Pascal, .lua = Lua) runs for the caller as menu commands 169, 170 and 177 do (the caller's terminal, Ctrl-C, locked, the interpreter's limits), with
      these differences: it can ask the BBS (HOST$ / HostCall: MKHost.pas, EXTENSIONS.md) with the capabilities of its entry, it has the commands of the session (below), it stops after the
      timeout of the entry, and it is refused to a caller whose level is under the entry's level.
 
@@ -37,7 +37,7 @@ Procedure RunHooks(Const Event, A1, A2, A3, A4: String);
 Implementation
 
 Uses MKFile, SysUtils, Classes, HostReg, MKHost, MKExtCfg, MKDoor, MKGlobT, MKCfgAbs, MKLogEnt, MKString, MKCodes, MKCp437,
-  MKBasicRun, MKPascalRun, MKComAbs;
+  MKBasicRun, MKPascalRun, MKLuaRun, MKComAbs;
 
 
 Type
@@ -208,6 +208,8 @@ Procedure Execute(Cfg: TExtCfg; E: Integer; Words: TStringList; Silent: Boolean)
   Try
     If Ext = '.bas' Then
       RunBasicExtension(Full, Host.Registry, Cfg.Entries[E].Timeout, Silent)
+    Else If Ext = '.lua' Then
+      RunLuaExtension(Full, Host.Registry, Cfg.Entries[E].Timeout, Words, Silent)
     Else
       RunPascalExtension(Full, Host.Registry, Cfg.Entries[E].Timeout, Words, Silent);
   Finally
@@ -279,9 +281,9 @@ Procedure DoExtension(Data: ShortString);
     End;
   Full := Cfg.FullPath(Cfg.Entries[E]);
   Ext := LowerCase(ExtractFileExt(Full));
-  If (Not mfFileExists(Full)) Or ((Ext <> '.bas') And (Ext <> '.pas')) Then
+  If (Not mfFileExists(Full)) Or ((Ext <> '.bas') And (Ext <> '.pas') And (Ext <> '.lua')) Then
     Begin
-    LogEntry.WriteEntry('Ext ' + Name + ': the program ' + Full + ' is not there or not a .bas / .pas file');
+    LogEntry.WriteEntry('Ext ' + Name + ': the program ' + Full + ' is not there or not a .bas / .pas / .lua file');
     Say(PromptOr(585, 'That extension is not available.'));
     Cfg.Free;
     Words.Free;
@@ -317,9 +319,9 @@ Procedure RunOneHook(Const Event, Name: String; Words: TStringList);
     Exit;                                {not for this caller: not worth a line in every log}
   Full := HookCfg.FullPath(HookCfg.Entries[E]);
   Ext := LowerCase(ExtractFileExt(Full));
-  If (Not mfFileExists(Full)) Or ((Ext <> '.bas') And (Ext <> '.pas')) Then
+  If (Not mfFileExists(Full)) Or ((Ext <> '.bas') And (Ext <> '.pas') And (Ext <> '.lua')) Then
     Begin
-    LogEntry.WriteEntry('Ext hook ' + Event + ': the program of ' + Name + ' is not there or not a .bas / .pas file');
+    LogEntry.WriteEntry('Ext hook ' + Event + ': the program of ' + Name + ' is not there or not a .bas / .pas / .lua file');
     Exit;
     End;
   Words[0] := Name;

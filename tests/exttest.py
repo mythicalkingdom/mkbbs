@@ -140,15 +140,17 @@ used = {chr(d[i * REC + 7 + 1 + 75]).upper() for i in range(1, len(d) // REC) if
 free = [k for k in 'WXYZ1234567ABCDEFGHJKLNOPQRSTUV890' if k not in used]
 keys = {}
 slot = 1
-CASES = [('who', 'who'), ('args', 'args one "two words"'), ('deny', 'deny'), ('high', 'high'), ('nothere', 'nothere'), ('loop', 'loop'), ('hang', 'hang'), ('bad', 'bad'), ('wr', 'wr'), ('kick1', 'kick1')]
-for name, data in CASES:
+CASES = [('who', 'who'), ('args', 'args one "two words"'), ('deny', 'deny'), ('high', 'high'), ('nothere', 'nothere'), ('loop', 'loop'), ('hang', 'hang'), ('bad', 'bad'), ('wr', 'wr'), ('kick1', 'kick1'), ('lua', 'lua one "two words"'), ('lualoop', 'lualoop'), ('luaerr', 'luaerr'), ('luahang', 'luahang'), ('luacmd', 'scripts\\cmd.lua a b', 177), ('luamiss', 'scripts\\nothere.lua', 177)]
+for case in CASES:
+    name, data = case[0], case[1]
+    command = case[2] if len(case) > 2 else 175
     while slot * REC < len(d) and d[slot * REC] != 0:
         slot += 1
     if (slot + 1) * REC > len(d):
         d += bytes((slot + 1) * REC - len(d))
     k = free.pop(0)
     r = bytearray(REC)
-    r[0] = 175
+    r[0] = command
     prompt = ('EXT ' + name).encode()
     r[7] = len(prompt); r[8:8 + len(prompt)] = prompt
     r[7 + 76] = ord(k)
@@ -182,6 +184,30 @@ begin
   writeln(HostCall('bbs.file ../secret'));
 end.
 ''')
+script('lua.lua', '''print("PARAMS=" .. #arg .. " " .. arg[1] .. "|" .. arg[2])
+print("ARG=" .. host.call("argc") .. " " .. host.call("arg 0") .. " " .. host.call("arg 2"))
+local w, h = term.size()
+print("NAME=" .. host.call("=bbs.user"))
+print(host.call("log.write lua extension ran"))
+print("CO=" .. tostring(pcall(coroutine.create, print)))
+print("FILE=" .. tostring(select(2, host.call("bbs.file ../secret"))))
+print("OPEN=" .. tostring(io.open("/etc/passwd")))
+print("DONE-LUA")
+''')
+script('cmd.lua', '''print("CMD=" .. arg[1] .. arg[2] .. "|" .. #arg)
+io.write("NAME? ")
+local l = io.read()
+print("LINE=" .. tostring(l))
+term.color(14)
+local k = term.readkey()
+print("KEY=" .. k)
+local ok, e = pcall(function() local t = setmetatable({}, {__index = function(t, k) return t[k] end}) return t.x end)
+print("DEEP=" .. tostring(ok) .. " " .. tostring(e))
+print("DONE-CMD")
+''')
+script('lualoop.lua', 'while true do end\n')
+script('luaerr.lua', 'print("BEFORE")\nerror("boom")\n')
+script('luahang.lua', 'print("BYE-LUA")\nterm.endsession()\nprint("AFTER-LUA")\n')
 script('deny.bas', '10 PRINT HOST$("user.list")\n')
 script('high.bas', '10 PRINT "SHOULD NOT RUN"\n')
 script('loop.bas', '10 GOTO 10\n')
@@ -210,6 +236,16 @@ caps = session:read session:control nodes:read msgs:read
 [args]
 file = scripts/args.pas
 caps = session:read log:write session:control
+[lua]
+file = scripts/lua.lua
+caps = session:read log:write session:control
+[lualoop]
+file = scripts/lualoop.lua
+timeout = 2
+[luaerr]
+file = scripts/luaerr.lua
+[luahang]
+file = scripts/luahang.lua
 [deny]
 file = scripts/deny.bas
 caps = nodes:read
@@ -266,6 +302,31 @@ try:
     check('... bbs.file with a folder in the name is refused (run-time error 300)', b'bbs.file needs the name of a text file' in x, show(x))
     check('... log.write is in the BBS log', 'Ext args: pascal extension ran' in bbslog(), bbslog()[-300:])
     c.s.sendall(b'\r'); c.until(b'Command >', 8)
+    x = run(c, 'lua', b'DONE-LUA', 12)
+    check('Lua extension: arg[] gets the arguments (a quoted one is one word), host.call (argc, arg, bbs.user, log.write)',
+          b'PARAMS=2 one|two words' in x and b'ARG=2 lua two words' in x and b'NAME=Mark May' in x, show(x))
+    check('... bbs.file with a folder in the name is refused (host.call gives nil and the text)', b'bbs.file needs the name of a text file' in x, show(x))
+    check('... no coroutines in this build, and a file outside the folder cannot be opened', b'CO=false' in x and b'OPEN=nil' in x, show(x))
+    check('... log.write is in the BBS log', 'Ext lua: lua extension ran' in bbslog(), bbslog()[-300:])
+    c.until(b'Command >', 8)
+    t0 = time.time()
+    x = run(c, 'lualoop', b'Press (Enter)', 20)
+    check('a Lua program that never ends is stopped by the timeout of its entry (2 s): the limit is said, the menu comes back', time.time() - t0 < 15 and b'Limit reached' in x, (time.time() - t0, show(x)))
+    c.s.sendall(b'\r'); c.until(b'Command >', 8)
+    x = run(c, 'luacmd', b'NAME? ', 8)
+    c.line('Zed')
+    x += c.until(b'KEY=', 8) if b'KEY=' not in x else b''
+    c.s.sendall(b'q')
+    x += c.until(b'DONE-CMD', 10)
+    check('menu command 177 runs a Lua program with parameters, io.read gets a line, term.readkey a key, runaway recursion is a catchable error',
+          b'CMD=ab|2' in x and b'LINE=Zed' in x and b'KEY=113' in x and b'DEEP=false' in x and b'stack overflow' in x, show(x))
+    c.until(b'Command >', 8)
+    x = run(c, 'luamiss', b'Press (Enter)', 8)
+    check('command 177 with a program that is not there says so, and the log too', b'Not Found' in x and 'Lua program not found' in bbslog(), show(x))
+    c.s.sendall(b'\r'); c.until(b'Command >', 8)
+    x = run(c, 'luaerr', b'Press (Enter)', 8)
+    check('a run-time error of a Lua program is shown to the caller (with the line), then Press Enter', b'BEFORE' in x and b'luaerr.lua:2: boom' in x, show(x))
+    c.s.sendall(b'\r'); c.until(b'Command >', 8)
     x = run(c, 'deny', b'Press (Enter) to continue', 8)
     check('a call outside the capabilities of the entry is an error the caller sees, and a log line', b'not allowed: user.list needs users:read' in x and 'Ext deny: refused: not allowed: user.list needs users:read' in bbslog(), (show(x), bbslog()[-200:]))
     c.s.sendall(b'\r'); c.until(b'Command >', 8)
@@ -291,6 +352,16 @@ try:
     except (socket.timeout, OSError):
         more = b'still open'
     check('bbs.hangup ends the call (the program does not go on, the connection closes)', b'BYE' in x and b'AFTER' not in x + (more if more != b'still open' else b'') and more != b'still open', (show(x), more))
+    c.close()
+    c = Caller()
+    x = run(c, 'luahang', b'BYE-LUA', 8)
+    time.sleep(2)
+    c.s.settimeout(3)
+    try:
+        more = c.s.recv(4096)
+    except (socket.timeout, OSError):
+        more = b'still open'
+    check('term.endsession ends the call from a Lua program (the program does not go on, the connection closes)', b'BYE-LUA' in x and b'AFTER-LUA' not in x + (more if more != b'still open' else b'') and more != b'still open', (show(x), more))
     c.close()
 
 

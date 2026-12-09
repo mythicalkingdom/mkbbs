@@ -456,8 +456,8 @@ Procedure CheckExtensions;
       Inc(N);
       If Not mfFileExists(P) Then
         Warn('extensions.cfg: ' + C.Entries[i].Name + ': ' + P + ' is not there')
-      Else If (Ext <> '.bas') And (Ext <> '.pas') Then
-        Warn('extensions.cfg: ' + C.Entries[i].Name + ': ' + P + ' is not a .bas or a .pas file')
+      Else If (Ext <> '.bas') And (Ext <> '.pas') And (Ext <> '.lua') Then
+        Warn('extensions.cfg: ' + C.Entries[i].Name + ': ' + P + ' is not a .bas, .pas or .lua file')
       Else If C.Entries[i].Caps = '' Then
         Info('extensions.cfg: ' + C.Entries[i].Name + ' has no capabilities: every call to the BBS is refused');
       End;
@@ -531,8 +531,8 @@ Procedure CheckExtItem(MenuName: String; Item: Integer; Key, Data: String);
     Ext := LowerCase(ExtractFileExt(P));
     If Not mfFileExists(P) Then
       Warn(Prefix + 'the program of the extension ' + Name + ' is not there: ' + P)
-    Else If (Ext <> '.bas') And (Ext <> '.pas') Then
-      Warn(Prefix + 'the program of the extension ' + Name + ' is not a .bas or a .pas file');
+    Else If (Ext <> '.bas') And (Ext <> '.pas') And (Ext <> '.lua') Then
+      Warn(Prefix + 'the program of the extension ' + Name + ' is not a .bas, .pas or .lua file');
   Finally
     C.Free;
   End;
@@ -725,7 +725,7 @@ Procedure CheckMenuFile(Name: String; Var HasLogoff: Boolean);
         174: CheckChatItem(Name, i, R.Key);
         175: CheckExtItem(Name, i, R.Key, Data);
         176: CheckApiTokenItem(Name, i, R.Key, Data);
-        169, 170:
+        169, 170, 177:
           Begin
           W := FirstWord(Data);
           If (W <> '') And Not mfFileExists(Rel(W)) Then

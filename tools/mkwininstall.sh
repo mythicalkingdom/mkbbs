@@ -26,7 +26,10 @@ if [ $BUILD = 1 ]; then
     case $p in mkapitoken) f=mkapitoktool;; mkstats) f=mkstatsrep;; mkfilelist) f=mkallfiles;; *) f=$p;; esac   # programs whose source has another name
     src=$(ls src/ | grep -i "^$f\.pas$" | head -1)
     [ -n "$src" ] || { echo "mkwininstall: no source for $p"; fail=1; continue; }
-    if tools/winfpc.sh -vewn -o$BIN/$p.exe src/$src > build/win/inst-$p.log 2>&1; then :
+    X=""
+    # mk with the Lua interpreter (../mklua, no threads) when it is there
+    if [ "$p" = mk ] && [ -f "${MKLUA:-../mklua/src}/mklua.pas" ]; then X="-dMKLUA -dMKLUA_NOTHREADS -Fu${MKLUA:-../mklua/src}"; fi
+    if tools/winfpc.sh -vewn $X -o$BIN/$p.exe src/$src > build/win/inst-$p.log 2>&1; then :
     else echo "mkwininstall: $p FAILED (build/win/inst-$p.log)"; grep -E "Error|Fatal" build/win/inst-$p.log | head -3; fail=1; fi
   done
   [ $fail = 0 ] || exit 1

@@ -4,7 +4,7 @@ A BASIC or Pascal program of yours can ask the BBS questions: who is on line, wh
 from an event.  (Scripts for callers, inside the BBS, are the menu command 175 and the hooks, below.)  This is not a door: a door is a program that runs on a caller's terminal and knows nothing of the BBS; a script is given the BBS piece by piece, and only what you allow.
 
 ```
-mk -x [-n] [-C "capabilities"] [-T seconds] [-R run dir] script.bas|script.pas [arguments]
+mk -x [-n] [-C "capabilities"] [-T seconds] [-R run dir] script.bas|script.pas|script.lua [arguments]
 ```
 
 `MK` names the BBS directory as for every program; `MKRUN` (the listener's run directory) is needed for the node list.  The script is looked for as given, then in the BBS directory.  Its output goes to standard output, `INPUT` / `ReadLn` read standard input.
@@ -22,7 +22,7 @@ who
 scores top 10
 ```
 
-The program runs **for the caller** as menu commands 169 and 170 do (their terminal, Ctrl-C, the interpreters' limits, locked), and it can ask the BBS as a script does, with the capabilities of its entry.  It also has the commands of the session:
+The program runs **for the caller** as menu commands 169, 170 and 177 do (their terminal, Ctrl-C, the interpreters' limits, locked), and it can ask the BBS as a script does, with the capabilities of its entry.  It also has the commands of the session:
 
 | command | what | capability |
 |---|---|---|
@@ -193,4 +193,4 @@ begin
 end.
 ```
 
-The interpreters are the ones of `mkbasic` and `mkpascal`: no files but the script's own folder, no shell, run-time limits (`-T`).  Run from `mklisten` as an event action, a script is just a command: `mk -x /path/script.bas`.
+The interpreters are the ones of `mkbasic`, `mkpascal` and `mklua` (Lua 5.4: `host.call(cmd)` is the call, `ext/mkbbs.lua` and `ext/who.lua` the wrapper and the example; `MKLUA.md`): no files but the script's own folder, no shell, run-time limits (`-T`).  Run from `mklisten` as an event action, a script is just a command: `mk -x /path/script.bas`.

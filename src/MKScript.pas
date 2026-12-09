@@ -34,7 +34,8 @@ Implementation
 
 Uses MKFile, MKProc, MKFdIO, MKPlat, SysUtils, Math, MKHost, MKExtCfg, MKCfgAbs, MKLogEnt, MKDoor, MKGlobT
 {$IFDEF MKBASIC}, BasicNum, BasicFiles, BasicTerm, BasicConsole, Basic{$ENDIF}
-{$IFDEF MKPASCAL}, mkp_harness, mkpascal{$ENDIF};
+{$IFDEF MKPASCAL}, mkp_harness, mkpascal{$ENDIF}
+, MKLuaRun;
 
 Var
   NodeFile: String;
@@ -182,7 +183,7 @@ Function TPasScriptTerm.HostCall(Const Cmd: RawByteString; Out Err: String): Raw
 
 Function ScriptRun(Const Script: String; ScriptArgs: TStringList; Const CapsOpt: String; TimeoutOpt: LongInt; Const RunDir: String; DryRun: Boolean): Integer;
   Var
-    Full, Text, Ext, Caps, Name: String;
+    Full, Text, Ext, Caps, Name, LuaErr: String;
     Cfg: TExtCfg;
     E: Integer;
     Timeout: LongInt;
@@ -215,9 +216,9 @@ Function ScriptRun(Const Script: String; ScriptArgs: TStringList; Const CapsOpt:
     End;
   Full := mfExpand(Full);
   Ext := LowerCase(ExtractFileExt(Full));
-  If (Ext <> '.bas') And (Ext <> '.pas') Then
+  If (Ext <> '.bas') And (Ext <> '.pas') And (Ext <> '.lua') Then
     Begin
-    Say('mk -x: ' + Script + ': a script is a .bas (BASIC) or a .pas (Pascal) file');
+    Say('mk -x: ' + Script + ': a script is a .bas (BASIC), a .pas (Pascal) or a .lua (Lua) file');
     Exit;
     End;
   If Not ReadAll(Full, Text) Then
@@ -292,6 +293,17 @@ Function ScriptRun(Const Script: String; ScriptArgs: TStringList; Const CapsOpt:
       Say('mk -x: BASIC is not built into this mk');
       Result := 2;
 {$ENDIF}
+      End
+    Else If Ext = '.lua' Then
+      Begin
+      If RunLuaScript(Full, Text, Host.Registry, Timeout, ScriptArgs, LuaErr) Then
+        Result := 0
+      Else If LuaErr <> '' Then
+        Say(LuaErr);
+      If LuaErr <> '' Then
+        LogEntry.WriteEntry('Ext ' + Name + ': ended with ' + Copy(LuaErr, 1, 200))
+      Else
+        LogEntry.WriteEntry('Ext ' + Name + ': ended');
       End
     Else
       Begin

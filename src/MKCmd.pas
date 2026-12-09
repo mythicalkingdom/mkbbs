@@ -27,7 +27,7 @@ Implementation
 Uses MKFile, MKString, MKCodes, MKPromptEsc, MKDoor, MKMenus, MKCfgAbs, MKComAbs,
   MKCFile, MKMRead, MKEnter, MKName, MKMisc, MKDos, MKShell, MKPage,
   MKQuest, MKMsgSel, MKProt, MKLogEnt, MKMiscB, MKCD, MKRCfgMK, MKLogOn,
-  MKOfflin, MKBasicRun, MKPascalRun, MKDosDoor, MKUpload, MKApiSelf, MKChat, MKExtRun,
+  MKOfflin, MKBasicRun, MKPascalRun, MKLuaRun, MKDosDoor, MKUpload, MKApiSelf, MKChat, MKExtRun,
     MKVCrt,
   Dos;
 
@@ -827,6 +827,7 @@ Procedure ProcessCmd(Item: Word);
     168: AskOffZero;                        {Ask send zero msg packets}
     169: RunBasicProgram(Menu.GetData(Item)); {Run a BASIC program (mkbasic)}
     170: RunPascalProgram(Menu.GetData(Item)); {Run a Pascal program (mkpascal)}
+    177: RunLuaProgram(Menu.GetData(Item)); {Run a Lua program (mklua)}
     171: ToggleCharset;                     {Toggle UTF-8 / CP437 text}
     173: DoUpload(Menu.GetData(Item));  {Upload files into a file area (UPLOAD-PLAN.md)}
     176: DoApiToken(Menu.GetData(Item)); {The caller's own API token (API.md "A token of your own")}

@@ -61,6 +61,13 @@ if [ $fail = 0 ]; then
     echo "wincheck: MK.pas and all its units compile for win64"
   else echo "wincheck: MK.pas FAILED for win64"; grep -E "Error|Fatal" build/win/mk.log | head -5; fail=1; fi
 fi
+# mk with the Lua interpreter built in (../mklua, without threads): the same units, and the MKLua units for win64
+LUA="${MKLUA:-../mklua/src}"
+if [ $fail = 0 ] && [ -f "$LUA/mklua.pas" ]; then
+  if MK_WIN64_UNITS="$U" tools/winfpc.sh -vewn -s -dMKLUA -dMKLUA_NOTHREADS -Fu"$LUA" src/MK.pas > build/win/mklua.log 2>&1; then
+    echo "wincheck: MK.pas with MKLua (no threads) compiles for win64"
+  else echo "wincheck: MK.pas with MKLua FAILED for win64"; grep -E "Error|Fatal" build/win/mklua.log | head -5; fail=1; fi
+fi
 # every other program (a source that starts with "Program") for win64
 if [ $fail = 0 ]; then
   n=0; bad=""

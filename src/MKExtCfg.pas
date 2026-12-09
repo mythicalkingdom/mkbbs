@@ -8,7 +8,7 @@ Unit MKExtCfg;   {extensions.cfg: the scripts the sysop gave the BBS, and what e
      extensions.cfg is a plain text file in the BBS directory, in the style of uploads.cfg: blocks in brackets, name = value, a # starts a comment.
 
        [who]                          the name of the extension (letters, digits, - and _)
-       file    = scripts/who.bas      the program (.bas = BASIC, .pas = Pascal); relative to the BBS directory
+       file    = scripts/who.bas      the program (.bas = BASIC, .pas = Pascal, .lua = Lua); relative to the BBS directory
        caps    = users:read nodes:read       what the program may ask the BBS (blanks or commas); none: nothing
        level   = 100                  menu command and hooks: the lowest security level that runs it (default 0)
        timeout = 30                   seconds the program may run (default 60; 0: none)

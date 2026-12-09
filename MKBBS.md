@@ -24,7 +24,7 @@ and in the tear line of the messages the BBS writes: `--- MK Bbs v0.2`); the Deb
   and upload replies.
 * **Doors.**  Menu command 7 runs a program with the caller's connection and writes the drop files (`DOOR.SYS`,
   `DORINFO1.DEF`, `CALLINFO.BBS`); on Linux a program can run on a pseudo terminal (with a terminal type and size that
-  match the caller) or get the connection directly.  Menu command 7 writes `DOOR32.SYS` too with `*3` in its data.  Command 172 runs a door described in `doors.cfg` (a DOS door in dosemu2, or a native one), by default in a bubblewrap sandbox (no network, a private `/tmp`, only its own directories).  Command 173 takes uploads into a file area, with tests, a virus scanner, `FILE_ID.DIZ` and a quarantine set in `uploads.cfg` (`UPLOADS.md`).  Commands 169 and 170 run a BASIC or a Pascal program inside the
+  match the caller) or get the connection directly.  Menu command 7 writes `DOOR32.SYS` too with `*3` in its data.  Command 172 runs a door described in `doors.cfg` (a DOS door in dosemu2, or a native one), by default in a bubblewrap sandbox (no network, a private `/tmp`, only its own directories).  Command 173 takes uploads into a file area, with tests, a virus scanner, `FILE_ID.DIZ` and a quarantine set in `uploads.cfg` (`UPLOADS.md`).  Commands 169, 170 and 177 run a BASIC, a Pascal or a Lua program inside the
   BBS for the caller, locked to its own directory.
 * **Chat, paging, bulletins, questionnaires.**  As the menus are set up.
 * **Events.**  `mkconfig` > Events: a time, the days, and what it does (a command, a poll / hold / free of the mailer, a hub pass), what
@@ -219,7 +219,7 @@ a few keyed items is a simple text interface: the lines say where the caller is,
   caller's connection itself, and others).  Without `*S` the program runs on a pseudo terminal.  It runs in `node<N>` below the BBS
   directory, a directory of its own for each node, where the drop files and `EXITINFO.BBS` are written.
 * **DOS doors:** menu command 172 runs a door of `doors.cfg` (a DOS door in dosemu2 with its COM port on the caller's terminal, or a native one) with no script; `tools/mkdosdoor` is the old way (`DOS-DOORS.md`).
-* **BASIC and Pascal:** commands 169 and 170 run a program for the caller inside a sandbox (`games/` has an example).
+* **BASIC, Pascal and Lua:** commands 169, 170 and 177 run a program for the caller inside a sandbox (`games/` has an example).  Lua (command 177, `MKLUA.md`) is built in when `../mklua` is there (`build.sh`); without threads, so no coroutines.
 * **Network doors:** a port of type `qwk` (`MKLISTEN.md`) is the entrance for QWK network systems.
 
 ## Testing

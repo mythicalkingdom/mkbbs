@@ -43,7 +43,21 @@ if [ -f "$PASCAL_SRC/mkpascal.pas" ]; then
 else
   echo "Pascal interpreter not found in $PASCAL_SRC (set MKPASCAL): menu command 170 will be a stub"
 fi
-fpc -B -Fusrc -FEbuild -FUbuild -vew $BASICFLAGS $PASCALFLAGS $HOSTFLAGS -omk src/MK.pas
+# menu command 177 runs Lua programs with the MKLua interpreter (a separate project): ../mklua/src or MKLUA.  Built without threads (-dMKLUA_NOTHREADS: no cthreads in mk;
+# coroutines are not available); its units are compiled on their own with their own flags into build/lua: -O2 (the evaluator is hot code) and -Cr -Ct (range and stack checks:
+# a bad index or a runaway recursion in a script is an error, not a corrupted heap or a segfault of the node; about 2x slower on arithmetic, see MKLUA.md)
+LUA_SRC="${MKLUA:-../mklua/src}"
+LUAFLAGS=""
+if [ -f "$LUA_SRC/mklua.pas" ]; then
+  mkdir -p build/lua
+  fpc -Mobjfpc -Sh -O2 -Cr -Ct -vewn -dMKLUA_NOTHREADS -Fubuild -Fu"$LUA_SRC" $HOSTFLAGS -FUbuild/lua -FEbuild/lua "$LUA_SRC/mklua.pas" > build/lua/compile.log 2>&1 \
+    || { cat build/lua/compile.log; exit 1; }
+  LUAFLAGS="-dMKLUA -dMKLUA_NOTHREADS -Fubuild/lua"
+  echo "Lua interpreter: $LUA_SRC"
+else
+  echo "Lua interpreter not found in $LUA_SRC (set MKLUA): menu command 177 will be a stub"
+fi
+fpc -B -Fusrc -FEbuild -FUbuild -vew $BASICFLAGS $PASCALFLAGS $LUAFLAGS $HOSTFLAGS -omk src/MK.pas
 fpc -B -Fusrc -FEbuild -FUbuild -vew -omklisten src/MKListen.pas
 fpc -B -Fusrc -FEbuild -FUbuild -vew -omkmon src/MKMon.pas
 fpc -B -Fusrc -FEbuild -FUbuild -vew -omkconfig src/MKConfig.pas
