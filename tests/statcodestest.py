@@ -35,6 +35,7 @@ names = ['Ann', 'Bob', 'Mark May']
 # (days ago, user, result, secs, ul, dl, ulk, dlk, msgs, hour)
 rows = [(0, 'Ann', 'ok', 600, 1, 2, 10, 20, 3, 14), (0, 'Bob', 'ok', 300, 0, 1, 0, 5, 0, 14), (0, 'Mark May', 'ok', 120, 0, 1, 0, 7, 1, 9), (0, '', 'failed', 20, 0, 0, 0, 0, 0, 3), (0, '', 'nologon', 1, 0, 0, 0, 0, 0, 3),
         (3, 'Ann', 'ok', 60, 0, 1, 0, 1, 0, 14), (3, 'Mark May', 'ok', 240, 2, 0, 30, 0, 2, 14), (40, 'Bob', 'ok', 100, 0, 0, 0, 0, 0, 20), (400, 'Ann', 'ok', 3000, 5, 5, 50, 50, 5, 14)]
+shutil.rmtree(ra + '/stats', ignore_errors=True)   # the sample BBS has real statistics of its own (live calls); the test wants only its lines of known days
 os.makedirs(ra + '/stats', exist_ok=True)
 files = {}
 for (ago, user, res, secs, ul, dl, ulk, dlk, msgs, hour) in rows:
