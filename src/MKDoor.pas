@@ -452,7 +452,10 @@ Function SendText(Ch: Char): Boolean;
   Else If Not ExtFilter.Idle(Ch) Then
     Begin                              {ESC or the rest of an ANSI sequence: colour codes for what the terminal has}
     If (Ch = #27) And (ComSession <> Nil) Then
+      Begin
       ExtFilter.Depth := TermColors(ComSession^.GetTermType);
+      ExtFilter.Syncterm := Copy(Upper(ComSession^.GetTermType), 1, 8) = 'SYNCTERM';
+      End;
     SendHeld(ExtFilter.Feed(Ch));
     SendText := True;
     Exit;
@@ -899,6 +902,11 @@ Procedure DoorUser.EndScreen;
       Begin
       ExtFilter.Ice := False;
       SendRaw(#27'[?33l');
+      End;
+    If ExtFilter.Music Then
+      Begin
+      ExtFilter.Music := False;
+      SendRaw(#27'[=0M');              {SyncTERM: Delete Line is ESC[M again}
       End;
     End;
   End;

@@ -7,7 +7,9 @@ Unit MKExtColor;   {256 colour and truecolour ANSI (ESC[38;5;nm, ESC[38;2;r;g;bm
      Art for a modern terminal can use 256 colours (SGR 38;5;n and 48;5;n) or 24 bit colours (38;2;r;g;b and 48;2;r;g;b, also written with colons).
      What a caller's terminal can show is TermColors(terminal type): 0 = 16 colours, 1 = 256, 2 = 24 bit.  ExtSgrFilter watches the text that goes out and
      writes the colour sequences for what the caller has: a colour the terminal has not is the nearest of those it has (16 colours as SGR 30-37, 90-97, 40-47, 100-107).
-     It also notes ESC[?33h / ESC[?33l (iCE colours: the blink bit is a bright background) so that the BBS can switch it off again at the end of a screen.
+     It also notes ESC[?33h / ESC[?33l (iCE colours: the blink bit is a bright background) so that the BBS can switch it off again at the end of a screen,
+     and for a SyncTERM caller it puts ESC[=2M before ANSI music (ESC[M with no parameter), which SyncTERM otherwise takes for Delete Line.  (The page cterm.html of SyncTERM
+     says 24 bit and 256 colour are there: SGR 38 / 48 with 5;n or 2;r;g;b.)
 }
 
 Interface
@@ -21,6 +23,8 @@ Type
   ExtSgrFilter = Object
     Depth: Byte;                       {what the caller has (TermColors)}
     Ice: Boolean;                      {ESC[?33h was the last of the two}
+    Syncterm: Boolean;                 {the caller's terminal is SyncTERM: ANSI music (ESC[M) needs ESC[=2M first}
+    Music: Boolean;                    {ESC[=2M was sent: EndScreen sends ESC[=0M}
     State: Byte;                       {0 text, 1 after ESC, 2 inside ESC [ ...}
     Buf: String;                       {the sequence so far}
     Procedure Init(ADepth: Byte);
@@ -151,6 +155,8 @@ Procedure ExtSgrFilter.Init(ADepth: Byte);
   Begin
   Depth := ADepth;
   Ice := False;
+  Syncterm := False;
+  Music := False;
   State := 0;
   Buf := '';
   End;
@@ -309,7 +315,12 @@ Function ExtSgrFilter.Feed(Ch: Char): String;
       Else If (Ch >= #64) And (Ch <= #126) And (Length(Buf) < 70) Then
         Begin
         S := Buf + Ch;
-        If Ch = 'm' Then
+        If (Ch = 'M') And (S = #27'[M') And Syncterm Then
+          Begin                        {SyncTERM plays ESC[M music in mode 2 only (ESC[=2M); in the other modes ESC[M is Delete Line}
+          S := #27'[=2M' + S;
+          Music := True;
+          End
+        Else If Ch = 'm' Then
           S := Rewrite(S, Depth)
         Else If (Ch = 'h') Or (Ch = 'l') Then
           If Copy(S, 1, 5) = #27'[?33' Then

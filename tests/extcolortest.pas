@@ -57,6 +57,10 @@ begin
   Run := R + F.Flush;
 end;
 
+function Run1(var Fl: ExtSgrFilter; S: String): String;
+var i: Integer; R: String;
+begin R := ''; for i := 1 to Length(S) do R := R + Fl.Feed(S[i]); Run1 := R + Fl.Flush; end;
+
 function Guarded(S: String): String;
 var i: Integer; R: String;
 begin
@@ -121,6 +125,15 @@ begin
   Check('BBS: ANSI music (ESC[MFT120O3L8CDE^N) reaches an ansi caller as it is', Sent('ansi', False, 'a' + #27'[MFT120O3L8CDE'#14'b') = 'a' + #27'[MFT120O3L8CDE'#14'b');
   Check('BBS: ... and a UTF-8 caller', Sent('xterm', True, 'a' + #27'[MFT120O3L8CDE'#14'b') = 'a' + #27'[MFT120O3L8CDE'#14'b');
   Check('BBS: ... also after a colour code and an escape that was not one', Sent('ansi', False, #27'[91m' + #27'[MBCDE'#14) = #27'[91m' + #27'[MBCDE'#14);
+
+  F.Init(0); F.Syncterm := True;
+  Check('SyncTERM: ESC[M (music) gets ESC[=2M before it', Run1(F, #27'[MFT120CDE'#14) = #27'[=2M'#27'[MFT120CDE'#14);
+  Check('SyncTERM: ESC[3M (delete lines) is left alone', Run1(F, #27'[3M') = #27'[3M');
+  F.Init(0);
+  Check('other terminals: ESC[M as it is', Run1(F, #27'[MFT120CDE'#14) = #27'[MFT120CDE'#14);
+  Check('BBS: a SyncTERM caller: ESC[=2M before the music, ESC[=0M at the end of the screen', Sent('syncterm', False, 'a' + #27'[MFCDE'#14'b') = 'a' + #27'[=2M' + #27'[MFCDE'#14'b' + #27'[=0M');
+  Check('BBS: a SyncTERM caller without music: nothing added', Sent('syncterm', False, 'ab') = 'ab');
+  Check('BBS: SyncTERM has 24 bit colour', Sent('syncterm', False, #27'[38;2;1;2;3mb') = #27'[38;2;1;2;3mb');
 
   writeln('failures: ', Fails);
   if Fails > 0 then Halt(1);

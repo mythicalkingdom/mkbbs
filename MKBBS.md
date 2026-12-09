@@ -107,7 +107,7 @@ A screen may use the colour sequences of today's terminals: `ESC[38;5;nm` / `ESC
 `38:2::r:g:b` and `38:5:n` too).  What a caller gets depends on his terminal type: `WEBSOCKET` (MKTerm), `xterm-direct`, `*truecolor`, `kitty`, `alacritty`, `wezterm`, `foot` and
 `syncterm` are 24 bit, a type with `256` in its name (`xterm-256color`) has 256 colours, everything else (`ansi`, `xterm`, `linux`, an unknown type) has 16.  A colour the terminal has not is replaced by the
 nearest one it has (16 colours as `30-37`, `90-97` and `40-47`, `100-107`), so one screen is good for every caller.  Put such art in a `.utf` or `.ans` screen as you like; the CP437 callers
-of old terminals see the 16 colour version.  `ESC[?33h` (iCE: the blink bit is a bright background) is passed on and switched off again (`ESC[?33l`) at the end of the screen.
+of old terminals see the 16 colour version.  For a SyncTERM caller the BBS sends `ESC[=2M` before ANSI music in a screen (SyncTERM takes `ESC[M` for Delete Line otherwise) and `ESC[=0M` after the screen.  `ESC[?33h` (iCE: the blink bit is a bright background) is passed on and switched off again (`ESC[?33l`) at the end of the screen.
 
 ### Pipe codes
 
