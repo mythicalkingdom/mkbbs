@@ -13,6 +13,8 @@ games\hangman.lua easy 10
 
 The parameters are `arg[1]`, `arg[2]` ... and `...`.  The program ends with its last line, `os.exit`, an error (the message with the line is shown, then Press Enter), a limit, Ctrl-C (also while it computes), or when the caller is gone (quietly).
 
+`games/wordguess.lua` is an example: a five-letter word guessing game (`games\wordguess.lua` for the word of the day, `games\wordguess.lua random` for a new word each time) that uses `io.read`, `term.color` and its two word lists (`wordguess-guesses.txt`: the 8636 five-letter words of the public-domain ENABLE list; `wordguess-answers.txt`: 2062 common ones among them, from SCOWL's common-word list; the notice is in `wordguess-NOTICE.txt`) read from its own folder.
+
 ## What a program can use
 
 * the language and the libraries of Lua 5.4: `string` (patterns, `format`, `pack`), `utf8`, `table`, `math`, `os` (time, date, clock, exit), `io` (files in the program's own folder only; `io.read` reads a line from the caller), `load`, `require` (files next to the program)
