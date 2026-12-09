@@ -262,3 +262,13 @@ test('renderer: scale to the width: whole numbers first, a fraction when it does
   assert.equal(t.canvas.style.width, '360px');
   assert.equal(t.canvas.style.imageRendering, 'pixelated');
 });
+
+test('renderer: 256-colour and truecolor cells reach the canvas as the right CSS colours', () => {
+  const t = rig();
+  t.parser.write('\x1b[38;5;196;48;2;1;2;3mX');
+  assert.deepEqual(t.r.resolve(0).slice(0, 2), ['#ff0000', '#010203']);
+  t.parser.write('\x1b[7mY');
+  assert.deepEqual(t.r.resolve(1).slice(0, 2), ['#010203', '#ff0000']);
+  t.parser.write('\x1b[?33h\x1b[0;5;48;5;100mZ');                 // iCE only brightens the 16 PC colours
+  assert.equal(t.r.resolve(2, false)[1], PALETTE[100]);
+});

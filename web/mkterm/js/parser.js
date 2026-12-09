@@ -19,7 +19,7 @@
 //   * SGR 7 (reverse) is a flag the renderer applies, so 27 can undo it
 
 import { cp437ToUnicode } from './cp437.js';
-import { FL_BLINK, FL_INVERSE, FL_CONCEAL, DEFAULT_FG, DEFAULT_BG } from './screen.js';
+import { COLOR_RGB, FL_BLINK, FL_INVERSE, FL_CONCEAL, DEFAULT_FG, DEFAULT_BG } from './screen.js';
 
 const NORMAL = 0, ESC = 1, CSI = 2, AV_ATTR = 3, AV_ROW = 4, AV_COL = 5, AV_CMD = 6, AV_REP_CHAR = 7, AV_REP_COUNT = 8, AV_ARGS = 9, AV_PATTERN = 10, MUSIC = 11;
 
@@ -151,7 +151,9 @@ export class Parser {
   beginCsi() {
     this.state = CSI;
     this.params = [];
+    this.colon = [];                                             // colon[i]: parameter i followed a ':' (sub-parameter) instead of a ';'
     this.cur = -1;
+    this.sep = false;
     this.marker = '';
     this.inter = '';
   }
@@ -162,6 +164,7 @@ export class Parser {
       if (this.cur > 65535) this.cur = 65535;
     } else if (c === 59 || c === 58) {                           // ; and : separate parameters
       this.pushParam();
+      this.sep = c === 58;
     } else if (c >= 60 && c <= 63) {                             // < = > ? private marker
       this.marker = String.fromCharCode(c);
     } else if (c >= 32 && c <= 47) {                             // intermediate bytes
@@ -195,8 +198,9 @@ export class Parser {
 
   pushParam(last = false) {
     if (last && this.cur < 0 && this.params.length === 0) return;   // no parameters at all
-    if (this.params.length < MAX_PARAMS) this.params.push(this.cur < 0 ? 0 : this.cur);
+    if (this.params.length < MAX_PARAMS) { this.params.push(this.cur < 0 ? 0 : this.cur); this.colon.push(this.sep); }
     this.cur = -1;
+    this.sep = false;
   }
 
   // parameter i, or def when it is missing or 0
@@ -268,10 +272,12 @@ export class Parser {
 
   sgr() {
     const list = this.params.length ? this.params : [0];
-    for (const n of list) {
+    for (let i = 0; i < list.length; i++) {
+      const n = list[i];
+      if (n === 38 || n === 48) { i = this.extendedColor(n === 38, list, i); continue; }
       if (n === 0) { this.fg = DEFAULT_FG; this.bg = DEFAULT_BG; this.fl = 0; }
       else if (n === 1) this.fg = this.isBasic(this.fg) ? (this.fg | 8) : this.fg;       // bold = high intensity
-      else if (n === 4) this.fg = (this.isBasic(this.fg) ? (this.fg & 8) : 0) | 1;        // underline shows as blue on a PC (ANSI.SYS, MKAvatar.pas)
+      else if (n === 4) { if (this.isBasic(this.fg)) this.fg = (this.fg & 8) | 1; }        // underline shows as blue on a PC (ANSI.SYS, MKAvatar.pas)
       else if (n === 5 || n === 6) this.fl |= FL_BLINK;
       else if (n === 7) this.fl |= FL_INVERSE;
       else if (n === 8) this.fl |= FL_CONCEAL;
@@ -285,8 +291,33 @@ export class Parser {
       else if (n === 49) this.bg = DEFAULT_BG;
       else if (n >= 90 && n <= 97) this.fg = 8 | ANSI_TO_PC[n - 90];
       else if (n >= 100 && n <= 107) this.bg = 8 | ANSI_TO_PC[n - 100];
-      // 38 / 48 (256 colours and truecolor) come in phase 3
     }
+  }
+
+  // 38 / 48: ;5;n  ;2;r;g;b  and the colon forms :5:n  :2:r:g:b  :2:colour-space:r:g:b.  Returns the index of the last parameter used.
+  // A bad or cut-off sequence changes no colour (xterm does the same); values over 255 are clamped.
+  extendedColor(isFg, list, i) {
+    const colon = this.colon;
+    const sub = i + 1 < list.length && colon[i + 1];              // the colon form: all that follow are sub-parameters
+    let end = i + 1;
+    if (sub) while (end + 1 < list.length && colon[end + 1]) end++;
+    const mode = list[i + 1];
+    const clamp = v => (v > 255 ? 255 : v);
+    let color = -1, last = i + 1;
+    if (mode === 5 && i + 2 < list.length) {
+      color = clamp(list[i + 2]);
+      last = i + 2;
+    } else if (mode === 2) {
+      let first = i + 2;
+      if (sub && end - (i + 1) >= 4) first++;                     // 38:2:colour-space:r:g:b
+      if (first + 2 <= (sub ? end : list.length - 1)) {
+        color = (COLOR_RGB | (clamp(list[first]) << 16) | (clamp(list[first + 1]) << 8) | clamp(list[first + 2])) >>> 0;
+        last = first + 2;
+      } else last = sub ? end : list.length - 1;
+    } else last = sub ? end : list.length - 1;                    // an unknown mode: the rest of the sequence is dropped (xterm)
+    if (sub && last < end) last = end;
+    if (color >= 0) { if (isFg) this.fg = color; else this.bg = color; }
+    return last;
   }
 
   // one of the 16 PC colours (an xterm palette index 16..255 or an RGB colour has no intensity bit)

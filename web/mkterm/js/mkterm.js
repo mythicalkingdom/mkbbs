@@ -7,7 +7,7 @@
 //   term.connect('wss://bbs.example.org:2325');
 //
 // options: cols (80), rows (25), cellWidth (9), cellHeight (16), avatar (false), charset ('cp437'), fit (true: scale to the width of the container, whole numbers first),
-//          font (the CSS font stack), onOpen, onClose, onError, onMusic(text, background)
+//          ice (false: the iCE colors default for each connection; the BBS can switch with ESC[?33h / l), font (the CSS font stack), onOpen, onClose, onError, onMusic(text, background)
 
 import { Screen } from './screen.js';
 import { Parser } from './parser.js';
@@ -26,6 +26,7 @@ export class MKTerm {
     container.appendChild(this.canvas);
     this.renderer = new Renderer(this.screen, this.canvas, { cellWidth: options.cellWidth, cellHeight: options.cellHeight, font: options.font || DEFAULT_FONT });
     this.socket = null;
+    this.screen.setIce(!!options.ice);
     this.parser.onReply = bytes => this.send(bytes);
     this.parser.onMusic = (text, bg) => { if (options.onMusic) options.onMusic(text, bg); };
     this.parser.onBell = () => {};
@@ -83,6 +84,7 @@ export class MKTerm {
 
   connect(url) {
     this.disconnect();
+    this.screen.setIce(!!this.options.ice);            // each connection starts with the default
     const ws = new WebSocket(url, ['binary']);
     ws.binaryType = 'arraybuffer';
     ws.onopen = () => { this.canvas.focus(); if (this.options.onOpen) this.options.onOpen(); };

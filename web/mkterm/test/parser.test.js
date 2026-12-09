@@ -2,7 +2,7 @@
 // node --test web/mkterm/test/
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Screen, FL_BLINK, FL_INVERSE, FL_CONCEAL } from '../js/screen.js';
+import { Screen, COLOR_RGB, FL_BLINK, FL_INVERSE, FL_CONCEAL } from '../js/screen.js';
 import { Parser } from '../js/parser.js';
 import { cp437ToUnicode, unicodeToCp437 } from '../js/cp437.js';
 
@@ -430,4 +430,42 @@ test('the ANSI and AVATAR screens of the sample BBS parse without trouble', { sk
     n++;
   }
   assert.ok(n > 0);
+});
+
+// ---- phase 3: 256 colours and truecolor
+
+test('SGR 38/48: 256 colours (;5;n and :5:n), truecolor (;2;r;g;b, :2:r:g:b, :2::r:g:b)', () => {
+  const colors = seq => { const s = new Screen(10, 2); new Parser(s).write(seq + 'X'); return [s.fg[0], s.bg[0]]; };
+  assert.deepEqual(colors('\x1b[38;5;196;48;5;21m'), [196, 21]);
+  assert.deepEqual(colors('\x1b[38:5:200m'), [200, 0]);
+  assert.deepEqual(colors('\x1b[38;2;18;171;60m'), [(COLOR_RGB | 0x12ab3c) >>> 0, 0]);
+  assert.deepEqual(colors('\x1b[48;2;1;2;3m'), [7, (COLOR_RGB | 0x010203) >>> 0]);
+  assert.deepEqual(colors('\x1b[38:2:18:171:60m')[0], (COLOR_RGB | 0x12ab3c) >>> 0);
+  assert.deepEqual(colors('\x1b[38:2::18:171:60m')[0], (COLOR_RGB | 0x12ab3c) >>> 0);
+  assert.deepEqual(colors('\x1b[48:2:0:1:2:3m')[1], (COLOR_RGB | 0x010203) >>> 0);
+  assert.deepEqual(colors('\x1b[38;5;300m')[0], 255);                      // clamped
+  // other attributes before and after in the same sequence still work
+  assert.deepEqual(colors('\x1b[1;38;5;100;44m'), [100, 1]);
+  assert.deepEqual(colors('\x1b[38;2;255;0;0;1m')[0], (COLOR_RGB | 0xff0000) >>> 0); // bold leaves an RGB colour alone
+});
+
+test('SGR 38/48: cut-off or bad sequences change nothing and do not swallow the next ones', () => {
+  const colors = seq => { const s = new Screen(10, 2); new Parser(s).write(seq + 'X'); return [s.fg[0], s.bg[0], s.fl[0]]; };
+  assert.deepEqual(colors('\x1b[38;5m'), [7, 0, 0]);
+  assert.deepEqual(colors('\x1b[38;2;1;2m'), [7, 0, 0]);
+  assert.deepEqual(colors('\x1b[38m'), [7, 0, 0]);
+  assert.deepEqual(colors('\x1b[38;9;5m')[2], 0);
+  assert.deepEqual(colors('\x1b[38:9m\x1b[44m'), [7, 1, 0]);
+});
+
+test('256 colour and truecolor: bold, underline, 39/49 and 0 return to the PC colours', () => {
+  const s = new Screen(10, 2), p = new Parser(s);
+  p.write('\x1b[38;5;100;1;4mA');
+  assert.equal(s.fg[0], 100);                                // no intensity or underline change on a palette colour
+  p.write('\x1b[39;49mB');
+  assert.deepEqual([s.fg[1], s.bg[1]], [7, 0]);
+  p.write('\x1b[38;2;9;9;9m\x1b[0mC');
+  assert.deepEqual([s.fg[2], s.bg[2]], [7, 0]);
+  p.write('\x1b[90;100mD');
+  assert.deepEqual([s.fg[3], s.bg[3]], [8, 8]);
 });
