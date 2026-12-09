@@ -185,7 +185,7 @@ Function Sgr16(Bg: Boolean; N: Byte): String;
   End;
 
 
-Function Rewrite(Const S: String; Depth: Byte): String;
+Function RewriteSgr(Const S: String; Depth: Byte): String;
   {S = ESC [ parameters m.  Depth 2: as it is.  Else every 38 / 48 colour (also written with colons) becomes what the caller has.}
   Var
     Val: Array[1..40] Of Integer;      {-1 = empty}
@@ -209,7 +209,7 @@ Function Rewrite(Const S: String; Depth: Byte): String;
     End;
 
   Begin
-  Rewrite := S;
+  RewriteSgr := S;
   If Depth >= 2 Then
     Exit;
   N := 0;
@@ -280,7 +280,7 @@ Function Rewrite(Const S: String; Depth: Byte): String;
       Inc(i);
       End;
     End;
-  Rewrite := #27'[' + Out + 'm';
+  RewriteSgr := #27'[' + Out + 'm';
   End;
 
 
@@ -321,7 +321,7 @@ Function ExtSgrFilter.Feed(Ch: Char): String;
           Music := True;
           End
         Else If Ch = 'm' Then
-          S := Rewrite(S, Depth)
+          S := RewriteSgr(S, Depth)
         Else If (Ch = 'h') Or (Ch = 'l') Then
           If Copy(S, 1, 5) = #27'[?33' Then
             If Length(S) = 6 Then
