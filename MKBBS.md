@@ -91,12 +91,32 @@ one JSON file (5).  Between 1 and 5 nothing is lost.
 ### Screens: `.utf`, `.avt`, `.ans`, `.asc`
 
 A screen is looked for in the text directory of the caller's language, then in that of language 1, as the first of these that is there and that the caller
-can use: `name.utf` (a caller whose terminal shows UTF-8 and who has ANSI on), `name.avt` (AVATAR on), `name.ans` (ANSI on), `name.asc`.
-The CP437 screens stay the ones every caller can get, so a BBS keeps a `.ans` or `.asc` of every screen; `.utf` is an extra for callers who can show more.
+can use: `name.utf` (a caller whose terminal shows UTF-8 and who has ANSI on), `name.avt` (AVATAR on), `name.ans` (ANSI on), then, for a caller with ANSI, `name.utf` again
+(shown in CP437, see below), and `name.asc`.
+The CP437 screens stay the ones every caller can get, so a BBS can keep a `.ans` or `.asc` of every screen; `.utf` is an extra for callers who can show more, and a screen that
+has only a `.utf` is still shown to every caller who has ANSI.
 
 A `.utf` file is plain UTF-8 text with the same ANSI colour sequences (and the same `^F` / `^K` codes) as a `.ans`: box drawing, block elements, the
 sextant and octant blocks, Braille and any other character the caller's font has.  Its bytes go to the caller as they are (they are not translated again).
 The local screen of the sysop shows what CP437 has and `?` for the rest.
+
+**A `.utf` screen for a CP437 caller.**  When a screen has no `.avt` and no `.ans` that the caller can use, and a `.utf`, the `.utf` is shown with each character turned into
+the nearest CP437 one (`MKFold`): box drawing by its arms (heavy and rounded lines become light ones), blocks, sextants, octants and Braille by how much of the cell they
+fill (a space, a shade, a half or the full block), a letter with an accent as the plain letter, typographic quotes and dashes as ASCII.  A wide character (CJK, emoji) is two `?`,
+any other character one `?`.  The colours stay.  A caller without ANSI gets the `.asc` as before, never the `.utf`.  The result is a fallback, not art: if the picture matters
+on an old terminal, make a `.ans` for it.
+
+**Making `.utf` screens.**  `mkcat -u old.ans > old.utf` turns an old screen into UTF-8 (the same picture).  A picture becomes a screen with `tools/img2utf.sh`
+(it runs `chafa`, `apt install chafa`, and ends each line with CR LF):
+
+```
+tools/img2utf.sh -w 80 -h 23 logo.png > logo.utf            # 24 bit colour, block and box drawing characters
+tools/img2utf.sh -s braille -c 256 photo.jpg > photo.utf     # finer, with Braille dots, 256 colours
+mkcat logo.utf                                               # look at it on your terminal first
+```
+
+Any text editor can make a `.utf` by hand, but keep the ANSI colour sequences, end the lines with CR LF and keep to 80 columns; classic ANSI editors (Moebius, PabloDraw, TheDraw) make
+`.ans` files, which `mkcat -u` converts.
 
 Whether a caller shows UTF-8 is known from the Telnet terminal type, from the web socket port (always UTF-8) or, for a terminal that says nothing, from a probe
 (`ESC[6n` after a test character: `mk` reads where the cursor went); `mk -UUTF8` and `mk -UCP437` (the `charset` of a `mklisten` port) fix it.

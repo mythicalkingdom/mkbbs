@@ -123,6 +123,10 @@ begin
   Check('DisplayHotFile of a .utf screen: the bytes as they are', L.Outp = Enc);
   Begin_('xterm', 0); User.DisplayStr(S);
   Check('(the same bytes through DisplayStr are translated: that is why a .utf screen has its own path)', L.Outp <> Enc);
+  Begin_('ANSI-BBS', 0); User.DisplayFile('art.utf');
+  Check('a .utf screen for a CP437 caller: each character the nearest CP437 one (Braille -> B1, double corner C9, e-acute 82, euro E)', L.Outp = #27'[1;36m'#$B1#$C9#$82' E'#27'[0m'#13#10);
+  Begin_('ANSI-BBS', 0); L.Inp := ''; User.DisplayHotFile('art.utf', 'Q');
+  Check('... DisplayHotFile too', L.Outp = #27'[1;36m'#$B1#$C9#$82' E'#27'[0m'#13#10);
   Assign(T, 'art.utf'); {$I-} Erase(T); {$I+} if IoResult <> 0 then;
 
   { input }

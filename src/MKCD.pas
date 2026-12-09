@@ -96,6 +96,9 @@ Function DirFileExpand(FileName: String): String;
   Else If ((User.GetUserAnsi) And
   (FileExist(FileName + '.ans'))) Then
     DirFileExpand := FileName + '.ans'
+  Else If ((User.GetUserAnsi) And
+  (FileExist(FileName + '.utf'))) Then
+    DirFileExpand := FileName + '.utf'       {no .avt or .ans: the UTF-8 screen, in CP437 (MKFold)}
   Else If
   (FileExist(FileName + '.asc')) Then
     DirFileExpand := FileName + '.asc'

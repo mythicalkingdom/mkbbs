@@ -380,6 +380,12 @@ Function BbsDisplayObj.ScreenFileExpand(FileName: String): String;
   Else If ((User.GetUserAnsi) And
   (FileExist(Config^.GetTxtPath(1) + FileName + '.ans'))) Then
     ScreenFileExpand := Config^.GetTxtPath(1) + FileName + '.ans'
+  Else If ((User.GetUserAnsi) And
+  (FileExist(Config^.GetTxtPath(User.GetUserLanguage) + FileName + '.utf'))) Then
+    ScreenFileExpand := Config^.GetTxtPath(User.GetUserLanguage) + FileName + '.utf'      {no .avt or .ans: the UTF-8 screen, in CP437 (MKFold)}
+  Else If ((User.GetUserAnsi) And
+  (FileExist(Config^.GetTxtPath(1) + FileName + '.utf'))) Then
+    ScreenFileExpand := Config^.GetTxtPath(1) + FileName + '.utf'
   Else If
   (FileExist(Config^.GetTxtPath(User.GetUserLanguage) + FileName + '.asc')) Then
     ScreenFileExpand := Config^.GetTxtPath(User.GetUserLanguage) + FileName + '.asc'
@@ -404,7 +410,7 @@ Function BbsDisplayObj.DisplayBbsFile(FileName: String; HotStr: String): Char;
   DInfo^.TChar := #0;
   DInfo^.DisplayError := 0;
   DInfo^.FileName := ScreenFileExpand(FileName);
-  DInfo^.Utf8 := IsUtf8Screen(DInfo^.FileName) And CallerUtf8;
+  DInfo^.Utf8 := IsUtf8Screen(DInfo^.FileName);
   User.ResetUtf8;
   If Not FileExist(DInfo^.FileName) Then
     DInfo^.DisplayError := 3000;

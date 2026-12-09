@@ -334,7 +334,7 @@ Implementation
 Uses
     MKVCrt,
     MKScrn,
-  MKString, MKFile, MKAvatar, MKComAbs, MKCfgAbs, MKMisc, MKDos, MKCp437, MKSgr, MKPwd, MKPipe, MKExtColor;
+  MKString, MKFile, MKAvatar, MKComAbs, MKCfgAbs, MKMisc, MKDos, MKCp437, MKSgr, MKPwd, MKPipe, MKExtColor, MKFold;
 
 
 Type
@@ -839,6 +839,7 @@ Procedure DoorUser.DisplayChr (OutChr:Char);
 Var
   U8Need: Byte;                        {DisplayUtf8Byte: continuation bytes still to come}
   U8Cp: LongInt;
+  U8Fold: Utf8Fold;                    {a .utf screen for a caller whose terminal shows CP437}
 
 
 Function ExpandPipes(S: String): String;
@@ -889,6 +890,7 @@ Function IsUtf8Screen(Const FileName: String): Boolean;
 Procedure DoorUser.ResetUtf8;
   Begin
   U8Need := 0;
+  U8Fold.Init;
   End;
 
 
@@ -915,8 +917,17 @@ Procedure DoorUser.EndScreen;
 Procedure DoorUser.DisplayUtf8Byte(OutChr: Char);
   Var
     B: Byte;
+    S: String;
+    i: Byte;
 
   Begin
+  If Not CallerUtf8 Then
+    Begin                                {a .utf screen, a CP437 caller: the nearest CP437 characters (MKFold)}
+    S := U8Fold.Feed(OutChr);
+    For i := 1 To Length(S) Do
+      DisplayChr(S[i]);
+    Exit;
+    End;
   If CommActive Then
     While ((Not CommSendNw(OutChr)) and UserInfo^.OK) Do
       CheckInput;
@@ -1637,8 +1648,9 @@ Procedure DoorUser.DisplayFile(FileName: String);
     Ext: String[4];
 
   Begin
-  Utf8File := IsUtf8Screen(FileName) And CallerUtf8;
+  Utf8File := IsUtf8Screen(FileName);
   U8Need := 0;
+  U8Fold.Init;
   If Not shAssign (Afile,FileName) Then;
   FileMode := fmReadOnly + fmDenyNone;
   If shReset (Afile,1) Then
@@ -1692,8 +1704,9 @@ Function DoorUser.DisplayHotFile(FileName: String; HotStr: String): Char;
 
   Begin
   HotStop := False;
-  Utf8File := IsUtf8Screen(FileName) And CallerUtf8;
+  Utf8File := IsUtf8Screen(FileName);
   U8Need := 0;
+  U8Fold.Init;
   If Not shAssign (Afile,FileName) Then;
   FileMode := fmReadOnly + fmDenyNone;
   If shReset (Afile,1) Then

@@ -164,6 +164,13 @@ try:
         r.s.close()
         ok = (UTF_TEXT in seen and b'ANSI-LOGO' not in seen) if want_utf else (b'ANSI-LOGO' in seen and b'UTF-LOGO' not in seen)
         check(name, ok, seen[-300:])
+    os.remove(txt + 'logo.ans')                  # a caller who has no .avt or .ans of the screen (and the .asc is not there)
+    os.remove(txt + 'logo.asc')
+    time.sleep(2)
+    r = Raw(24922)
+    seen = session(r, ['1;1', '1;3'])
+    r.s.close()
+    check('only a .utf of the screen, CP437 caller: it is shown in CP437 (Braille -> B1, double box C9 CD BB, e-acute 82)', b'UTF-LOGO \xb1 \xc9\xcd\xbb \x82' in seen and b'\xe2' not in seen.split(b'UTF-LOGO')[1][:20], seen[-300:])
 finally:
     lst.terminate()
     lst.wait()
