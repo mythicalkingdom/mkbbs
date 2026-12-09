@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MKTerm</title>
+  <link rel="stylesheet" href="css/mkterm.css">
+  <style>
+    body { margin: 0; background: #111; color: #ccc; font-family: sans-serif; }
+    #bar { display: flex; gap: 8px; padding: 8px; max-width: 1000px; margin: 0 auto; }
+    #bar input[type=text] { flex: 1; }
+    #term { max-width: 1000px; margin: 0 auto; }
+  </style>
+</head>
+<body>
+  <div id="bar">
+    <input id="url" type="text" placeholder="wss://your.bbs.example:2325   (or ws://, the web socket port of mklisten)">
+    <label><input id="avatar" type="checkbox"> AVATAR</label>
+    <button id="go">Connect</button>
+    <button id="demo">Demo screen</button>
+  </div>
+  <div id="term"></div>
+  <script type="module">
+    import { MKTerm } from './js/mkterm.js';
+    import { demoScreen } from './js/demo.js';
+
+    const q = new URLSearchParams(location.search);
+    const urlBox = document.getElementById('url'), avBox = document.getElementById('avatar');
+    urlBox.value = q.get('url') || '';
+    avBox.checked = q.get('avatar') === '1';
+
+    // A page of a sysop would set the address and options in the script and leave the bar out.
+    let term = new MKTerm(document.getElementById('term'), { avatar: avBox.checked });
+    term.ready.then(() => {
+      if (q.has('demo')) showDemo();
+      else if (urlBox.value) term.connect(urlBox.value);
+    });
+
+    function showDemo() {
+      term.disconnect();
+      const d = demoScreen();
+      term.write(d.cp437);
+      term.parser.charset = 'unicode';
+      for (const [prefix, text] of d.unicodeLines) { term.write(prefix); term.write(Array.from(text, c => c.codePointAt(0))); }
+      term.parser.charset = 'cp437';
+      term.write('\r\n');
+    }
+
+    document.getElementById('go').onclick = () => { term.parser.avatar = avBox.checked; term.parser.reset(); term.connect(urlBox.value); };
+    document.getElementById('demo').onclick = showDemo;
+    window.mkterm = term;
+  </script>
+</body>
+</html>

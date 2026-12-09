@@ -260,7 +260,7 @@ export class Parser {
     for (const n of this.params) {
       if (n === 7) this.screen.autowrap = on;
       else if (n === 25) this.screen.cursorVisible = on;
-      else if (n === 33) this.screen.ice = on;                  // iCE colors (SyncTERM): the blink bit is a bright background
+      else if (n === 33) this.screen.setIce(on);                  // iCE colors (SyncTERM): the blink bit is a bright background
     }
   }
 

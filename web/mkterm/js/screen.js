@@ -37,6 +37,14 @@ export class Screen {
     this.saved = { x: 0, y: 0 };
   }
 
+  // iCE colors on or off: rows that have blinking cells look different now, so everything is redrawn
+  setIce(on) {
+    if (this.ice !== on) {
+      this.ice = on;
+      this.dirty.fill(1);
+    }
+  }
+
   index(x, y) {
     return y * this.cols + x;
   }
