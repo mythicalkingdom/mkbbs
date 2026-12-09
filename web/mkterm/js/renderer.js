@@ -26,6 +26,10 @@ export class Renderer {
     this.cursorStyle = options.cursorStyle || 'underline';   // 'underline' (two lines at the bottom, as a PC) or 'block'
     this.rowBlink = new Uint8Array(screen.rows);   // rows that have blinking cells (found while drawing)
     this.cursorDrawn = null;         // {x, y} where the cursor was last painted
+    this.scrollback = options.scrollback || null;   // a Scrollback (scrollback.js)
+    this.selection = options.selection || null;     // a Selection (selection.js)
+    this.offset = 0;                 // the view is this many lines back in the scrollback (0 = the live screen)
+    this.viewDirty = false;
     this.resize();
   }
 
@@ -59,26 +63,75 @@ export class Renderer {
   // ---- colours of one cell: [foreground css, background css, glyph visible]
 
   resolve(i, blinkOn = this.blinkOn) {
-    const s = this.screen;
-    let fg = s.fg[i], bg = s.bg[i];
-    const fl = s.fl[i];
-    if ((fl & FL_BLINK) && s.ice && bg < 8) bg |= 8;           // iCE colors: the blink bit is a bright background
-    if (fl & FL_INVERSE) { const t = fg; fg = bg; bg = t; }
+    return this.resolveCell(this.screen, i, false, blinkOn);
+  }
+
+  // src: the Screen or a row of the scrollback (they have the same arrays); i: the index in its arrays; selected: shown inverted
+  resolveCell(src, i, selected, blinkOn = this.blinkOn) {
+    const ice = this.screen.ice;
+    let fg = src.fg[i], bg = src.bg[i];
+    const fl = src.fl[i];
+    if ((fl & FL_BLINK) && ice && bg < 8) bg |= 8;             // iCE colors: the blink bit is a bright background
+    if ((fl & FL_INVERSE) !== 0 !== selected) { const t = fg; fg = bg; bg = t; }
     let visible = !(fl & FL_CONCEAL);
-    if ((fl & FL_BLINK) && !s.ice && !blinkOn) visible = false;
+    if ((fl & FL_BLINK) && !ice && !blinkOn) visible = false;
     return [colorToCss(fg), colorToCss(bg), visible];
+  }
+
+  // ---- the view: which line of the scrollback + screen is shown in a row of the canvas
+
+  // scrolls the view to `offset` lines back (clamped); returns true when it moved
+  setOffset(offset) {
+    const max = this.scrollback ? this.scrollback.length : 0;
+    offset = Math.max(0, Math.min(max, Math.round(offset)));
+    if (offset === this.offset) return false;
+    this.offset = offset;
+    this.viewDirty = true;
+    return true;
+  }
+
+  // the line number (see scrollback.js) shown in canvas row y
+  lineAt(y) {
+    const sb = this.scrollback;
+    return (sb ? sb.first + sb.length : 0) - this.offset + y;
+  }
+
+  // the source of a line number: { src, base } (cell x is src.ch[base + x]), or null
+  lineSource(line) {
+    const sb = this.scrollback;
+    const live = sb ? sb.first + sb.length : 0;
+    if (line >= live) {
+      const y = line - live;
+      return y < this.screen.rows ? { src: this.screen, base: this.screen.index(0, y) } : null;
+    }
+    if (!sb || line < sb.first) return null;
+    return { src: sb.rows[line - sb.first], base: 0 };
+  }
+
+  // the text of a line as a string of cols characters (for Selection)
+  lineText(line) {
+    const l = this.lineSource(line);
+    if (!l) return null;
+    let t = '';
+    for (let x = 0; x < this.screen.cols; x++) { const c = l.src.ch[l.base + x]; t += c === 0 ? ' ' : String.fromCodePoint(c); }
+    return t;
+  }
+
+  // the selection or the scroll position changed
+  invalidate() {
+    this.viewDirty = true;
   }
 
   // ---- drawing
 
-  drawCell(x, y) {
-    const s = this.screen, ctx = this.ctx;
-    const i = s.index(x, y);
-    const [fg, bg, visible] = this.resolve(i);
+  drawCell(src, base, x, y, selected) {
+    const ctx = this.ctx;
+    const i = base + x;
+    const [fg, bg, visible] = this.resolveCell(src, i, selected, src === this.screen ? this.blinkOn : true);
     const px = x * this.cw, py = y * this.ch;
     ctx.fillStyle = bg;
     ctx.fillRect(px, py, this.cw, this.ch);
-    const cp = s.ch[i];
+    const cp = src.ch[i];
     if (!visible || cp === 0 || cp === 32) return;
     ctx.fillStyle = fg;
     const rects = glyphRects(cp, this.cw, this.ch);
@@ -93,10 +146,14 @@ export class Renderer {
     const s = this.screen;
     this.ctx.font = this.ch + 'px ' + this.font;
     this.ctx.textBaseline = 'top';
+    const line = this.lineAt(y);
+    const l = this.lineSource(line);
+    const sel = this.selection && !this.selection.empty ? this.selection : null;
     let blink = 0;
     for (let x = 0; x < s.cols; x++) {
-      this.drawCell(x, y);
-      if (s.fl[s.index(x, y)] & FL_BLINK) blink = 1;
+      if (!l) { this.ctx.fillStyle = '#000'; this.ctx.fillRect(x * this.cw, y * this.ch, this.cw, this.ch); continue; }
+      this.drawCell(l.src, l.base, x, y, sel !== null && sel.contains(line, x));
+      if (l.src.fl[l.base + x] & FL_BLINK) blink = 1;
     }
     this.rowBlink[y] = blink;
   }
@@ -104,6 +161,18 @@ export class Renderer {
   // Redraw what changed.  Returns the number of rows drawn (0: nothing to do).
   render() {
     const s = this.screen;
+    let all = false;
+    if (this.viewDirty) { all = true; this.viewDirty = false; this.cursorDrawn = null; }
+    if (this.offset > 0) {                       // scrolled back: the live screen is only on view in the last rows, no cursor
+      if (!all) {
+        let any = 0;
+        for (let y = 0; y < s.rows; y++) any |= s.dirty[y];
+        if (!any || this.offset >= s.rows) { s.dirty.fill(0); return 0; }
+        this.cursorDrawn = null;
+      }
+      all = true;
+    }
+    if (all) s.dirty.fill(1);
     // the cursor moved or went out: the row it was on is repainted; a row that is repainted anyway loses the cursor drawn in it
     if (this.cursorDrawn && (this.cursorDrawn.x !== s.x || this.cursorDrawn.y !== s.y || !s.cursorVisible)) s.dirty[this.cursorDrawn.y] = 1;
     if (this.cursorDrawn && s.dirty[this.cursorDrawn.y]) this.cursorDrawn = null;
@@ -115,7 +184,7 @@ export class Renderer {
         n++;
       }
     }
-    if (s.cursorVisible && this.cursorOn && !this.cursorDrawn) {
+    if (this.offset === 0 && s.cursorVisible && this.cursorOn && !this.cursorDrawn) {
       this.drawCursor();
       n++;
     }
