@@ -56,7 +56,8 @@ Program MKListen;
               "env":  { "NAME": "value" },     more environment
               "charset": "auto",               text for the caller: "auto" (CP437 DOS characters as UTF-8
                                                for terminals that show UTF-8: by the Telnet terminal
-                                               type; web sockets are UTF-8), "cp437" (as sent) or "utf8"
+                                               type; web sockets are UTF-8; a caller whose type says
+                                               nothing is asked with ESC[6n after a test character), "cp437" (as sent) or "utf8"
               "args": ["-L", "-X"],            extra words for the command line
               "proxy": true }                  PROXY header from stunnel comes
                                                first; needs "bind": "127.0.0.1"

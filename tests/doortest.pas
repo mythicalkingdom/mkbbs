@@ -10,6 +10,9 @@ Type
     Inp: String;
     Outp: String;
     Up: Boolean;
+    Mode: Byte;                        {the terminal's answer to ESC[6n: 0 none, 1 column 2 (UTF-8), 2 column 3 (CP437)}
+    Pending: String;
+    Wait: Word;
     Constructor Init;
     Function  GetCarrier: Boolean; Virtual;
     Procedure Hangup; Virtual;
@@ -20,14 +23,26 @@ Type
     Function  GetCommInfo: String; Virtual;
     End;
 
-Constructor LoopCom.Init; begin Inherited Init; Inp := ''; Outp := ''; Up := True; end;
+Constructor LoopCom.Init; begin Inherited Init; Inp := ''; Outp := ''; Up := True; Mode := 0; Pending := ''; Wait := 0; end;
 Function LoopCom.GetCarrier: Boolean; begin GetCarrier := Up; end;
 Procedure LoopCom.Hangup; begin Up := False; end;
-Function LoopCom.InEmpty: Boolean; begin InEmpty := Length(Inp) = 0; end;
+Function LoopCom.InEmpty: Boolean;
+  begin
+  if (Pending <> '') and (Length(Inp) = 0) then
+    begin                               {the answer arrives after the caller flushed its input}
+    if Wait > 0 then Dec(Wait) else begin Inp := Pending; Pending := ''; end;
+    end;
+  InEmpty := Length(Inp) = 0;
+  end;
 Function LoopCom.GetChar: Char;
   begin if Length(Inp) > 0 then begin GetChar := Inp[1]; Delete(Inp, 1, 1); end else GetChar := #0; end;
 Function LoopCom.PeekChar: Char; begin if Length(Inp) > 0 then PeekChar := Inp[1] else PeekChar := #0; end;
-Procedure LoopCom.SendChar(Ch: Char); begin Outp := Outp + Ch; end;
+Procedure LoopCom.SendChar(Ch: Char);
+  begin
+  Outp := Outp + Ch;
+  if (Mode > 0) and (Length(Outp) >= 4) and (Copy(Outp, Length(Outp) - 3, 4) = #27'[6n') then
+    begin Pending := #27'[1;' + Chr(49 + Mode) + 'R'; Wait := 2; end;
+  end;
 Function LoopCom.GetCommInfo: String; begin GetCommInfo := 'Loopback'; end;
 
 Type
@@ -122,6 +137,30 @@ begin
   AvStr(#22#3#22#4#22#4);
   Check('AVATAR ^V^C up, ^V^D down', (WhereX = 11) and (WhereY = 6));
   Check('not inside an escape (AVATAR)', not InAvatar);
+  { MKDoor: the character set probe (ESC[6n after a test character), for a caller whose terminal type says nothing }
+  L.Init;
+  ComSession := @L;
+  User.Init;
+  CharsetMode := 0;
+  L.Mode := 1;
+  User.DetectAnsi;
+  Check('probe: the caller answers ESC[6n (ANSI)', User.WasAnsiDetected);
+  L.Outp := '';
+  User.DetectCharset;
+  Check('probe: sends line start, C3 A9 and ESC[6n, then wipes the line', (Pos(#13#195#169#27'[6n', L.Outp) = 1) and (Copy(L.Outp, Length(L.Outp) - 3, 4) = #13#27'[K'));
+  Check('probe: column 2 = UTF-8', (ProbedCharset = 2) and CallerUtf8);
+  L.Init; ComSession := @L; User.Init; L.Mode := 2;
+  User.DetectAnsi; User.DetectCharset;
+  Check('probe: column 3 = CP437', (ProbedCharset = 1) and (Not CallerUtf8));
+  L.Init; ComSession := @L; User.Init; L.Mode := 1;
+  User.DetectAnsi; CharsetMode := 1; User.DetectCharset;
+  Check('probe: not sent when the character set is fixed (mk -U)', (ProbedCharset = 0) And (Pos(#195#169, Copy(L.Outp, 5, 200)) = 0) And (Not CallerUtf8));
+  CharsetMode := 0;
+  L.Init; ComSession := @L; User.Init; L.Mode := 0;
+  User.DetectAnsi;
+  Check('probe: no ANSI answer, no probe', (Not User.WasAnsiDetected) And (Pos(#195#169, L.Outp) = 0));
+  ProbedCharset := 0;
+
   PlayInit; Play('T120 O3 L8 CDEFG');
   Check('Play does not sound or wait', SoundHz = 0);
   { MKDoor on a loopback session }

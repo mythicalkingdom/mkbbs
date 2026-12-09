@@ -6,7 +6,7 @@
 //   await term.ready;                       // the fonts are loaded
 //   term.connect('wss://bbs.example.org:2325');
 //
-// options: cols (80), rows (25), cellWidth (9), cellHeight (16), avatar (false), charset ('cp437' or 'utf8': what the BBS sends; the page's own choice of web socket port or path), fit (true: scale to the width of the container, whole numbers first),
+// options: cols (80), rows (25), cellWidth (9), cellHeight (16), avatar (false), charset ('utf8' by default: mklisten's web socket port sends UTF-8 (CP437 translated) when its "charset" is "auto" or "utf8"; 'cp437' for a port with "charset": "cp437"), fit (true: scale to the width of the container, whole numbers first),
 //          ice (false: the iCE colors default for each connection; the BBS can switch with ESC[?33h / l), font (the CSS font stack), onOpen, onClose, onError, onMusic(text, background)
 
 import { Screen } from './screen.js';
@@ -19,7 +19,7 @@ export class MKTerm {
     this.options = options;
     this.container = container;
     this.screen = new Screen(options.cols || 80, options.rows || 25);
-    this.parser = new Parser(this.screen, { avatar: !!options.avatar, charset: options.charset || 'cp437' });
+    this.parser = new Parser(this.screen, { avatar: !!options.avatar, charset: options.charset || 'utf8' });
     this.canvas = document.createElement('canvas');
     this.canvas.className = 'mkterm-canvas';
     this.canvas.tabIndex = 0;

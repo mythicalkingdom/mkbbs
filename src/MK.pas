@@ -393,6 +393,7 @@ Else
     User.DisplayNewLine;
     User.DisplayStr(Prompts.GetString(344));
     User.DetectAnsi;
+    User.DetectCharset;
     User.DisplayStr(#13 + PadRight('',' ', Length(Prompts.GetString(344)) + 10) + #13);
     User.SetUserAnsi(User.WasAnsiDetected);
     User.ClearScreen;                     {a clean screen for the version and copyright lines}

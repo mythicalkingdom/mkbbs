@@ -24,6 +24,7 @@ Interface
 Function Cp437ToUtf8(Ch: Byte): String;
 Function Utf8ToCp437(U: Word): Byte;
 Function TermWantsUtf8(Term: String): Boolean;
+Function TermCharset(Term: String): Byte;  {0 = the type says nothing (probe the caller), 1 = CP437, 2 = UTF-8}
 
 
 Implementation
@@ -96,27 +97,33 @@ Function Starts(Const S, Prefix: String): Boolean;
   End;
 
 
-Function TermWantsUtf8(Term: String): Boolean;
+Function TermCharset(Term: String): Byte;
   {BBS terminals and PC "ANSI" terminals show CP437 themselves.  The terminal emulators of
-   today are UTF-8.  What nobody knows is left alone (CP437 as the BBS sends it).}
+   today are UTF-8.  What nobody knows is 0: the caller is asked (mk DetectCharset).}
   Var
     T: String;
 
   Begin
   T := Upper(Term);
-  TermWantsUtf8 := False;
+  TermCharset := 0;
   If T = '' Then
     Exit;
   If Starts(T, 'ANSI') Or Starts(T, 'SYNCTERM') Or Starts(T, 'PCANSI') Or Starts(T, 'IBM') Or
      Starts(T, 'CP437') Or Starts(T, 'DOS') Or Starts(T, 'NETRUNNER') Then
-    Exit;
-  If Starts(T, 'XTERM') Or Starts(T, 'VT') Or Starts(T, 'SCREEN') Or Starts(T, 'TMUX') Or
+    TermCharset := 1
+  Else If Starts(T, 'XTERM') Or Starts(T, 'VT') Or Starts(T, 'SCREEN') Or Starts(T, 'TMUX') Or
      Starts(T, 'RXVT') Or Starts(T, 'PUTTY') Or Starts(T, 'KONSOLE') Or Starts(T, 'GNOME') Or
      Starts(T, 'VTE') Or Starts(T, 'KITTY') Or Starts(T, 'ALACRITTY') Or Starts(T, 'FOOT') Or
      Starts(T, 'WEZTERM') Or Starts(T, 'ST-') Or (T = 'ST') Or Starts(T, 'LINUX') Or
      Starts(T, 'CYGWIN') Or Starts(T, 'MINTTY') Or Starts(T, 'TERMINATOR') Or
      Starts(T, 'WEBSOCKET') Or Starts(T, 'XTERM.JS') Or Starts(T, 'EMACS') Or Starts(T, 'TERMUX') Then
-    TermWantsUtf8 := True;
+    TermCharset := 2;
+  End;
+
+
+Function TermWantsUtf8(Term: String): Boolean;
+  Begin
+  TermWantsUtf8 := TermCharset(Term) = 2;
   End;
 
 

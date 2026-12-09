@@ -28,7 +28,7 @@
     const urlBox = document.getElementById('url'), avBox = document.getElementById('avatar');
     urlBox.value = q.get('url') || '';
     avBox.checked = q.get('avatar') === '1';
-    const charset = q.get('charset') === 'utf8' ? 'utf8' : 'cp437';      // what the BBS sends on this port; a sysop's page sets it in the script
+    const charset = q.get('charset') === 'cp437' ? 'cp437' : 'utf8';      // what the BBS sends on this port; a sysop's page sets it in the script
 
     // A page of a sysop would set the address and options in the script and leave the bar out.
     let term = new MKTerm(document.getElementById('term'), { avatar: avBox.checked, charset });

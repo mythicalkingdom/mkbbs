@@ -74,6 +74,7 @@ begin
   Check('a character CP437 does not have (euro sign) is 0', Utf8ToCp437($20AC) = 0);
 
   { the terminal type }
+  Check('TermCharset: 0 = unknown, 1 = CP437, 2 = UTF-8', (TermCharset('') = 0) and (TermCharset('unknown') = 0) and (TermCharset('dumb') = 0) and (TermCharset('ansi') = 1) and (TermCharset('SyncTERM') = 1) and (TermCharset('xterm') = 2) and (TermCharset('WEBSOCKET') = 2));
   Check('xterm-256color wants UTF-8', TermWantsUtf8('xterm-256color'));
   Check('XTERM, vt100, linux, PuTTY, screen, tmux want UTF-8',
     TermWantsUtf8('XTERM') and TermWantsUtf8('vt100') and TermWantsUtf8('linux') and TermWantsUtf8('PuTTY') and

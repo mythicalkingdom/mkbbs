@@ -133,6 +133,7 @@ Type DoorUser = Object
   Function  InputPwd (MaxLen:Byte): String;  {Input password}
   Procedure DetectAnsi; {Detect ansi}
   Function  WasAnsiDetected: Boolean;
+  Procedure DetectCharset;               {Ask a caller of an unknown terminal type whether it shows UTF-8 or CP437 (ESC[6n after a test character)}
   Procedure ReadUser; {Read user based on UserRecNum in ExitInfo}
   Procedure WriteUser;
   Procedure AddUser;
@@ -313,6 +314,7 @@ Function DoorPtyWanted: Boolean;       {a program is run on a pseudo terminal (a
 Var
   DoorRaw: Boolean;                    {the next DoShell gives the program the caller's connection itself (TypeSeven *S), no terminal}
   ShellError: Word;                    {what DoShell could not do: 0 = it ran the program, 2 = no such program, else the DOS error}
+  ProbedCharset: Byte;                 {what DetectCharset found: 0 = not asked or no answer, 1 = CP437, 2 = UTF-8}
   CharsetMode: Byte;                   {0 = by the terminal type, 1 = CP437 as it is, 2 = UTF-8 (mk -U, the menu command)}
   SysopChatWanted: Boolean;            {the sysop (mkmon) asked for a chat; DoChat starts at the next InputChr}
   InMultiChat: Boolean;                {the multi-node chat room is on the screen: it shows the sysop's messages itself}
@@ -355,7 +357,10 @@ Function CallerUtf8: Boolean;
         LastTerm := T;
         LastUtf8 := TermWantsUtf8(T);
         End;
-      CallerUtf8 := LastUtf8;
+      If (ProbedCharset <> 0) And (TermCharset(T) = 0) Then
+        CallerUtf8 := ProbedCharset = 2      {the terminal type said nothing: what the probe found}
+      Else
+        CallerUtf8 := LastUtf8;
       End;
     End;
   End;
@@ -1240,6 +1245,61 @@ Procedure DoorUser.DetectAnsi; {Detect ansi}
     Delay(250);
     CommFlushIn;
     End;
+  End;
+
+
+Procedure DoorUser.DetectCharset;
+  {The probe: a line start, the two bytes C3 A9 (U+00E9 in UTF-8) and a cursor position request.  A terminal that shows UTF-8 has moved one cell
+   (column 2), a CP437 terminal two (column 3: it drew two characters).  Only for a caller whose terminal type says nothing and who answers ESC[6n
+   (DetectAnsi).  No answer in 1 s: nothing is changed (CP437 as sent).  The probe is wiped from the line.}
+  Var
+    STime: LongInt;
+    Ch: Char;
+    Col, State: Word;
+    Term: String;
+
+  Begin
+  ProbedCharset := 0;
+  If (CharsetMode <> 0) Or (Not CommActive) Or (Not UserInfo^.AnsiDet) Then
+    Exit;
+  If ComSession = Nil Then
+    Term := ''
+  Else
+    Term := ComSession^.GetTermType;
+  If TermCharset(Term) <> 0 Then
+    Exit;
+  CommFlushIn;
+  SendRaw(#13#195#169#27'[6n');
+  STime := CurrentTime + 1;
+  State := 0;                            {0 = before ESC, 1 = ESC, 2 = [, 3 = row, 4 = column}
+  Col := 0;
+  While (CurrentTime <= STime) And (State < 5) Do
+    Begin
+    If Not CommInEmpty Then
+      Begin
+      Ch := CommRecv;
+      Case State Of
+        0: If Ch = #27 Then State := 1;
+        1: If Ch = '[' Then State := 2 Else State := 0;
+        2, 3: If Ch In ['0'..'9'] Then State := 3
+              Else If (Ch = ';') And (State = 3) Then State := 4
+              Else State := 0;
+        4: If Ch In ['0'..'9'] Then Col := Col * 10 + (Ord(Ch) - 48)
+           Else If (Ch = 'R') And (Col > 0) Then State := 5
+           Else State := 0;
+        End;
+      End;
+    End;
+  If State = 5 Then
+    Begin
+    If Col = 2 Then
+      ProbedCharset := 2
+    Else If Col = 3 Then
+      ProbedCharset := 1;
+    End;
+  Delay(250);
+  CommFlushIn;
+  SendRaw(#13#27'[K');
   End;
 
 
