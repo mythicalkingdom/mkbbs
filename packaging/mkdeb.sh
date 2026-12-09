@@ -6,6 +6,7 @@
 #   VERSION=1.0 packaging/mkdeb.sh          another version
 #   DEB_MAINTAINER="Name <mail>" ...        another maintainer line
 #   MKBINK=../mkbink                        the binkp mailer project: its program goes in the package when it is built there
+#   ARCH=arm64 packaging/mkdeb.sh           the arm64 package from build/arm64 (make arm64; set MKBINK to a folder without mkbink, the mailer is not cross-built here)
 #
 # The package: programs in /usr/bin, the listener unit in /usr/lib/systemd/system, /etc/mkbbs/mklisten.example.json, language files and hub profiles
 # in /usr/share/mkbbs, documentation in /usr/share/doc/mkbbs.  Needs dpkg-deb; fakeroot makes the files belong to root (without it they are
@@ -15,22 +16,23 @@ set -eu
 here=$(cd "$(dirname "$0")/.." && pwd)
 cd "$here"
 MKBINK=${MKBINK:-../mkbink}
-ARCH=$(dpkg --print-architecture)
+ARCH=${ARCH:-$(dpkg --print-architecture)}     # arm64: the programs of tools/cross-arm64.sh (make arm64) in build/arm64
+if [ "$ARCH" = arm64 ]; then BUILD=build/arm64; STRIP=aarch64-linux-gnu-strip; DEBDIR=build/deb-arm64; else BUILD=build; STRIP=strip; DEBDIR=build/deb; fi
 COMMIT=$(git rev-parse --short HEAD 2>/dev/null || echo unknown)
 VERSION=${VERSION:-0.3+git$(date +%Y%m%d).$COMMIT}
 NAME=$(git config user.name 2>/dev/null || echo "MK BBS")
 MAINTAINER=${DEB_MAINTAINER:-"$NAME <$NAME@users.noreply.github.com>"}
-STAGE=build/deb/stage
+STAGE=$DEBDIR/stage
 OUT=build/mkbbs_${VERSION}_${ARCH}.deb
 
-[ -x build/mk ] || { echo "mkdeb: build/mk is not there: run make first" >&2; exit 1; }
+[ -x $BUILD/mk ] || { echo "mkdeb: $BUILD/mk is not there: run make first (make arm64 for ARCH=arm64)" >&2; exit 1; }
 command -v dpkg-deb >/dev/null || { echo "mkdeb: dpkg-deb is needed" >&2; exit 1; }
 
-rm -rf build/deb
+rm -rf $DEBDIR
 mkdir -p "$STAGE"
 
 # the files, with the layout of a package: /usr, the unit in /usr/lib/systemd/system
-make -s -o build/.built install DESTDIR="$here/$STAGE" PREFIX=/usr UNITDIR=/usr/lib/systemd/system MKBINK="$MKBINK" SYSTEMD=auto >/dev/null
+make -s -o build/.built install BUILD=$BUILD DESTDIR="$here/$STAGE" PREFIX=/usr UNITDIR=/usr/lib/systemd/system MKBINK="$MKBINK" SYSTEMD=auto >/dev/null
 # what the package does not ship: the configuration and the log directory are made by postinst (they are not conffiles: they hold your passwords and paths)
 rm -f "$STAGE/etc/mkbbs/mklisten.json"
 rm -rf "$STAGE/var"
@@ -40,12 +42,12 @@ rmdir "$STAGE/etc/mkbbs" "$STAGE/etc" 2>/dev/null || true
 sed -i 's|file:/etc/mkbbs/mklisten.example.json|file:/usr/share/doc/mkbbs/examples/mklisten.example.json|' "$STAGE/usr/lib/systemd/system/mklisten.service"
 
 # the language files: the text, and what mklc makes of it
-mkdir -p "$STAGE/usr/share/mkbbs/lang" build/deb/lang
-cp lang/*.TXT build/deb/lang/
+mkdir -p "$STAGE/usr/share/mkbbs/lang" $DEBDIR/lang
+cp lang/*.TXT $DEBDIR/lang/
 for t in MKMENU AMERICAN ENGLISH; do
-    (cd build/deb/lang && "$here/build/mklc" "$t.TXT" >/dev/null 2>&1)
+    (cd $DEBDIR/lang && "$here/build/mklc" "$t.TXT" >/dev/null 2>&1)
 done
-cp build/deb/lang/* "$STAGE/usr/share/mkbbs/lang/"
+cp $DEBDIR/lang/* "$STAGE/usr/share/mkbbs/lang/"
 
 # the documentation and the examples
 doc="$STAGE/usr/share/doc/mkbbs"
@@ -98,7 +100,7 @@ find "$STAGE/usr/share/man" -type f -name '*.1' -exec gzip -9n {} +
 # strip the programs: the FPC binaries carry their symbols
 for f in "$STAGE"/usr/bin/*; do
     case $(file -b "$f") in
-    ELF*) strip --strip-unneeded "$f" 2>/dev/null || true ;;
+    ELF*) $STRIP --strip-unneeded "$f" 2>/dev/null || true ;;
     esac
 done
 

@@ -10,22 +10,23 @@ set -eu
 
 here=$(cd "$(dirname "$0")/.." && pwd)
 cd "$here"
-ARCH=$(dpkg --print-architecture)
+ARCH=${ARCH:-$(dpkg --print-architecture)}     # arm64: the programs of tools/cross-arm64.sh (make arm64) in build/arm64
+if [ "$ARCH" = arm64 ]; then BUILD=build/arm64; STRIP=aarch64-linux-gnu-strip; DEBDIR=build/deb-draw-arm64; else BUILD=build; STRIP=strip; DEBDIR=build/deb-draw; fi
 COMMIT=$(git rev-parse --short HEAD 2>/dev/null || echo unknown)
 VERSION=${VERSION:-0.3+git$(date +%Y%m%d).$COMMIT}
 NAME=$(git config user.name 2>/dev/null || echo "MK BBS")
 MAINTAINER=${DEB_MAINTAINER:-"$NAME <$NAME@users.noreply.github.com>"}
-STAGE=build/deb-draw/stage
+STAGE=$DEBDIR/stage
 OUT=build/mkdraw_${VERSION}_${ARCH}.deb
 
-[ -x build/mkdraw ] && [ -x build/mkcat ] || { echo "mkdeb-draw: build/mkdraw and build/mkcat are not there: run make first" >&2; exit 1; }
+[ -x $BUILD/mkdraw ] && [ -x $BUILD/mkcat ] || { echo "mkdeb-draw: $BUILD/mkdraw and $BUILD/mkcat are not there: run make first (make arm64 for ARCH=arm64)" >&2; exit 1; }
 command -v dpkg-deb >/dev/null || { echo "mkdeb-draw: dpkg-deb is needed" >&2; exit 1; }
 
-rm -rf build/deb-draw
+rm -rf $DEBDIR
 mkdir -p "$STAGE"
 
 # the files, with the layout of a package
-make -s -o build/.built install-draw DESTDIR="$here/$STAGE" PREFIX=/usr >/dev/null
+make -s -o build/.built install-draw BUILD=$BUILD DESTDIR="$here/$STAGE" PREFIX=/usr >/dev/null
 find "$STAGE/usr/share/man" -type f -name '*.1' -exec gzip -9n {} +
 
 doc="$STAGE/usr/share/doc/mkdraw"
@@ -54,7 +55,7 @@ CR
 
 # strip the programs: the FPC binaries carry their symbols
 for f in "$STAGE"/usr/bin/*; do
-    strip --strip-unneeded "$f" 2>/dev/null || true
+    $STRIP --strip-unneeded "$f" 2>/dev/null || true
 done
 
 # lintian: what FPC programs are (static, no PIE)

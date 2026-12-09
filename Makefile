@@ -10,6 +10,8 @@
 #   make deb              a Debian package, build/mkbbs_<version>_<arch>.deb (packaging/mkdeb.sh)
 #   make deb-mkdraw       the package of mkdraw and mkcat alone, build/mkdraw_<version>_<arch>.deb (packaging/mkdeb-draw.sh)
 #   make deb-mkconnect    the package of mkconnect alone, build/mkconnect_<version>_<arch>.deb (packaging/mkdeb-connect.sh)
+#   make arm64            cross-compile the programs for 64 bit ARM Linux into build/arm64 (tools/cross-arm64.sh)
+#   make deb-arm64        the three packages for arm64: build/mkbbs_, mkdraw_ and mkconnect_<version>_arm64.deb
 #   make install-connect  only mkconnect and its manual page
 #   make install-draw     only mkdraw, mkcat, their manual pages and the example codes.mkd
 #
@@ -34,6 +36,8 @@ SYSUSERSDIR ?= /usr/lib/sysusers.d
 SYSTEMD    ?= auto
 DESTDIR    ?=
 MKBINK     ?= ../mkbink
+# where the programs are (build/arm64 for the arm64 packages: tools/cross-arm64.sh)
+BUILD      ?= build
 
 # true when this install may touch the system: staging, or running as root
 PRIV = [ -n "$(DESTDIR)" ] || [ "$$(id -u)" = 0 ]
@@ -42,7 +46,7 @@ WANTSD = [ "$(SYSTEMD)" != no ] && { [ -n "$(DESTDIR)" ] || { [ "$$(id -u)" = 0 
 
 PROGRAMS = mk mklisten mkmon mkconfig mkread mkmenu mkusered mklc mklistmsgarea mknodelist mknodeidx mkcfgcvt mkbinkcfg mklower mktoss mkhatch mkbbsssh mkqwk mkqwkcfg mkcat mkdraw mkpwconv mkfreq mkevents mkbackup mkmaint mkstats mkuserpurge mkfilecheck mkfilelist mkban mkmcp mkuserpack mkapi mkapitoken mksetup mkcheck mkmsgconv mkchatctl mkconnect
 
-.PHONY: all test install install-draw install-connect uninstall clean lang deb deb-mkdraw deb-mkconnect
+.PHONY: all test install install-draw install-connect uninstall clean lang deb deb-mkdraw deb-mkconnect arm64 deb-arm64
 
 all: build/.built
 
@@ -62,21 +66,21 @@ test:
 # mkdraw and mkcat alone (what the package mkdraw has): the programs, the manual pages, the example list of screen codes
 install-draw: build/.built
 	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(PREFIX)/share/man/man1 $(DESTDIR)$(PREFIX)/share/mkdraw
-	install -m 755 build/mkdraw build/mkcat $(DESTDIR)$(BINDIR)/
+	install -m 755 $(BUILD)/mkdraw $(BUILD)/mkcat $(DESTDIR)$(BINDIR)/
 	install -m 644 man/mkdraw.1 man/mkcat.1 $(DESTDIR)$(PREFIX)/share/man/man1/
 	install -m 644 contrib/mkdraw/codes.mkd $(DESTDIR)$(PREFIX)/share/mkdraw/codes.mkd
 
 # mkconnect alone (what the package mkconnect has): the program and its manual page
 install-connect: build/.built
 	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(PREFIX)/share/man/man1
-	install -m 755 build/mkconnect $(DESTDIR)$(BINDIR)/
+	install -m 755 $(BUILD)/mkconnect $(DESTDIR)$(BINDIR)/
 	install -m 644 man/mkconnect.1 $(DESTDIR)$(PREFIX)/share/man/man1/
 
 install: build/.built
 	$(MAKE) -s -o build/.built install-draw
 	$(MAKE) -s -o build/.built install-connect
 	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(SYSCONFDIR)
-	for p in $(PROGRAMS); do install -m 755 build/$$p $(DESTDIR)$(BINDIR)/$$p; done
+	for p in $(PROGRAMS); do install -m 755 $(BUILD)/$$p $(DESTDIR)$(BINDIR)/$$p; done
 	@if [ -f $(MKBINK)/Makefile ]; then \
 	  $(MAKE) -s -C $(MKBINK) build/mkbink && install -m 755 $(MKBINK)/build/mkbink $(DESTDIR)$(BINDIR)/mkbink \
 	    && echo "installed mkbink from $(MKBINK)"; \
@@ -144,6 +148,15 @@ uninstall:
 
 deb: build/.built
 	packaging/mkdeb.sh
+
+# the programs for 64 bit ARM (tools/cross-arm64.sh), and the three packages for arm64 (the language files are compiled by the programs of this machine)
+arm64: build/.built
+	tools/cross-arm64.sh
+
+deb-arm64: arm64
+	ARCH=arm64 MKBINK=/nonexistent packaging/mkdeb.sh
+	ARCH=arm64 packaging/mkdeb-draw.sh
+	ARCH=arm64 packaging/mkdeb-connect.sh
 
 # build/mkdraw_<version>_<arch>.deb: mkdraw and mkcat for systems that have no BBS (packaging/mkdeb-draw.sh)
 deb-mkdraw: build/.built
