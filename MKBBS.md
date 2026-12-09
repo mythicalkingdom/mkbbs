@@ -101,6 +101,14 @@ The local screen of the sysop shows what CP437 has and `?` for the rest.
 Whether a caller shows UTF-8 is known from the Telnet terminal type, from the web socket port (always UTF-8) or, for a terminal that says nothing, from a probe
 (`ESC[6n` after a test character: `mk` reads where the cursor went); `mk -UUTF8` and `mk -UCP437` (the `charset` of a `mklisten` port) fix it.
 
+### 256 colours, truecolour and iCE
+
+A screen may use the colour sequences of today's terminals: `ESC[38;5;nm` / `ESC[48;5;nm` (256 colours), `ESC[38;2;r;g;bm` / `ESC[48;2;r;g;bm` (24 bit; the colon forms
+`38:2::r:g:b` and `38:5:n` too).  What a caller gets depends on his terminal type: `WEBSOCKET` (MKTerm), `xterm-direct`, `*truecolor`, `kitty`, `alacritty`, `wezterm`, `foot` and
+`syncterm` are 24 bit, a type with `256` in its name (`xterm-256color`) has 256 colours, everything else (`ansi`, `xterm`, `linux`, an unknown type) has 16.  A colour the terminal has not is replaced by the
+nearest one it has (16 colours as `30-37`, `90-97` and `40-47`, `100-107`), so one screen is good for every caller.  Put such art in a `.utf` or `.ans` screen as you like; the CP437 callers
+of old terminals see the 16 colour version.  `ESC[?33h` (iCE: the blink bit is a bright background) is passed on and switched off again (`ESC[?33l`) at the end of the screen.
+
 ### Pipe codes
 
 With the switch "Pipe Codes" on (mkconfig, or `GfxFlags` = 1 in `bbsconfig.json`; off by default) a bar and two digits in a screen or in a prompt of the language file

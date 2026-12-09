@@ -41,7 +41,7 @@ def make_ra(tag, pipes):
     old_txt = (live_txt + '/').encode()
     cfgpatch.patch(os.path.join(ra, 'config.mk'), (repo + '/bbs/').encode(), lambda s: (ra + '/').encode() if s == (src + '/').encode() else (txt.encode() if s == old_txt else s))
     for ext in ('.ans', '.asc'):
-        open(txt + 'logo' + ext, 'wb').write(b'\x1b[0mA|14B|17C|07D|24E|x F||G\r\n')
+        open(txt + 'logo' + ext, 'wb').write(b'\x1b[0mA|14B|17C|07D|24E|x F||G\r\n\x1b[38;5;196mR\x1b[48;2;0;0;255mB\x1b[?33hI\x1b[0m\r\n')
     if pipes:                                   # the switch, through the JSON form of the configuration
         env = dict(os.environ, MK=ra, MKJSON=tmp + '/j' + tag)
         os.makedirs(env['MKJSON'])
@@ -129,6 +129,7 @@ try:
     r = Raw(24931)
     off = session(r, ['1;1'])
     r.s.close()
+    check('256 colour and truecolour in the screen: a plain terminal gets 16 colours (91, 104), iCE is switched off again after the screen', b'\x1b[91mR\x1b[104mBI' in off.replace(b'\x1b[?33h', b'') and b'38;5' not in off and b'48;2' not in off and off.index(b'\x1b[?33l') > off.index(b'\x1b[?33h'), off[-500:])
     check('switch off: the codes are text (screen and prompt)', b'A|14B|17C|07D|24E|x F||G' in off and b'|11Enter your first and last name:|07' in off, off[-400:])
 finally:
     lst.terminate()

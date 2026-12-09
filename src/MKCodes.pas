@@ -432,6 +432,7 @@ Function BbsDisplayObj.DisplayBbsFile(FileName: String; HotStr: String): Char;
   Close(DInfo^.DFile);
   If IoResult <> 0 Then;
   DInfo^.Streaming := False;
+  User.EndScreen;
   If (DInfo^.State >= 5) And User.Ok And (Not DInfo^.HotStop) Then
     Begin                        {the file ended inside a pipe code: it was not one}
     User.DisplayChr('|');

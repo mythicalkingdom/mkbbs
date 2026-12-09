@@ -24,11 +24,14 @@ Type
     State: Byte;                       {0 text, 1 after ESC, 2 inside ESC [ ...}
     Num: Integer;                      {the number being read, -1 = none yet}
     Reset, Bg, Fg: Boolean;            {this sequence resets / sets a background / sets a foreground}
+    ExtMode: Byte;                     {1 = the number after a 38 / 48 (5 or 2) comes next}
+    ExtLeft: Byte;                     {numbers still to skip: they are the parts of a 256 / 24 bit colour, not SGR codes}
+    PrevSep: Char;                     {the separator before the number being read (; or :)}
     Procedure Init;
     Function  First: String;
     Function  Feed(Ch: Char): String;
     Private
-    Procedure Number;
+    Procedure Number(Sep: Char);
     End;
 
 
@@ -43,6 +46,9 @@ Procedure SgrGuardObj.Init;
   Reset := False;
   Bg := False;
   Fg := False;
+  ExtMode := 0;
+  ExtLeft := 0;
+  PrevSep := ';';
   End;
 
 
@@ -58,10 +64,38 @@ Function SgrGuardObj.First: String;
   End;
 
 
-Procedure SgrGuardObj.Number;
+Procedure SgrGuardObj.Number(Sep: Char);
+  Var
+    Before: Char;
+
   Begin
+  Before := PrevSep;
+  PrevSep := Sep;
+  If ExtLeft > 0 Then
+    Begin                              {a part of 38;5;n or 38;2;r;g;b (also with colons): not a code}
+    Dec(ExtLeft);
+    Num := -1;
+    Exit;
+    End;
+  If ExtMode = 1 Then
+    Begin
+    ExtMode := 0;
+    If Num = 5 Then
+      ExtLeft := 1
+    Else If Num = 2 Then
+      If Before = ':' Then ExtLeft := 4 Else ExtLeft := 3;
+    Num := -1;
+    Exit;
+    End;
   If Num < 0 Then
     Num := 0;                          {an empty parameter means 0}
+  If (Num = 38) Or (Num = 48) Then
+    Begin
+    ExtMode := 1;
+    If Num = 38 Then Fg := True Else Bg := True;
+    Num := -1;
+    Exit;
+    End;
   If Num = 0 Then
     Reset := True;
   If ((Num >= 40) And (Num <= 48)) Or ((Num >= 100) And (Num <= 107)) Then
@@ -85,6 +119,9 @@ Function SgrGuardObj.Feed(Ch: Char): String;
          Reset := False;
          Bg := False;
          Fg := False;
+         ExtMode := 0;
+         ExtLeft := 0;
+         PrevSep := ';';
          End
        Else
          State := 0;
@@ -96,14 +133,14 @@ Function SgrGuardObj.Feed(Ch: Char): String;
         If Num < 1000 Then
           Num := Num * 10 + Ord(Ch) - 48;
         End
-      Else If Ch = ';' Then
-        Number
+      Else If (Ch = ';') Or (Ch = ':') Then
+        Number(Ch)
       Else If (Ch >= #64) And (Ch <= #126) Then
         Begin
         State := 0;
         If Ch = 'm' Then
           Begin
-          Number;
+          Number(';');
           If Reset And Not (Bg And Fg) Then
             Begin                      {the DOS defaults: light gray on black}
             If Fg Then

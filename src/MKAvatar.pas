@@ -49,7 +49,7 @@ Const AnsiSoundOn: Boolean = True;
 Implementation
 
 
-Uses MKMusic;
+Uses MKMusic, MKExtColor;
 
 Const
   ControlCh: Set of Char = ['A','B','C','D','f','s','u','H','J','K','m',';',
@@ -71,6 +71,7 @@ Var
   AvAttr: Byte;
   AnsiParm: Array [1..MaxParms] of Byte;
   AnsiParmNo: Byte;
+  ExtR, ExtG, ExtB: Byte;
   SaveX: Byte;
   SaveY: Byte;
   InsertMode: Boolean;
@@ -206,6 +207,17 @@ Procedure AVInit;
   End;
 
 
+Procedure ExtColor(Bg: Boolean; C: Byte);          {C = 0..15 in ANSI order (1 red, 3 brown, 4 blue ...)}
+  Const
+    ToPc: Array[0..7] Of Byte = (0, 4, 2, 6, 1, 5, 3, 7);
+  Begin
+  If Bg Then
+    AvAttr := (AvAttr And $8F) Or (ToPc[C And 7] Shl 4)
+  Else
+    AvAttr := (AvAttr And $F0) Or ToPc[C And 7] Or (C And 8);
+  End;
+
+
 Procedure ColorParm(Parm:Byte);
   Var
     Temp: Word;
@@ -238,6 +250,8 @@ Procedure ColorParm(Parm:Byte);
     45: AvAttr := (AvAttr and $8F) or (Magenta shl 4);
     46: AvAttr := (AvAttr and $8F) or (Cyan shl 4);
     47: AvAttr := (AvAttr and $8F) or (LightGray shl 4);
+    90..97: ExtColor(False, Parm - 90 + 8);
+    100..107: ExtColor(True, Parm - 100 + 8);
     End;
   End;
 
@@ -337,8 +351,33 @@ Procedure ProcCtl(ch:Char);
     'm': Begin {set color attribute}
          AvState := 0;
          If AnsiParmNo > 0 Then
-           For i := 1 to AnsiParmNo Do
-             ColorParm(AnsiParm[i]);
+           Begin
+           i := 1;
+           While i <= AnsiParmNo Do
+             Begin
+             If ((AnsiParm[i] = 38) Or (AnsiParm[i] = 48)) And (i < AnsiParmNo) Then
+               Begin                    {256 / 24 bit colour: the nearest of the 16 the screen has}
+               If (AnsiParm[i + 1] = 5) And (i + 2 <= AnsiParmNo) Then
+                 Begin
+                 Index256Rgb(AnsiParm[i + 2], ExtR, ExtG, ExtB);
+                 ExtColor(AnsiParm[i] = 48, Nearest16(ExtR, ExtG, ExtB));
+                 Inc(i, 3);
+                 End
+               Else If (AnsiParm[i + 1] = 2) And (i + 4 <= AnsiParmNo) Then
+                 Begin
+                 ExtColor(AnsiParm[i] = 48, Nearest16(AnsiParm[i + 2], AnsiParm[i + 3], AnsiParm[i + 4]));
+                 Inc(i, 5);
+                 End
+               Else
+                 i := AnsiParmNo + 1;   {not understood: the rest of the sequence is dropped}
+               End
+             Else
+               Begin
+               ColorParm(AnsiParm[i]);
+               Inc(i);
+               End;
+             End;
+           End;
          TextAttr := AvAttr;
          End;
     'P': Begin {delete characters}

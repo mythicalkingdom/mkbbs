@@ -95,6 +95,7 @@ Type DoorUser = Object
   Function  CheckHot(HotStr: String): Char; {Check for hot key - #0 = none}
   Procedure DisplayChr (OutChr:Char);    {Display character remote & local}
   Procedure ResetUtf8;                   {a .utf screen starts: no UTF-8 character is half done}
+  Procedure EndScreen;                   {a screen ends: what is held back is sent, iCE colours (ESC[?33h) are switched off}
   Procedure DisplayUtf8Byte(OutChr: Char); {A byte of a .utf screen: sent to the caller as it is (it is UTF-8 already), shown on the local screen as the CP437 character it stands for}
   Procedure DisplayStr (OutStr:String);  {Display string remote & local}
   Procedure DisplayStrLn (OutStr:String);{Display string with new line}
@@ -333,7 +334,7 @@ Implementation
 Uses
     MKVCrt,
     MKScrn,
-  MKString, MKFile, MKAvatar, MKComAbs, MKCfgAbs, MKMisc, MKDos, MKCp437, MKSgr, MKPwd, MKPipe;
+  MKString, MKFile, MKAvatar, MKComAbs, MKCfgAbs, MKMisc, MKDos, MKCp437, MKSgr, MKPwd, MKPipe, MKExtColor;
 
 
 Type
@@ -373,6 +374,8 @@ Function CallerUtf8: Boolean;
 Var
   Guard: SgrGuardObj;                  {keeps the DOS colours on a terminal with its own (MKSgr)}
   GuardInit: Boolean;
+  ExtFilter: ExtSgrFilter;             {256 / 24 bit colours for what the caller's terminal has, iCE (MKExtColor)}
+  ExtInit: Boolean;
 
 
 Procedure SendRaw(Const S: String);
@@ -400,6 +403,22 @@ Procedure TrackSgr(Ch: Char);
   End;
 
 
+Procedure SendHeld(Const S: String);
+  {What the colour filter let go: each character as it is (and, for a UTF-8 caller, watched by the colour guard)}
+  Var
+    i: Word;
+
+  Begin
+  For i := 1 To Length(S) Do
+    Begin
+    While (Not CommSendNw(S[i])) And User.OK Do
+      User.CheckInput;
+    If CallerUtf8 Then
+      TrackSgr(S[i]);
+    End;
+  End;
+
+
 Function SendText(Ch: Char): Boolean;
   {One character of text for the caller: as it is, or as the UTF-8 of its CP437 meaning.  False =
    nothing was sent (the line is full), try again; a character of several bytes is sent whole.}
@@ -409,19 +428,40 @@ Function SendText(Ch: Char): Boolean;
     Sent: Boolean;
 
   Begin
+  If Not ExtInit Then
+    Begin
+    ExtFilter.Init(0);
+    ExtInit := True;
+    End;
+  If CallerUtf8 And (Not GuardInit) Then
+    Begin
+    Guard.Init;
+    GuardInit := True;
+    End;
+  If CallerUtf8 Then
+    Begin
+    Extra := Guard.First;
+    If Extra <> '' Then
+      SendRaw(Extra);
+    End;
+  If Ch >= #128 Then
+    Begin
+    If ExtFilter.State <> 0 Then
+      SendHeld(ExtFilter.Flush);       {a sequence that was not one}
+    End
+  Else If Not ExtFilter.Idle(Ch) Then
+    Begin                              {ESC or the rest of an ANSI sequence: colour codes for what the terminal has}
+    If (Ch = #27) And (ComSession <> Nil) Then
+      ExtFilter.Depth := TermColors(ComSession^.GetTermType);
+    SendHeld(ExtFilter.Feed(Ch));
+    SendText := True;
+    Exit;
+    End;
   If Not CallerUtf8 Then
     Begin
     SendText := CommSendNw(Ch);
     Exit;
     End;
-  If Not GuardInit Then
-    Begin
-    Guard.Init;
-    GuardInit := True;
-    End;
-  Extra := Guard.First;
-  If Extra <> '' Then
-    SendRaw(Extra);
   If Ch < #128 Then
     Begin
     Sent := CommSendNw(Ch);
@@ -846,6 +886,21 @@ Function IsUtf8Screen(Const FileName: String): Boolean;
 Procedure DoorUser.ResetUtf8;
   Begin
   U8Need := 0;
+  End;
+
+
+Procedure DoorUser.EndScreen;
+  Begin
+  If ExtInit Then
+    Begin
+    If ExtFilter.State <> 0 Then
+      SendHeld(ExtFilter.Flush);
+    If ExtFilter.Ice Then
+      Begin
+      ExtFilter.Ice := False;
+      SendRaw(#27'[?33l');
+      End;
+    End;
   End;
 
 
@@ -1607,6 +1662,7 @@ Procedure DoorUser.DisplayFile(FileName: String);
     Close(Afile);
     If IoResult <> 0 Then
       WriteLn(VOut, 'Error closing TxtFile');
+    EndScreen;
     End
   Else
     WriteLn(VOut, 'Cannot Open TxtFile ' + FileName);
@@ -1667,6 +1723,7 @@ Function DoorUser.DisplayHotFile(FileName: String; HotStr: String): Char;
     Close(Afile);
     If IoResult <> 0 Then
       WriteLn(VOut, 'Error closing TxtFile');
+    EndScreen;
     If HotStop Then
       DisplayHotFile := IChr
     Else
