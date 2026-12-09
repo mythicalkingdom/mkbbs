@@ -6,7 +6,7 @@
 //   await term.ready;                       // the fonts are loaded
 //   term.connect('wss://bbs.example.org:2325');
 //
-// options: cols (80), rows (25), cellWidth (9), cellHeight (16), avatar (false), charset ('cp437'), fit (true: scale to the width of the container, whole numbers first),
+// options: cols (80), rows (25), cellWidth (9), cellHeight (16), avatar (false), charset ('cp437' or 'utf8': what the BBS sends; the page's own choice of web socket port or path), fit (true: scale to the width of the container, whole numbers first),
 //          ice (false: the iCE colors default for each connection; the BBS can switch with ESC[?33h / l), font (the CSS font stack), onOpen, onClose, onError, onMusic(text, background)
 
 import { Screen } from './screen.js';

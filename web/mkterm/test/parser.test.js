@@ -469,3 +469,53 @@ test('256 colour and truecolor: bold, underline, 39/49 and 0 return to the PC co
   p.write('\x1b[90;100mD');
   assert.deepEqual([s.fg[3], s.bg[3]], [8, 8]);
 });
+
+// ---- phase 4: UTF-8
+
+test('utf8: 1 to 4 byte characters, including ones split between write calls', () => {
+  const s = new Screen(20, 2), p = new Parser(s, { charset: 'utf8' });
+  p.write(Buffer.from('aé€😀▄⣿🬀'));
+  assert.equal(s.rowText(0).trimEnd(), 'aé€😀▄⣿🬀');
+  const s2 = new Screen(20, 2), p2 = new Parser(s2, { charset: 'utf8' });
+  for (const b of Buffer.from('é€😀')) p2.write([b]);           // one byte at a time
+  assert.equal(s2.rowText(0).trimEnd(), 'é€😀');
+});
+
+test('utf8: bad input shows U+FFFD and recovers (stray continuation, overlong, surrogate, too big, cut short, F5..FF)', () => {
+  const row = bytes => { const s = new Screen(30, 2), p = new Parser(s, { charset: 'utf8' }); p.write(bytes); return s.rowText(0).trimEnd(); };
+  assert.equal(row([0x80, 0x41]), '�A');
+  assert.equal(row([0xC0, 0x80]), '��');                 // C0 is never valid, its continuation is stray
+  assert.equal(row([0xE0, 0x80, 0x80]), '�');                 // overlong NUL
+  assert.equal(row([0xC1, 0xBF]), '��');
+  assert.equal(row([0xED, 0xA0, 0x80]), '�');                 // a surrogate
+  assert.equal(row([0xF4, 0x90, 0x80, 0x80]), '�');           // above U+10FFFF
+  assert.equal(row([0xE2, 0x82, 0x41]), '�A');                // cut short by an ASCII byte
+  assert.equal(row([0xE2, 0xC3, 0xA9]), '�é');                // cut short by a new lead byte
+  assert.equal(row([0xF5, 0xFF, 0x41]), '��A');
+});
+
+test('utf8: escape sequences and controls work as usual; a character after a cut-off sequence is shown', () => {
+  const s = new Screen(20, 3), p = new Parser(s, { charset: 'utf8' });
+  p.write(Buffer.from('\x1b[1;31mé\x1b[0m\r\n€\x07\x01x'));
+  assert.equal(s.rowText(0).trimEnd(), 'é');
+  assert.equal(s.fg[0], 12);
+  assert.equal(s.rowText(1).trimEnd(), '€x');
+  p.write(Buffer.from('\x1b[é'));
+  p.write(Buffer.from('\x1bé'));
+  assert.equal(s.rowText(1).trimEnd(), '€xéé');
+});
+
+test('utf8: random bytes never throw and keep the cursor on the screen', () => {
+  let seed = 7;
+  const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) >> 8;
+  const s = new Screen(10, 4), p = new Parser(s, { charset: 'utf8' });
+  for (let i = 0; i < 20000; i++) p.write([rnd() & 255]);
+  assert.ok(s.x >= 0 && s.x < 10 && s.y >= 0 && s.y < 4);
+});
+
+test('utf8: the box-drawing and block art of an UTF-8 screen lands in the cells', () => {
+  const s = new Screen(10, 3), p = new Parser(s, { charset: 'utf8' });
+  p.write(Buffer.from('╔══╗\r\n║▀▄║\r\n╚══╝'));
+  assert.equal(s.rowText(1).trimEnd(), '║▀▄║');
+  assert.equal(s.ch[s.index(0, 0)], 0x2554);
+});

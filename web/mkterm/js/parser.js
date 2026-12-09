@@ -10,7 +10,8 @@
 //   parser.write(bytesOrString);
 //
 // Input is bytes (a Uint8Array, an array of numbers, or a string whose char codes are the bytes).  charset 'cp437' (the default) maps bytes through cp437.js;
-// charset 'unicode' takes the numbers as code points (phase 4 puts a UTF-8 decoder in front; AVATAR and music are byte oriented and only work in cp437 mode).
+// charset 'unicode' takes the numbers as code points, charset 'utf8' takes UTF-8 bytes (a streaming decoder: a character may be split between two write calls; bad bytes show U+FFFD);
+// ( AVATAR and music are byte oriented and only work in cp437 mode).
 //
 // Where this differs from the old sample or from MKAvatar.pas on purpose:
 //   * a character in the last column does not wrap until the next one comes (xterm style): an 80-column line followed by CR LF does not skip a line; options.wrap = false turns wrapping off
@@ -60,6 +61,9 @@ export class Parser {
     this.musicText = '';
     this.musicBg = false;
     this.musicFirst = true;
+    this.u8need = 0;                // UTF-8 decoder: continuation bytes still expected
+    this.u8cp = 0;                  // the code point so far
+    this.u8min = 0;                 // the smallest code point this length may encode (rejects overlong forms)
   }
 
   // ---- entry point
@@ -73,6 +77,7 @@ export class Parser {
   }
 
   feed(c) {
+    if (c >= 0x80 && this.charset === 'utf8' && (this.state === ESC || this.state === CSI)) this.state = NORMAL;   // a UTF-8 character ends a cut-off sequence and is shown
     switch (this.state) {
       case NORMAL: return this.normal(c);
       case ESC: return this.escape(c);
@@ -85,7 +90,7 @@ export class Parser {
   // ---- drawing
 
   glyph(c) {
-    if (this.charset === 'unicode') return c;
+    if (this.charset !== 'cp437') return c;
     return cp437ToUnicode[c & 255];
   }
 
@@ -97,8 +102,31 @@ export class Parser {
   blankFg() { return this.fg; }
   blankBg() { return this.bg; }
 
+  // UTF-8: returns true when the byte was taken as part of a multi-byte character (or was a bad one and has been shown as U+FFFD)
+  utf8(c) {
+    if (this.u8need > 0) {
+      if ((c & 0xC0) === 0x80) {
+        this.u8cp = (this.u8cp << 6) | (c & 0x3F);
+        if (--this.u8need === 0) {
+          const cp = this.u8cp;
+          this.print(cp < this.u8min || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF) ? 0xFFFD : cp);
+        }
+        return true;
+      }
+      this.u8need = 0;                                           // cut short: show the replacement character, then the byte is looked at again
+      this.print(0xFFFD);
+    }
+    if (c < 0x80) return false;
+    if (c >= 0xC2 && c <= 0xDF) { this.u8need = 1; this.u8cp = c & 0x1F; this.u8min = 0x80; }
+    else if (c >= 0xE0 && c <= 0xEF) { this.u8need = 2; this.u8cp = c & 0x0F; this.u8min = 0x800; }
+    else if (c >= 0xF0 && c <= 0xF4) { this.u8need = 3; this.u8cp = c & 0x07; this.u8min = 0x10000; }
+    else this.print(0xFFFD);                                     // a stray continuation byte, C0, C1, F5..FF
+    return true;
+  }
+
   normal(c) {
     const s = this.screen;
+    if (this.charset === 'utf8' && this.utf8(c)) return;
     switch (c) {
       case 7: if (this.onBell) this.onBell(); return;
       case 8: s.backspace(); return;
@@ -111,7 +139,7 @@ export class Parser {
       case 25: if (this.avatar) { this.state = AV_REP_CHAR; return; } break;  // ^Y
       default: break;
     }
-    if (this.charset === 'unicode' && c < 32) return;            // other control characters do nothing in a Unicode stream
+    if (this.charset !== 'cp437' && c < 32) return;              // other control characters do nothing in a Unicode stream
     this.print(c);
   }
 
