@@ -73,11 +73,24 @@ export function parseMusic(text, st = newMusicState(), maxNotes = 400) {
   return out;
 }
 
+// Sounds (options.waveform): 'square' (the default: the PC speaker), 'triangle' (soft, flute-like), 'sine' (pure), 'soft' (a square wave through a low-pass
+// filter with a gentler envelope: the retro character without the harshness).
+export const WAVEFORMS = ['square', 'triangle', 'sine', 'soft'];
+
+// the oscillator type, the filter cut-off (Hz, 0 = none) and the attack / release in seconds of each
+const VOICES = {
+  square: { type: 'square', cutoff: 0, attack: 0.004, release: 0.004 },
+  triangle: { type: 'triangle', cutoff: 0, attack: 0.006, release: 0.01 },
+  sine: { type: 'sine', cutoff: 0, attack: 0.006, release: 0.01 },
+  soft: { type: 'square', cutoff: 2200, attack: 0.012, release: 0.025 },
+};
+
 // Plays music strings.  Off by default (enable(true) from a click: browsers only allow sound after a user action).
 export class MusicPlayer {
   constructor(options = {}) {
     this.enabled = false;
     this.volume = options.volume === undefined ? 0.07 : options.volume;
+    this.waveform = WAVEFORMS.includes(options.waveform) ? options.waveform : 'square';
     this.maxQueue = options.maxQueue === undefined ? 30 : options.maxQueue;    // seconds of music that may be waiting: a BBS cannot queue more
     this.createContext = options.createContext || (() => new (globalThis.AudioContext || globalThis.webkitAudioContext)());
     this.ctx = null;
@@ -101,6 +114,12 @@ export class MusicPlayer {
     if (this.ctx.state === 'suspended' && this.ctx.resume) this.ctx.resume();
   }
 
+  // change the sound: from the next string on
+  setWaveform(name) {
+    if (WAVEFORMS.includes(name)) this.waveform = name;
+    return this.waveform;
+  }
+
   reset() {
     this.state = newMusicState();
     this.stop();
@@ -119,18 +138,27 @@ export class MusicPlayer {
     const ctx = this.ctx;
     let t = Math.max(this.endTime, ctx.currentTime + 0.03);
     if (t - ctx.currentTime > this.maxQueue) return 0;
+    const v = VOICES[this.waveform];
+    let filter = null;                                   // one filter for the whole string
+    if (v.cutoff > 0 && ctx.createBiquadFilter) {
+      filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = v.cutoff;
+      filter.connect(ctx.destination);
+    }
     let n = 0;
     for (const nt of notes) {
       if (nt.freq > 0 && nt.on > 0) {
         const osc = ctx.createOscillator(), gain = ctx.createGain();
-        osc.type = 'square';
+        osc.type = v.type;
         osc.frequency.value = nt.freq;
+        const att = Math.min(v.attack, nt.on / 2), rel = Math.min(v.release, nt.on / 2);
         gain.gain.setValueAtTime(0, t);
-        gain.gain.linearRampToValueAtTime(this.volume, t + 0.004);                  // a short ramp: no clicks
-        gain.gain.setValueAtTime(this.volume, Math.max(t + 0.004, t + nt.on - 0.004));
+        gain.gain.linearRampToValueAtTime(this.volume, t + att);                    // a short ramp: no clicks
+        gain.gain.setValueAtTime(this.volume, Math.max(t + att, t + nt.on - rel));
         gain.gain.linearRampToValueAtTime(0, t + nt.on);
         osc.connect(gain);
-        gain.connect(ctx.destination);
+        gain.connect(filter || ctx.destination);
         osc.start(t);
         osc.stop(t + nt.on + 0.01);
         this.nodes.add(osc);

@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Screen } from '../js/screen.js';
 import { Parser } from '../js/parser.js';
-import { parseMusic, newMusicState, MusicPlayer } from '../js/music.js';
+import { parseMusic, newMusicState, MusicPlayer, WAVEFORMS } from '../js/music.js';
 
 const near = (a, b, e = 0.01) => assert.ok(Math.abs(a - b) <= e, `${a} is not near ${b}`);
 
@@ -80,6 +80,7 @@ function fakeAudio() {
     currentTime: 10, state: 'suspended', destination: {},
     resume() { this.state = 'running'; log.push('resume'); },
     createOscillator() { const o = { frequency: {}, connect() {}, start: t => log.push(['start', t, o.frequency.value, o.type]), stop: t => log.push(['stop', t]) }; return o; },
+    createBiquadFilter() { const f = { frequency: {}, connect() { log.push(['filter', f.type, f.frequency.value]); } }; return f; },
     createGain() { return { gain: { setValueAtTime() {}, linearRampToValueAtTime() {} }, connect() {} }; },
   };
   return { ctx, log };
@@ -121,4 +122,31 @@ test('player: a BBS cannot queue more than the limit; reset restores the setting
   const bad = new MusicPlayer({ createContext: () => { throw new Error('no audio'); } });
   bad.enable(true);
   assert.equal(bad.enabled, false);
+});
+
+test('player: the waveform: square is the default; triangle and sine change the oscillator; soft is a square through a low-pass filter', () => {
+  const run = opts => {
+    const { ctx, log } = fakeAudio();
+    const pl = new MusicPlayer({ createContext: () => ctx, ...opts });
+    pl.enable(true);
+    pl.play('CD');
+    return { pl, log };
+  };
+  const types = log => [...new Set(log.filter(l => l[0] === 'start').map(l => l[3]))];
+  const d = run({});
+  assert.equal(d.pl.waveform, 'square');
+  assert.deepEqual(types(d.log), ['square']);
+  assert.equal(d.log.some(l => l[0] === 'filter'), false);
+  assert.deepEqual(types(run({ waveform: 'triangle' }).log), ['triangle']);
+  assert.deepEqual(types(run({ waveform: 'sine' }).log), ['sine']);
+  const soft = run({ waveform: 'soft' });
+  assert.deepEqual(types(soft.log), ['square']);
+  const f = soft.log.filter(l => l[0] === 'filter');
+  assert.equal(f.length, 1);                                  // one filter for the string
+  assert.deepEqual(f[0].slice(1), ['lowpass', 2200]);
+  assert.equal(run({ waveform: 'bogus' }).pl.waveform, 'square');
+  const pl = run({}).pl;
+  assert.equal(pl.setWaveform('sine'), 'sine');
+  assert.equal(pl.setWaveform('nope'), 'sine');
+  assert.deepEqual(WAVEFORMS, ['square', 'triangle', 'sine', 'soft']);
 });

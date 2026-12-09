@@ -7,7 +7,7 @@
 //   term.connect('wss://bbs.example.org:2325');
 //
 // options: cols (80), rows (25), cellWidth (9), cellHeight (16), avatar (false), charset ('utf8' by default: mklisten's web socket port sends UTF-8 (CP437 translated) when its "charset" is "auto" or "utf8"; 'cp437' for a port with "charset": "cp437"), fit (true: scale to the width of the container, whole numbers first),
-//          music (false: ANSI music is played only when switched on, with setMusic(true) from a click), scrollback (2000 lines; 0 = none), copyOnSelect (false), ice (false: the iCE colors default for each connection; the BBS can switch with ESC[?33h / l), font (the CSS font stack), onOpen, onClose, onError, onMusic(text, background)
+//          musicWaveform ('square', 'triangle', 'sine' or 'soft'), music (false: ANSI music is played only when switched on, with setMusic(true) from a click), scrollback (2000 lines; 0 = none), copyOnSelect (false), ice (false: the iCE colors default for each connection; the BBS can switch with ESC[?33h / l), font (the CSS font stack), onOpen, onClose, onError, onMusic(text, background)
 
 import { Screen } from './screen.js';
 import { Parser } from './parser.js';
@@ -46,7 +46,7 @@ export class MKTerm {
     this.socket = null;
     this.screen.setIce(!!options.ice);
     this.parser.onReply = bytes => this.send(bytes);
-    this.music = new MusicPlayer();                           // off until setMusic(true)
+    this.music = new MusicPlayer({ waveform: options.musicWaveform });                           // off until setMusic(true)
     if (options.music) this.music.enable(true);
     this.parser.onMusic = (text, bg) => { this.music.play(text); if (options.onMusic) options.onMusic(text, bg); };
     this.parser.onBell = () => {};
