@@ -24,7 +24,7 @@ overview and the steps to set it up.
   |---|---|---|
   | `telnet` | a Telnet client | negotiation handled, terminal type seen (it decides the character set with `"charset": "auto"`) |
   | `raw` | a plain TCP stream | for programs and simple terminals |
-  | `ws` | a web socket (a browser terminal) | text is UTF-8; for `wss://` use `"tls": true` or put `stunnel` in front |
+  | `ws` | a web socket (a browser terminal: MKTerm, `web/mkterm`, installed in `share/mkbbs/mkterm`) | text is UTF-8; for `wss://` use `"tls": true` or put `stunnel` in front |
   | `qwk` | a QWK network system or script | `mk -Q`: `Login:`, `Password:`, then `QWK:` with D, U, B, Q; only users with the QWK Node flag may enter |
   | `sysop` | the sysop, not a caller | opens the monitor `mkmon` (see below) |
   | `api` | a program or script of the sysop | the read only JSON API: `mkapi` answers one HTTP request per connection (`API-PLAN.md`); needs a token (`mkapitoken`); on `127.0.0.1` by default, TLS (`"tls": true`) for any other address, `"insecure": true` to say you know; bad tokens count for the login guard |

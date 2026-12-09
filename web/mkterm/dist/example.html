@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>My BBS</title>
+  <style>body { margin: 0; background: #111; color: #ccc; font-family: sans-serif; } #bbs { max-width: 1000px; margin: 0 auto; }</style>
+</head>
+<body>
+  <!-- the address is the web socket port of mklisten ("type": "ws"); a page served over https needs wss:// -->
+  <div id="bbs" data-mkterm="wss://bbs.example.org:2325" data-controls></div>
+  <script src="mkterm.js"></script>
+</body>
+</html>

@@ -1,6 +1,7 @@
 {
   "name": "mkterm",
   "private": true,
+  "version": "0.1.0",
   "type": "module",
   "description": "MKTerm: a browser terminal for the MK BBS web socket port (see ../../MKTERM-PLAN.md)",
   "license": "GPL-3.0-or-later"

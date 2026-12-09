@@ -90,6 +90,9 @@ install: build/.built
 	install -m 644 hubs/*.scr $(DESTDIR)$(PREFIX)/share/mkbbs/hubs/
 	install -d $(DESTDIR)$(PREFIX)/share/mkbbs/ssh
 	install -m 644 contrib/ssh/* $(DESTDIR)$(PREFIX)/share/mkbbs/ssh/
+	install -d $(DESTDIR)$(PREFIX)/share/mkbbs/mkterm/fonts
+	install -m 644 web/mkterm/dist/mkterm.js web/mkterm/dist/example.html web/mkterm/README.md $(DESTDIR)$(PREFIX)/share/mkbbs/mkterm/
+	install -m 644 web/mkterm/dist/fonts/* $(DESTDIR)$(PREFIX)/share/mkbbs/mkterm/fonts/
 	install -d $(DESTDIR)$(PREFIX)/share/mkbbs/qwk
 	install -m 755 contrib/qwk/*.sh $(DESTDIR)$(PREFIX)/share/mkbbs/qwk/
 	install -m 644 mklisten.example.json $(DESTDIR)$(SYSCONFDIR)/mklisten.example.json
@@ -134,7 +137,7 @@ uninstall:
 	for p in $(PROGRAMS) mkbink mkdosdoor; do rm -f $(DESTDIR)$(BINDIR)/$$p; done
 	rm -f $(DESTDIR)$(SYSCONFDIR)/mklisten.example.json
 	rm -f $(DESTDIR)$(PREFIX)/share/man/man1/mkdraw.1 $(DESTDIR)$(PREFIX)/share/man/man1/mkcat.1 $(DESTDIR)$(PREFIX)/share/man/man1/mkconnect.1
-	rm -rf $(DESTDIR)$(PREFIX)/share/mkdraw
+	rm -rf $(DESTDIR)$(PREFIX)/share/mkdraw $(DESTDIR)$(PREFIX)/share/mkbbs/mkterm
 	rm -f $(DESTDIR)$(UNITDIR)/mklisten.service $(DESTDIR)$(SYSUSERSDIR)/mkbbs.conf
 	@if [ -z "$(DESTDIR)" ] && [ "$$(id -u)" = 0 ] && command -v systemctl >/dev/null 2>&1; then systemctl daemon-reload; fi
 	@echo "removed the programs and the unit; $(DESTDIR)$(SYSCONFDIR)/mklisten.json, $(DESTDIR)$(LOGDIR) and the $(MKUSER) user are left alone"

@@ -1,0 +1,11 @@
+Fonts used by MKTerm
+====================
+
+Px437IBMVGA9.woff
+  "Px437 IBM VGA9", outline (vector) version (c) 2015 VileR, from "The Ultimate Oldschool PC Font Pack" (https://int10h.org/oldschool-pc-fonts/).
+  Licence: Creative Commons Attribution-ShareAlike 4.0 International (https://creativecommons.org/licenses/by-sa/4.0/).
+  The file is used unmodified (it is the WOFF form of the font as distributed).  The licence covers the font file itself, not the pages and programs that use it.
+
+unscii-16.woff
+  UNSCII 16 by Viznut (https://github.com/viznut/unscii, fontfiles/unscii-16.woff).  Public domain / CC0.
+  This is the plain build ("unscii-16"), not "unscii-16-full", which contains GPL-licensed Unifont glyphs.

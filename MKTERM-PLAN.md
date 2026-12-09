@@ -25,7 +25,7 @@ the ANSI music state machine plays nothing, cells filled with the measured glyph
    Wide characters (CJK, emoji) are optional.
 5. **Scrollback and copy / paste.**  A scrollback buffer with a scroll bar, wheel and page keys; selection with the mouse and copy as text (CP437 mapped to Unicode); paste.
 6. **ANSI music and extras.**  (Built 2026-12-09: `js/music.js`; **off by default**, switched on with `term.setMusic(true)` from a click; the touch keyboard and the SyncTERM extras are not built.)  The `ESC[M ... ^N` music strings (tempo, octave, length, notes, pause) played with Web Audio square-wave oscillators (the Connect click unlocks sound; a mute button); cursor save / restore, scroll regions if needed, touch keyboard; later SyncTERM extras (palette, font switch) if wanted.
-7. **Packaging.**  A page and one script, `data-` attributes or a small config for the URL, a README for sysops (how to add it to an existing site, `wss` with a certificate), the font notice, `make` / `build.sh` step.
+7. **Packaging.**  (Built 2026-12-09: `tools/bundle.js` makes `dist/` (one script, fonts, example page, committed; a test fails when it is stale); `data-mkterm` attributes; README for sysops; `make install` copies it to `share/mkbbs/mkterm`; checked end to end in Chrome against a real `mklisten` + `mk`.)  A page and one script, `data-` attributes or a small config for the URL, a README for sysops (how to add it to an existing site, `wss` with a certificate), the font notice, `make` / `build.sh` step.
 
 ## Related
 
