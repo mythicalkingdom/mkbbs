@@ -612,5 +612,12 @@ fi
 }
 lane B par_12
 lanewait
+# MKTerm (web/mkterm, the browser terminal): the parser and screen tests, when node is there (MKTERM-PLAN.md)
+if command -v node > /dev/null 2>&1; then
+  (cd web/mkterm && node --test "test/*.test.js" 2>&1 | grep -E "^(✔|✖|ℹ (tests|pass|fail|skipped))" | sed 's/^✔/ok   mkterm:/; s/^✖/FAIL mkterm:/' | tee ../../build/mktermresult.txt)
+  if grep -q "^FAIL" build/mktermresult.txt; then exit 1; fi
+else
+  echo "skip: no node, the MKTerm tests were not run"
+fi
 # nothing of the live sample and nothing of the snapshot may have changed during the run
 if [ -f build/fixture/live.json ]; then python3 tests/fixture.py verify; fi
