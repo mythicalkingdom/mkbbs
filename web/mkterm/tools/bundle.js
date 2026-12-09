@@ -56,13 +56,54 @@ export const EXAMPLE = `<!DOCTYPE html>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>My BBS</title>
-  <style>body { margin: 0; background: #111; color: #ccc; font-family: sans-serif; } #bbs { max-width: 1000px; margin: 0 auto; }</style>
+  <title>My BBS - in your browser</title>
+  <style>
+    /* The page around the terminal is yours: change it as you like.  MKTerm only needs the element with data-mkterm. */
+    body { margin: 0; background: #0d0d12; color: #c8c8d0; font: 16px/1.5 system-ui, sans-serif; }
+    header, main, footer { max-width: 1000px; margin: 0 auto; padding: 0 12px; }
+    h1 { margin: 20px 0 4px; font-size: 1.6em; color: #fff; }
+    p.lead { margin: 0 0 16px; color: #9a9aa8; }
+    #bbs { margin: 0 auto 12px; }          /* the terminal fills the width of this element, up to the width of the page */
+    footer { padding-top: 12px; padding-bottom: 24px; font-size: 0.85em; color: #7a7a88; }
+    a { color: #7fb4ff; }
+    noscript { display: block; padding: 12px; background: #402; color: #fcd; }
+  </style>
 </head>
 <body>
-  <!-- the address is the web socket port of mklisten ("type": "ws"); a page served over https needs wss:// -->
-  <div id="bbs" data-mkterm="wss://bbs.example.org:2325" data-controls></div>
+  <header>
+    <h1>My BBS</h1>
+    <p class="lead">Call the board from your browser: click the screen and type.  Reach the same BBS with a Telnet or SSH program at <code>bbs.example.org</code>.</p>
+  </header>
+
+  <main>
+    <!--
+      The terminal.  The value of data-mkterm is the web socket address of the mklisten port ("type": "ws").
+        - a page that is served over https must use wss:// (a browser refuses ws:// there); for a test on your own machine ws://127.0.0.1:2325 is fine
+        - data-controls adds a Connect / Disconnect button and the switch for ANSI music (off until a caller ticks it)
+      More attributes (all optional):  data-charset="cp437"  data-avatar  data-ice  data-cols="80" data-rows="25"  data-scrollback="2000"
+                                       data-copy-on-select  data-music-waveform="soft"  data-autoconnect="false"
+    -->
+    <div id="bbs" data-mkterm="wss://bbs.example.org:2325" data-controls></div>
+    <noscript>This terminal needs JavaScript.  Use a Telnet or SSH program instead: bbs.example.org</noscript>
+  </main>
+
+  <footer>
+    Tips: drag to select text, Ctrl-C copies a selection (without one it is Ctrl-C for the BBS), Ctrl-V pastes; the mouse wheel and Shift-PageUp scroll back;
+    Enter connects again after the connection closed.
+  </footer>
+
+  <!-- The script and its fonts folder go together: keep fonts/ next to mkterm.js (the fonts are loaded from there). -->
   <script src="mkterm.js"></script>
+
+  <!--
+    Optional: control the terminal from your own script.  document.getElementById("bbs").mkterm is the terminal.
+    <script>
+      const term = document.getElementById("bbs").mkterm;
+      term.options.onOpen = () => console.log("connected");
+      // term.connect("wss://bbs.example.org:2325");   // when data-autoconnect="false"
+      // term.setMusic(true);                          // from a click: browsers allow sound only after one
+    </script>
+  -->
 </body>
 </html>
 `;
