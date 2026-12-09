@@ -100,7 +100,7 @@ Function HwPostMsgK(Area: Integer; Const From_, To_, Subj: String; Priv: Boolean
       M^.DoChar(#13);
     If Fido Then
       Begin
-      M^.DoStringLn('--- MK Bbs v0.2');
+      M^.DoStringLn('--- MK Bbs v0.3');
       M^.DoStringLn(Config^.GetDefaultOrigStr(Area));
       End;
     If M^.WriteMsg <> 0 Then

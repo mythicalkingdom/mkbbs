@@ -3,7 +3,7 @@
 # Builds build/mkconnect_<version>_<arch>.deb: mkconnect, its manual page and a short document, for systems that have no BBS.
 # The package mkbbs has the same programs (it Provides / Conflicts / Replaces mkconnect), so one or the other is installed.
 #
-#   packaging/mkdeb-draw.sh                  version 0.2+git<date>.<commit>, maintainer from git
+#   packaging/mkdeb-draw.sh                  version 0.3+git<date>.<commit>, maintainer from git
 #   VERSION=1.0 packaging/mkdeb-draw.sh      another version
 #   DEB_MAINTAINER="Name <mail>" ...         another maintainer line
 set -eu
@@ -12,7 +12,7 @@ here=$(cd "$(dirname "$0")/.." && pwd)
 cd "$here"
 ARCH=$(dpkg --print-architecture)
 COMMIT=$(git rev-parse --short HEAD 2>/dev/null || echo unknown)
-VERSION=${VERSION:-0.2+git$(date +%Y%m%d).$COMMIT}
+VERSION=${VERSION:-0.3+git$(date +%Y%m%d).$COMMIT}
 NAME=$(git config user.name 2>/dev/null || echo "MK BBS")
 MAINTAINER=${DEB_MAINTAINER:-"$NAME <$NAME@users.noreply.github.com>"}
 STAGE=build/deb-connect/stage
