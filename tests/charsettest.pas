@@ -110,6 +110,20 @@ begin
   Begin_('ANSI-BBS', 0); User.DisplayFile('cp437file.txt');
   Check('... and leaves a BBS terminal alone', L.Outp = 'File '#$DB#$DB' ok');
   {$I-} Erase(T); {$I+} if IoResult <> 0 then;
+  { a .utf screen: UTF-8 as it is, not translated a second time }
+  S := #27'[1;36m'#$E2#$A3#$BF#$E2#$95#$94#$C3#$A9' '#$E2#$82#$AC#27'[0m'#13#10;
+  Assign(T, 'art.utf'); Rewrite(T); Write(T, S); Close(T);
+  Enc := #27'[1;36m'#$E2#$A3#$BF#$E2#$95#$94#$C3#$A9' '#$E2#$82#$AC#27'[0m'#27'[37;40m'#13#10;   { what the caller gets: the same, and the colour guard (MKSgr) after the reset }
+  Check('IsUtf8Screen: .utf in any case, nothing else', IsUtf8Screen('x/art.utf') and IsUtf8Screen('ART.UTF') and (not IsUtf8Screen('art.ans')) and (not IsUtf8Screen('.utf')) and (not IsUtf8Screen('utf')));
+  Begin_('xterm', 0); User.DisplayFile('art.utf');
+  Check('DisplayFile of a .utf screen on a UTF-8 caller: the bytes as they are', L.Outp = Enc);
+  Begin_('', 0); L.Term := 'xterm'; CharsetMode := 2; User.DisplayFile('art.utf');
+  Check('... forced UTF-8 (-UUTF8) too', L.Outp = Enc);
+  Begin_('xterm', 0); Assign(T, 'art.utf'); L.Inp := ''; User.DisplayHotFile('art.utf', 'Q');
+  Check('DisplayHotFile of a .utf screen: the bytes as they are', L.Outp = Enc);
+  Begin_('xterm', 0); User.DisplayStr(S);
+  Check('(the same bytes through DisplayStr are translated: that is why a .utf screen has its own path)', L.Outp <> Enc);
+  Assign(T, 'art.utf'); {$I-} Erase(T); {$I+} if IoResult <> 0 then;
 
   { input }
   Begin_('xterm', 0); L.Inp := #$C3#$A9;

@@ -94,6 +94,8 @@ Type DoorUser = Object
   Procedure CheckIdle;                   {Check for idle timeout}
   Function  CheckHot(HotStr: String): Char; {Check for hot key - #0 = none}
   Procedure DisplayChr (OutChr:Char);    {Display character remote & local}
+  Procedure ResetUtf8;                   {a .utf screen starts: no UTF-8 character is half done}
+  Procedure DisplayUtf8Byte(OutChr: Char); {A byte of a .utf screen: sent to the caller as it is (it is UTF-8 already), shown on the local screen as the CP437 character it stands for}
   Procedure DisplayStr (OutStr:String);  {Display string remote & local}
   Procedure DisplayStrLn (OutStr:String);{Display string with new line}
   Procedure DisplayCenterStrLn(OutStr: String);  {Display string centered}
@@ -323,6 +325,7 @@ Var
 Function PromptOr(N: Word; Const Default: String): String; {A prompt of the language file, or this English text when it has none}
 Function SysopWaiting: Boolean;        {the sysop asked for a chat, or typed a key for the chat / the page}
 Function CallerUtf8: Boolean;          {text for the caller is sent as UTF-8 (CP437 translated)}
+Function IsUtf8Screen(Const FileName: String): Boolean; {the name ends in .utf (any case): a screen written in UTF-8}
 
 Implementation
 
@@ -786,6 +789,58 @@ Procedure DoorUser.DisplayChr (OutChr:Char);
       End;
     End;
   AvatarChar(OutChr);
+  End;
+
+
+Var
+  U8Need: Byte;                        {DisplayUtf8Byte: continuation bytes still to come}
+  U8Cp: LongInt;
+
+
+Function IsUtf8Screen(Const FileName: String): Boolean;
+  Begin
+  IsUtf8Screen := (Length(FileName) > 4) And (Upper(Copy(FileName, Length(FileName) - 3, 4)) = '.UTF');
+  End;
+
+
+Procedure DoorUser.ResetUtf8;
+  Begin
+  U8Need := 0;
+  End;
+
+
+Procedure DoorUser.DisplayUtf8Byte(OutChr: Char);
+  Var
+    B: Byte;
+
+  Begin
+  If CommActive Then
+    While ((Not CommSendNw(OutChr)) and UserInfo^.OK) Do
+      CheckInput;
+  If OutChr >= #$C0 Then
+    Begin                                {a lead byte}
+    If OutChr >= #$F0 Then
+      U8Need := 3
+    Else If OutChr >= #$E0 Then
+      U8Need := 2
+    Else
+      U8Need := 1;
+    U8Cp := Ord(OutChr) And ($3F Shr U8Need);
+    End
+  Else If U8Need > 0 Then
+    Begin
+    U8Cp := (U8Cp Shl 6) Or (Ord(OutChr) And $3F);
+    Dec(U8Need);
+    If U8Need = 0 Then
+      Begin
+      B := 0;
+      If U8Cp < 65536 Then
+        B := Utf8ToCp437(U8Cp);
+      If B = 0 Then
+        B := Ord('?');                   {no CP437 character: the local screen shows ?}
+      AvatarChar(Chr(B));
+      End;
+    End;
   End;
 
 
@@ -1470,6 +1525,7 @@ Procedure DoorUser.DisplayFile(FileName: String);
 
   Var
     AFile: File;
+    Utf8File: Boolean;
     TempChar: Char;
     Buffer: Array[1..256] of Char;
     I: Word;
@@ -1478,6 +1534,8 @@ Procedure DoorUser.DisplayFile(FileName: String);
     Ext: String[4];
 
   Begin
+  Utf8File := IsUtf8Screen(FileName) And CallerUtf8;
+  U8Need := 0;
   If Not shAssign (Afile,FileName) Then;
   FileMode := fmReadOnly + fmDenyNone;
   If shReset (Afile,1) Then
@@ -1490,14 +1548,19 @@ Procedure DoorUser.DisplayFile(FileName: String);
       i := 1;
       While i <= NumRead Do
         Begin
-        If CommActive Then
-          While ((Not SendText(Buffer[i])) and UserInfo^.Ok) Do
-            Begin
-            CheckInput;
-            If CheckHot(' ') = ' ' Then
-              CommFlushOut;
-            End;
-        AvatarChar(Buffer[i]);
+        If Utf8File And (Buffer[i] >= #128) Then
+          DisplayUtf8Byte(Buffer[i])
+        Else
+          Begin
+          If CommActive Then
+            While ((Not SendText(Buffer[i])) and UserInfo^.Ok) Do
+              Begin
+              CheckInput;
+              If CheckHot(' ') = ' ' Then
+                CommFlushOut;
+              End;
+          AvatarChar(Buffer[i]);
+          End;
         Inc(i);
         End;
       End;
@@ -1513,6 +1576,7 @@ Procedure DoorUser.DisplayFile(FileName: String);
 Function DoorUser.DisplayHotFile(FileName: String; HotStr: String): Char;
   Var
     AFile: File;
+    Utf8File: Boolean;
     TempChar: Char;
     Buffer: Array[1..256] of Char;
     I: Word;
@@ -1524,6 +1588,8 @@ Function DoorUser.DisplayHotFile(FileName: String; HotStr: String): Char;
 
   Begin
   HotStop := False;
+  Utf8File := IsUtf8Screen(FileName) And CallerUtf8;
+  U8Need := 0;
   If Not shAssign (Afile,FileName) Then;
   FileMode := fmReadOnly + fmDenyNone;
   If shReset (Afile,1) Then
@@ -1543,12 +1609,17 @@ Function DoorUser.DisplayHotFile(FileName: String; HotStr: String): Char;
         i := 1;
         While i <= NumRead Do
           Begin
-          If CommActive Then
-            While ((Not SendText(Buffer[i])) and UserInfo^.Ok) Do
-              Begin
-              CheckInput;
-              End;
-          AvatarChar(Buffer[i]);
+          If Utf8File And (Buffer[i] >= #128) Then
+            DisplayUtf8Byte(Buffer[i])
+          Else
+            Begin
+            If CommActive Then
+              While ((Not SendText(Buffer[i])) and UserInfo^.Ok) Do
+                Begin
+                CheckInput;
+                End;
+            AvatarChar(Buffer[i]);
+            End;
           Inc(i);
           End;
         End;

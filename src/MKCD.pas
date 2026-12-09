@@ -88,7 +88,9 @@ Function CDFirst(Name: String; Var CDI: CDInfo): Boolean;
 
 Function DirFileExpand(FileName: String): String;
   Begin
-  If ((User.GetUserAvatar) And
+  If (User.GetUserAnsi) And CallerUtf8 And (FileExist(FileName + '.utf')) Then
+    DirFileExpand := FileName + '.utf'
+  Else If ((User.GetUserAvatar) And
   (FileExist(FileName + '.avt'))) Then
     DirFileExpand := FileName + '.avt'
   Else If ((User.GetUserAnsi) And

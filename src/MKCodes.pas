@@ -18,6 +18,7 @@ Type DisplayInfoType = Record
   TChar: Char;
   FileName: String;
   DisplayError: Word;
+  Utf8: Boolean;       {the screen is a .utf file: its bytes from 128 on go to the caller as they are}
   State: Word;         {0=normal 1=^F 2=^K 3=^T, the period letter comes 4=^T<period>, the item letter comes}
   StatPeriod: Char;    {the period letter of a ^T code}
   Sec: SecType;
@@ -52,6 +53,7 @@ Uses
 Procedure BbsDisplayObj.Init;
   Begin
   New(DInfo);
+  DInfo^.Utf8 := False;
   ResetState;
   End;
 
@@ -121,7 +123,10 @@ Procedure BbsDisplayObj.DisplayStr(Var DStr: String);
            '': Delay(1000);
            #26: ;
            Else
-             User.DisplayChr(DStr[i]);
+             If DInfo^.Utf8 And (DStr[i] >= #128) Then
+               User.DisplayUtf8Byte(DStr[i])
+             Else
+               User.DisplayChr(DStr[i]);
            End;
          End;
       1: Begin                {^F}
@@ -314,7 +319,13 @@ Function BbsDisplayObj.GetError: Word;
 
 Function BbsDisplayObj.ScreenFileExpand(FileName: String): String;
   Begin
-  If ((User.GetUserAvatar) And
+  If (User.GetUserAnsi) And CallerUtf8 And
+  (FileExist(Config^.GetTxtPath(User.GetUserLanguage) + FileName + '.utf')) Then
+    ScreenFileExpand := Config^.GetTxtPath(User.GetUserLanguage) + FileName + '.utf'
+  Else If (User.GetUserAnsi) And CallerUtf8 And
+  (FileExist(Config^.GetTxtPath(1) + FileName + '.utf')) Then
+    ScreenFileExpand := Config^.GetTxtPath(1) + FileName + '.utf'
+  Else If ((User.GetUserAvatar) And
   (FileExist(Config^.GetTxtPath(User.GetUserLanguage) + FileName + '.avt'))) Then
     ScreenFileExpand := Config^.GetTxtPath(User.GetUserLanguage) + FileName + '.avt'
   Else If ((User.GetUserAvatar) And
@@ -350,6 +361,8 @@ Function BbsDisplayObj.DisplayBbsFile(FileName: String; HotStr: String): Char;
   DInfo^.TChar := #0;
   DInfo^.DisplayError := 0;
   DInfo^.FileName := ScreenFileExpand(FileName);
+  DInfo^.Utf8 := IsUtf8Screen(DInfo^.FileName) And CallerUtf8;
+  User.ResetUtf8;
   If Not FileExist(DInfo^.FileName) Then
     DInfo^.DisplayError := 3000;
   If DInfo^.DisplayError = 0 Then
@@ -374,6 +387,7 @@ Function BbsDisplayObj.DisplayBbsFile(FileName: String; HotStr: String): Char;
     End;
   Close(DInfo^.DFile);
   If IoResult <> 0 Then;
+  DInfo^.Utf8 := False;
   DisplayBbsFile := DInfo^.KeyChar;
   End;
 

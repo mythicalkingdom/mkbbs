@@ -354,6 +354,11 @@ if [ -f bbs/bbsc/ra/config.mk ]; then
   python3 tests/uploadtest.py build build/work/upload | grep -E "^(ok|FAIL|skip|failures)" | tee build/uploadresult.txt
   if grep -q "^FAIL" build/uploadresult.txt; then exit 1; fi
 fi
+# name.utf screens: a UTF-8 caller (web socket, or an unknown terminal that answers the probe with column 2) gets them, the others the old screens
+if [ -f bbs/bbsc/ra/config.mk ]; then
+  python3 tests/utfscreentest.py build/work/utfscreen | grep -E "^(ok|FAIL|skip|failures)" | tee build/utfscreenresult.txt
+  if grep -q "^FAIL" build/utfscreenresult.txt; then exit 1; fi
+fi
 # MKNet: addresses, connect and listen over IPv4 and IPv6 on the loopback (IPV6-PLAN.md)
 build/nettest | grep -E "^(ok|FAIL|skip|failures)" | tee build/netresult.txt
 if grep -q "^FAIL" build/netresult.txt; then exit 1; fi

@@ -13,8 +13,8 @@ and in the tear line of the messages the BBS writes: `--- MK Bbs v0.2`); the Deb
 * **Logon and users.**  Login by name and password (kept plain, as in the DOS days, or as a hash: `PASSWORDS.md`), new user
   questionnaire, per-user security level and flags, time limits, and a user record with the settings a caller can change.
 * **Menus and screens.**  Every menu is a text file (`*.mnu`) of commands, each with a key, a security requirement and
-  an argument.  Screens are ANSI, AVATAR or plain ASCII files.  The text of every prompt comes from a language file
-  (`*.lc`), so a BBS can have several languages.
+  an argument.  Screens are ANSI, AVATAR or plain ASCII files, and for callers whose terminal shows UTF-8 a `name.utf` next to them
+  (see below).  The text of every prompt comes from a language file (`*.lc`), so a BBS can have several languages.
 * **Message areas.**  Read, scan, reply, post, quote, search; private and public areas; netmail, echomail and QWK
   conferences.  Message bases of many kinds are supported side by side: Hudson, Squish, JAM, Fido `*.MSG`, Merlin,
   Ezycom, PCBoard, Synchronet (SMB), Wildcat 3.x (WILDCAT.md), and a QWK message file.
@@ -87,6 +87,19 @@ caller --- mklisten --- mk (one process per caller) --- files on disk
 
 `mkcfgcvt` converts a configuration between the formats: MK (1), Remote Access (2), QuickBBS (3), SuperBBS (4) and MK as
 one JSON file (5).  Between 1 and 5 nothing is lost.
+
+### Screens: `.utf`, `.avt`, `.ans`, `.asc`
+
+A screen is looked for in the text directory of the caller's language, then in that of language 1, as the first of these that is there and that the caller
+can use: `name.utf` (a caller whose terminal shows UTF-8 and who has ANSI on), `name.avt` (AVATAR on), `name.ans` (ANSI on), `name.asc`.
+The CP437 screens stay the ones every caller can get, so a BBS keeps a `.ans` or `.asc` of every screen; `.utf` is an extra for callers who can show more.
+
+A `.utf` file is plain UTF-8 text with the same ANSI colour sequences (and the same `^F` / `^K` codes) as a `.ans`: box drawing, block elements, the
+sextant and octant blocks, Braille and any other character the caller's font has.  Its bytes go to the caller as they are (they are not translated again).
+The local screen of the sysop shows what CP437 has and `?` for the rest.
+
+Whether a caller shows UTF-8 is known from the Telnet terminal type, from the web socket port (always UTF-8) or, for a terminal that says nothing, from a probe
+(`ESC[6n` after a test character: `mk` reads where the cursor went); `mk -UUTF8` and `mk -UCP437` (the `charset` of a `mklisten` port) fix it.
 
 ## The programs
 
