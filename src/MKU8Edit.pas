@@ -12,7 +12,7 @@ Unit MKU8Edit;   {mkdraw8: the editor: a grid, a cursor, a pen, undo, files (MKD
 
 Interface
 
-Uses MKU8Cell, MKU8Key, MKU8Scr, MKU8Ui;
+Uses MKU8Cell, MKU8Key, MKU8Scr, MKU8Ui, MKU8Sub;
 
 Const
   MaxUndo = 100;
@@ -30,6 +30,9 @@ Type
     Insert: Boolean;
     Done: Boolean;
     Msg: String;
+    BMode: Integer;                                      {0: text; smHalf .. smBraille: drawing in the pixels of a cell (MKU8Sub)}
+    PX, PY: Integer;                                     {the pixel cursor in a block mode}
+    Down: Integer;                                       {the pen follows the cursor: 0 up, 1 ink 1, 2 ink 2, 3 erase}
     Constructor Create(AGrid: TU8Grid; AScreen: TU8Screen);
     Destructor Destroy; Override;
     Procedure Compose;                                   {the base layer: the canvas, the key line and the status line}
@@ -59,17 +62,44 @@ Type
     Procedure MenuKey;
     Procedure Help;
     Procedure SetMsg(Const M: String);
+    Procedure SetBMode(M: Integer);
+    Procedure SyncCursor;
+    Procedure Plot(X, Y, Ink: Integer);
+    Procedure PlotList(Const P: TPixels; Ink: Integer);
+    Procedure MovePixel(DX, DY: Integer);
+    Procedure Anchor(Tool: Char);
+    Procedure FinishShape(Ink: Integer);
+    Procedure Fill(Ink: Integer);
+    Procedure TestPattern;
+    Procedure ModeMenu;
+    Procedure MouseBlock(Const K: TU8Key);
+    Function  BlockKey(Const K: TU8Key): Boolean;
+    Function  InkColour(Ink: Integer): TU8Colour;
+    Function  PixelPos(Const K: TU8Key; Var X, Y: Integer): Boolean;
+    Public
+    PixelMouse: Boolean;                                 {the terminal gives the place inside a cell (mode 1016)}
+    Private
+    AnchorOn: Boolean;
+    AnX, AnY: Integer;
+    AnTool: Char;
+    Clash: Boolean;
+    LastMX, LastMY: Integer;
+    CellW, CellH: Integer;
+    CanPixel: Boolean;
     End;
 
 Const
   cmNew = 1; cmOpen = 2; cmSave = 3; cmSaveAs = 4; cmQuit = 5; cmUndo = 6; cmRedo = 7;
   cmFg = 8; cmBg = 9; cmSwap = 10; cmBold = 11; cmUnder = 12; cmPick = 13; cmInsert = 14; cmHelp = 15;
-  cmInsRow = 16; cmDelRow = 17; cmRedraw = 18; cmClearRow = 19;
+  cmInsRow = 16; cmDelRow = 17; cmRedraw = 18; cmClearRow = 19; cmMode = 20; cmTest = 21;
 
 
 Implementation
 
 Uses SysUtils, MKFile, MKU8File;
+
+Const
+  ModeName: Array[0..5] Of String = ('TEXT', 'HALF', 'QUAD', 'SEXT', 'OCT', 'BRAILLE');
 
 Constructor TU8Editor.Create(AGrid: TU8Grid; AScreen: TU8Screen);
   Begin
@@ -88,6 +118,19 @@ Constructor TU8Editor.Create(AGrid: TU8Grid; AScreen: TU8Screen);
   Done := False;
   Msg := '';
   LastTyping := False;
+  BMode := 0;
+  PX := 0;
+  PY := 0;
+  Down := 0;
+  AnchorOn := False;
+  PixelMouse := False;
+  CanPixel := False;
+  LastMX := -1;
+  LastMY := -1;
+  CellW := 0;
+  CellH := 0;
+  If S.Mouse Then
+    QueryPixelMouse;
   End;
 
 
@@ -339,12 +382,24 @@ Procedure TU8Editor.PickPen;
 Procedure TU8Editor.Compose;
   Var
     Hint, St, Code: String;
-    PX: Integer;
+    PX0, M, M2: Integer;
+    U: LongWord;
     C: PU8Cell;
-    Fg, Bg: TU8Colour;
+    Fg, Bg, GFg: TU8Colour;
   Begin
   S.Clear;
   S.ShowGrid(G, 0, 0, 0, 0, G.W, G.H);
+  If BMode <> 0 Then
+    Begin                                           {the pixel under the cursor, shown as the opposite of what it is}
+    C := G.At(CX, CY);
+    M := CellMask(G, CX, CY, BMode);
+    M2 := M Xor (1 Shl ((PY Mod SubRows(BMode)) * SubCols(BMode) + PX Mod SubCols(BMode)));
+    GFg := C^.Fg;
+    If M = 0 Then GFg := PenFg;
+    U := SubChar(BMode, M2);
+    If U = 0 Then U := 32;
+    S.Next.Put(CX, CY, U, GFg, C^.Bg, 0);
+    End;
   Fg := U8Index(0);
   Bg := U8Index(7);
   S.PutText(0, G.H, StringOfChar(' ', S.Cols), Fg, Bg, 0);
@@ -352,7 +407,10 @@ Procedure TU8Editor.Compose;
     S.PutText(1, G.H, Msg, U8Index(1), Bg, cfBold)
   Else
     Begin
-    Hint := 'F1 help  F2 fg  F3 bg  F4 swap  F5 bold  F6 under  Ins mode  Ctrl-S save  Esc menu';
+    If BMode <> 0 Then
+      Hint := 'Space draw  b ink 2  e erase  d pen down  u up  l r o shapes  f fill  F8 mode  Alt-1 text'
+    Else
+      Hint := 'F1 help  F2 fg  F3 bg  F4 swap  F5 bold  F6 under  F8 mode  Ins mode  Ctrl-S save  Esc menu';
     S.PutText(1, G.H, Hint, Fg, Bg, 0);
     End;
   S.PutText(0, G.H + 1, StringOfChar(' ', S.Cols), U8Index(15), U8Index(0), 0);
@@ -368,18 +426,27 @@ Procedure TU8Editor.Compose;
   If Modified Then
     St := St + '*';
   St := St + '   ' + IntToStr(CX + 1) + ',' + IntToStr(CY + 1) + '   U+' + Code;
-  If Insert Then
+  If BMode <> 0 Then
+    Begin
+    St := St + '   ' + ModeName[BMode] + ' px ' + IntToStr(PX + 1) + ',' + IntToStr(PY + 1);
+    Case Down Of
+      1: St := St + ' DOWN';
+      2: St := St + ' DOWN2';
+      3: St := St + ' ERASE';
+    End;
+    End
+  Else If Insert Then
     St := St + '   INS'
   Else
     St := St + '   OVR';
   S.PutText(0, G.H + 1, St, U8Index(15), U8Index(0), 0);
-  PX := S.Cols - 12;
-  If PX > Length(St) + 2 Then
+  PX0 := S.Cols - 12;
+  If PX0 > Length(St) + 2 Then
     Begin
-    S.PutText(PX, G.H + 1, 'pen ', U8Index(15), U8Index(0), 0);
-    S.PutText(PX + 4, G.H + 1, ' Aa ', PenFg, PenBg, PenFl);
+    S.PutText(PX0, G.H + 1, 'pen ', U8Index(15), U8Index(0), 0);
+    S.PutText(PX0 + 4, G.H + 1, ' Aa ', PenFg, PenBg, PenFl);
     End;
-  S.SetCursor(CX, CY, True);
+  S.SetCursor(CX, CY, BMode = 0);
   End;
 
 
@@ -399,6 +466,11 @@ Procedure TU8Editor.Help;
     'Ctrl-Z, Ctrl-Y                       undo, redo',
     'Ctrl-N, Ctrl-O, Ctrl-S, Alt-S        new, open, save, save as',
     'Ctrl-Q                               leave',
+    'F8, Alt-1 .. Alt-6                   drawing mode: text, half blocks, quadrants, sextants, octants, Braille',
+    '  in a block mode: arrows move one pixel (Shift: one cell); Space draws, b second ink, e erases;',
+    '  d / D / E hold the pen down, u lifts it; l r R o O start a line, rectangle, ellipse (R, O filled),',
+    '  Space finishes it; f / F flood fill; the mouse draws (right button: second ink, middle: erase)',
+    'F9                                   what this terminal draws (is a glyph missing?)',
     'Ctrl-L                               draw the screen again',
     'Esc                                  the menu of all of them',
     '',
@@ -427,7 +499,7 @@ Procedure TU8Editor.MenuKey;
     'Insert a row          Alt-V',
     'Delete a row          Alt-Y',
     'Clear the row',
-    'Draw the screen again Ctrl-L',
+    'Drawing mode          F8',
     'Help                  F1',
     'Quit                  Ctrl-Q'], 0);
   Case N Of
@@ -447,7 +519,7 @@ Procedure TU8Editor.MenuKey;
     13: Command(cmInsRow);
     14: Command(cmDelRow);
     15: Command(cmClearRow);
-    16: Command(cmRedraw);
+    16: Command(cmMode);
     17: Command(cmHelp);
     18: Command(cmQuit);
   End;
@@ -515,6 +587,8 @@ Procedure TU8Editor.Command(Cmd: Integer);
         G.EraseCell(X, CY, 0);
       End;
     cmRedraw: S.Invalidate;
+    cmMode: ModeMenu;
+    cmTest: TestPattern;
   End;
   End;
 
@@ -526,6 +600,25 @@ Procedure TU8Editor.HandleKey(Const K: TU8Key);
   Begin
   If K.Kind <> kkResize Then
     Msg := '';
+  If K.Kind = kkReport Then
+    Begin
+    If (K.Code = 1) And (K.MX = 1016) And ((K.MY = 1) Or (K.MY = 2)) Then
+      CanPixel := True;
+    If K.Code = 2 Then
+      Begin
+      CellW := K.MX;
+      CellH := K.MY;
+      End;
+    If CanPixel And (CellW > 0) And (CellH > 0) And Not PixelMouse Then
+      Begin
+      PixelMouse := True;
+      SetPixelMouse(CellW, CellH);
+      End;
+    Exit;
+    End;
+  If BMode <> 0 Then
+    If BlockKey(K) Then
+      Exit;
   Case K.Kind Of
     kkChar:
       Begin
@@ -545,6 +638,7 @@ Procedure TU8Editor.HandleKey(Const K: TU8Key);
         Begin
         Case K.Ch Of
           Ord('u'): Command(cmPick);
+          Ord('1')..Ord('6'): SetBMode(K.Ch - Ord('1'));
           Ord('v'): Command(cmInsRow);
           Ord('y'): Command(cmDelRow);
           Ord('s'): Command(cmSaveAs);
@@ -603,6 +697,8 @@ Procedure TU8Editor.HandleKey(Const K: TU8Key);
         kF5: Command(cmBold);
         kF6: Command(cmUnder);
         kF7: Command(cmPick);
+        kF8: SetBMode((BMode + 1) Mod (smBraille + 1));
+        kF9: TestPattern;
         kF10: MenuKey;
       End;
       End;
@@ -634,6 +730,362 @@ Procedure TU8Editor.Run;
       Break;
     HandleKey(K);
     End;
+  End;
+
+
+{ ------------------------------------------------------------------ drawing in the pixels of a cell }
+
+Procedure TU8Editor.SyncCursor;
+  Begin
+  If BMode <> 0 Then
+    Begin
+    If PX < 0 Then PX := 0;
+    If PY < 0 Then PY := 0;
+    If PX >= G.W * SubCols(BMode) Then PX := G.W * SubCols(BMode) - 1;
+    If PY >= G.H * SubRows(BMode) Then PY := G.H * SubRows(BMode) - 1;
+    CX := PX Div SubCols(BMode);
+    CY := PY Div SubRows(BMode);
+    End;
+  End;
+
+
+Procedure TU8Editor.SetBMode(M: Integer);
+  Begin
+  If (M < 0) Or (M > smBraille) Or (M = BMode) Then
+    Exit;
+  LastTyping := False;
+  AnchorOn := False;
+  Down := 0;
+  If M = 0 Then
+    Begin
+    CX := PX Div SubCols(BMode);
+    CY := PY Div SubRows(BMode);
+    BMode := 0;
+    Norm;
+    End
+  Else
+    Begin
+    If BMode = 0 Then
+      Begin
+      PX := CX * SubCols(M);
+      PY := CY * SubRows(M);
+      End
+    Else
+      Begin
+      PX := (PX Div SubCols(BMode)) * SubCols(M);
+      PY := (PY Div SubRows(BMode)) * SubRows(M);
+      End;
+    BMode := M;
+    SyncCursor;
+    If PenFg = PenBg Then
+      PenFg := U8Index(7);                            {the same colour on both: nothing would show}
+    End;
+  SetMsg('mode ' + ModeName[BMode]);
+  End;
+
+
+Function TU8Editor.InkColour(Ink: Integer): TU8Colour;
+  Begin
+  If Ink = 2 Then
+    InkColour := PenBg
+  Else
+    InkColour := PenFg;
+  End;
+
+
+Procedure TU8Editor.Plot(X, Y, Ink: Integer);
+  Begin
+  If (X < 0) Or (Y < 0) Or (X >= G.W * SubCols(BMode)) Or (Y >= G.H * SubRows(BMode)) Then
+    Exit;
+  If Ink = 3 Then
+    ErasePixel(G, X, Y, BMode)
+  Else If PaintPixel(G, X, Y, BMode, InkColour(Ink)) Then
+    Clash := True;
+  End;
+
+
+Procedure TU8Editor.PlotList(Const P: TPixels; Ink: Integer);
+  Var
+    I: Integer;
+  Begin
+  Clash := False;
+  For I := 0 To High(P) Do
+    Plot(P[I].X, P[I].Y, Ink);
+  If Clash Then
+    SetMsg('a cell has two colours: the new one is its background now');
+  End;
+
+
+Procedure TU8Editor.MovePixel(DX, DY: Integer);
+  Begin
+  PX := PX + DX;
+  PY := PY + DY;
+  SyncCursor;
+  If Down <> 0 Then
+    Begin
+    Push(True);
+    Clash := False;
+    Plot(PX, PY, Down);
+    If Clash Then
+      SetMsg('a cell has two colours: the new one is its background now');
+    End
+  Else
+    LastTyping := False;
+  End;
+
+
+Procedure TU8Editor.Anchor(Tool: Char);
+  Begin
+  If AnchorOn And (AnTool = Tool) Then
+    Begin
+    AnchorOn := False;
+    SetMsg('cancelled');
+    Exit;
+    End;
+  AnchorOn := True;
+  AnX := PX;
+  AnY := PY;
+  AnTool := Tool;
+  Case Tool Of
+    'l': SetMsg('line from here: move, then Space (b: second ink, e: erase) or Esc');
+    'r': SetMsg('rectangle from this corner: move, then Space or Esc');
+    'R': SetMsg('filled rectangle from this corner: move, then Space or Esc');
+    'o': SetMsg('ellipse in the box from this corner: move, then Space or Esc');
+    'O': SetMsg('filled ellipse in the box from this corner: move, then Space or Esc');
+  End;
+  End;
+
+
+Procedure TU8Editor.FinishShape(Ink: Integer);
+  Var
+    P: TPixels;
+  Begin
+  P := Nil;
+  Case AnTool Of
+    'l': LinePixels(AnX, AnY, PX, PY, P);
+    'r': RectPixels(AnX, AnY, PX, PY, False, P);
+    'R': RectPixels(AnX, AnY, PX, PY, True, P);
+    'o': EllipsePixels(AnX, AnY, PX, PY, False, P);
+    'O': EllipsePixels(AnX, AnY, PX, PY, True, P);
+  End;
+  AnchorOn := False;
+  Push(False);
+  PlotList(P, Ink);
+  End;
+
+
+Procedure TU8Editor.Fill(Ink: Integer);
+  Var
+    P: TPixels;
+  Begin
+  P := Nil;
+  If (Ink <> 3) And (PixelColour(G, PX, PY, BMode) = InkColour(Ink)) Then
+    Exit;
+  FloodPixels(G, PX, PY, BMode, P);
+  Push(False);
+  PlotList(P, Ink);
+  End;
+
+
+Function TU8Editor.PixelPos(Const K: TU8Key; Var X, Y: Integer): Boolean;
+  Begin
+  PixelPos := False;
+  If (K.MX < 0) Or (K.MX >= G.W) Or (K.MY < 0) Or (K.MY >= G.H) Then
+    Exit;
+  X := K.MX * SubCols(BMode) + K.FX * SubCols(BMode) Div 1000;
+  Y := K.MY * SubRows(BMode) + K.FY * SubRows(BMode) Div 1000;
+  PixelPos := True;
+  End;
+
+
+Procedure TU8Editor.MouseBlock(Const K: TU8Key);
+  Var
+    Ink, X, Y, I, CellsX, CellsY: Integer;
+    P: TPixels;
+  Begin
+  If K.Act = maUp Then
+    Begin
+    LastMX := -1;
+    LastMY := -1;
+    Exit;
+    End;
+  If (K.Act <> maDown) And (K.Act <> maDrag) Then
+    Exit;
+  If Not PixelPos(K, X, Y) Then
+    Exit;
+  Case K.Btn Of
+    1: Ink := 1;
+    3: Ink := 2;
+    2: Ink := 3;
+  Else
+    Exit;
+  End;
+  PX := X;
+  PY := Y;
+  SyncCursor;
+  Push(K.Act = maDrag);
+  Clash := False;
+  If PixelMouse Then
+    Begin
+    P := Nil;
+    If (K.Act = maDrag) And (LastMX >= 0) Then
+      LinePixels(LastMX, LastMY, PX, PY, P)
+    Else
+      LinePixels(PX, PY, PX, PY, P);
+    For I := 0 To High(P) Do
+      Plot(P[I].X, P[I].Y, Ink);
+    End
+  Else
+    Begin                                           {the terminal gives cells only: a click sets the whole cell}
+    CellsX := PX Div SubCols(BMode);
+    CellsY := PY Div SubRows(BMode);
+    PaintCell(G, CellsX, CellsY, BMode, InkColour(Ink), Ink = 3);
+    PX := CellsX * SubCols(BMode);
+    PY := CellsY * SubRows(BMode);
+    End;
+  LastMX := PX;
+  LastMY := PY;
+  If Clash Then
+    SetMsg('a cell has two colours: the new one is its background now');
+  End;
+
+
+Function TU8Editor.BlockKey(Const K: TU8Key): Boolean;
+  Var
+    Step: Integer;
+  Begin
+  BlockKey := True;
+  If K.Kind = kkMouse Then
+    Begin
+    MouseBlock(K);
+    Exit;
+    End;
+  If K.Kind = kkKey Then
+    Begin
+    If K.Mods And kmShift <> 0 Then
+      Step := 1                                       {Shift: a whole cell}
+    Else
+      Step := 0;
+    Case K.Code Of
+      kLeft: If Step = 1 Then MovePixel(-SubCols(BMode), 0) Else MovePixel(-1, 0);
+      kRight: If Step = 1 Then MovePixel(SubCols(BMode), 0) Else MovePixel(1, 0);
+      kUp: If Step = 1 Then MovePixel(0, -SubRows(BMode)) Else MovePixel(0, -1);
+      kDown: If Step = 1 Then MovePixel(0, SubRows(BMode)) Else MovePixel(0, 1);
+      kHome: MovePixel(-PX, 0);
+      kEnd: MovePixel(G.W * SubCols(BMode), 0);
+      kPgUp: MovePixel(0, -8 * SubRows(BMode));
+      kPgDn: MovePixel(0, 8 * SubRows(BMode));
+      kBack, kDel:
+        If AnchorOn Then FinishShape(3)
+        Else
+          Begin
+          Push(False);
+          Plot(PX, PY, 3);
+          End;
+      kEnter: If AnchorOn Then FinishShape(1) Else BlockKey := False;
+      kEsc:
+        If AnchorOn Then
+          Begin
+          AnchorOn := False;
+          SetMsg('cancelled');
+          End
+        Else
+          BlockKey := False;
+      kF8: SetBMode((BMode + 1) Mod (smBraille + 1));
+    Else
+      BlockKey := False;
+    End;
+    Exit;
+    End;
+  If K.Kind = kkChar Then
+    Begin
+    If K.Mods And kmAlt <> 0 Then
+      Begin
+      If (K.Ch >= Ord('1')) And (K.Ch <= Ord('6')) Then
+        SetBMode(K.Ch - Ord('1'))
+      Else
+        BlockKey := False;
+      Exit;
+      End;
+    If K.Mods And kmCtrl <> 0 Then
+      Begin
+      BlockKey := False;
+      Exit;
+      End;
+    Case K.Ch Of
+      32:
+        If AnchorOn Then FinishShape(1)
+        Else
+          Begin
+          Push(False);
+          Clash := False;
+          Plot(PX, PY, 1);
+          If Clash Then SetMsg('a cell has two colours: the new one is its background now');
+          End;
+      Ord('b'):
+        If AnchorOn Then FinishShape(2)
+        Else
+          Begin
+          Push(False);
+          Clash := False;
+          Plot(PX, PY, 2);
+          If Clash Then SetMsg('a cell has two colours: the new one is its background now');
+          End;
+      Ord('e'):
+        If AnchorOn Then FinishShape(3)
+        Else
+          Begin
+          Push(False);
+          Plot(PX, PY, 3);
+          End;
+      Ord('d'), Ord('D'), Ord('E'):
+        Begin
+        If K.Ch = Ord('d') Then Down := 1 Else If K.Ch = Ord('D') Then Down := 2 Else Down := 3;
+        Push(False);
+        Plot(PX, PY, Down);
+        SetMsg('pen down: it draws as the cursor moves (u lifts it)');
+        End;
+      Ord('u'): Begin Down := 0; LastTyping := False; SetMsg('pen up'); End;
+      Ord('l'), Ord('r'), Ord('R'), Ord('o'), Ord('O'): Anchor(Chr(K.Ch));
+      Ord('f'): Fill(1);
+      Ord('F'): Fill(2);
+    Else
+      SetMsg('drawing mode ' + ModeName[BMode] + ': Alt-1 is text again (F1 shows the keys)');
+    End;
+    Exit;
+    End;
+  BlockKey := False;
+  End;
+
+
+Procedure TU8Editor.ModeMenu;
+  Var
+    N: Integer;
+  Begin
+  N := Ui.Menu('Mode', [
+    'Text                   Alt-1',
+    'Half blocks  1 x 2     Alt-2',
+    'Quadrants    2 x 2     Alt-3',
+    'Sextants     2 x 3     Alt-4',
+    'Octants      2 x 4     Alt-5',
+    'Braille      2 x 4     Alt-6'], BMode);
+  If N >= 0 Then
+    SetBMode(N);
+  End;
+
+
+Procedure TU8Editor.TestPattern;
+  Begin
+  Ui.ShowText('what this terminal draws', [
+    'half blocks   ' + #$E2#$96#$80#$E2#$96#$84#$E2#$96#$88#$E2#$96#$8C#$E2#$96#$90,
+    'quadrants     ' + #$E2#$96#$98#$E2#$96#$9D#$E2#$96#$96#$E2#$96#$97#$E2#$96#$9A#$E2#$96#$9E#$E2#$96#$9B#$E2#$96#$9C#$E2#$96#$99#$E2#$96#$9F,
+    'sextants      ' + U8Encode($1FB00) + U8Encode($1FB01) + U8Encode($1FB02) + U8Encode($1FB0F) + U8Encode($1FB1E) + U8Encode($1FB2D) + U8Encode($1FB3B),
+    'octants       ' + U8Encode($1CD00) + U8Encode($1CD01) + U8Encode($1CD02) + U8Encode($1CD50) + U8Encode($1CD80) + U8Encode($1CDE5),
+    'corners, quarters  ' + U8Encode($1CEA8) + U8Encode($1CEAB) + U8Encode($1CEA3) + U8Encode($1CEA0) + U8Encode($1FBE6) + U8Encode($1FBE7) + U8Encode($1FB82),
+    'Braille       ' + U8Encode($2801) + U8Encode($2803) + U8Encode($2807) + U8Encode($28FF) + U8Encode($2840) + U8Encode($2880),
+    '',
+    'A box in place of a character: the font of the terminal lacks it',
+    '(sextants need Unicode 13, octants Unicode 16).']);
   End;
 
 

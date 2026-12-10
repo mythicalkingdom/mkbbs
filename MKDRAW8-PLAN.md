@@ -210,7 +210,16 @@ Deviations and what is left:
 * **Pixel mouse and the kitty keyboard protocol** are not used yet (phase 3 checks `?1016`); blink and iCE are kept as loaded but cannot be set (decision of phase 0).
 * **Windows:** `MKU8Key` and `MKU8Scr` have stubs for Windows (no keys, `Open` fails) behind `{$IFDEF UNIX}`; the console body is still to be written (the rest of the program is portable).
 
-## Phase 3: the block tools (the reason for the program)
+## Phase 3: the block tools (the reason for the program) (done, uncommitted)
+
+Done: `tools/gen-u8-sub.py` -> `src/MKU8Sub.Inc` (315 block characters with 2 x 12 bitmaps, and the mask tables); `src/MKU8Sub.pas` (modes half, quadrant,
+sextant, octant, Braille; `CellMask` reads any block character through its bitmap, `PaintPixel`, line / rectangle / ellipse / flood fill); editor modes on
+Alt-1 .. Alt-6 and F8, pixel cursor, Space / b / e, pen down d D E u, shapes l r R o O, fill f F, mouse (cell only, or pixel when `?1016` answers), F9
+shows what the terminal draws.  Deviations: a cell is **not** canonicalised to the complement (a cell keeps foreground = set pixels, so "erase" always means
+the background); the four corner eighths are U+1CEA8, U+1CEAB, U+1CEA3, U+1CEA0 and the middle quarters U+1FBE6 / 1FBE7 (Unicode 16, names read at
+codepoints.net); `tools/gen-fold-table.py` folds them (MKFoldTab.Inc grew by 10).  The default pen (default on default) would draw nothing, so entering a
+block mode sets the pen foreground to grey when both colours are equal.  Not tested: the `?1016` pixel mouse on a real terminal (parser tested by the model only).
+
 
 * **Half blocks** (`▀ ▄`), **sextants** (2 x 3) and **octants** (2 x 4): the cursor moves in "pixels" of the sub-cell grid, a key or the mouse sets or
   clears a pixel, and the program picks the character and the two colours of the cell.  A cell has two colours only: when a third is drawn into it the

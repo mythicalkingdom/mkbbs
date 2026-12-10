@@ -2,7 +2,7 @@
 program mkdraw8test;
 {$mode objfpc}{$H+}
 { mkdraw8, phase 1: the cell grid (MKU8Cell), .utf load and save (MKU8File) and the renderer (MKU8Scr), the load as the model of a terminal. }
-uses SysUtils, MKU8Cell, MKU8File, MKU8Scr, MKU8Key;
+uses SysUtils, MKU8Cell, MKU8File, MKU8Scr, MKU8Key, MKU8Sub, MKFold;
 
 const
   Esc = #27;
@@ -73,6 +73,19 @@ begin
 end;
 
 
+function Pix(Gr: TU8Grid; X0, Y0, X1, Y1, Kind: Integer): TPixels;
+begin
+  SetLength(Result, 0); Result := nil;
+  case Kind of
+    0: LinePixels(X0, Y0, X1, Y1, Result);
+    1: RectPixels(X0, Y0, X1, Y1, False, Result);
+    2: RectPixels(X0, Y0, X1, Y1, True, Result);
+    3: EllipsePixels(X0, Y0, X1, Y1, False, Result);
+    4: EllipsePixels(X0, Y0, X1, Y1, True, Result);
+    5: FloodPixels(Gr, X0, Y0, smQuad, Result);
+  end;
+end;
+
 { ---- the keys }
 var
   KP: TU8KeyParser;
@@ -133,7 +146,7 @@ var
   G, M, G2: TU8Grid;
   S: String;
   Info: TU8LoadInfo;
-  I, Y, N: Integer;
+  I, X, Y, N: Integer;
   Scr: TU8Screen;
   R: String;
   Ok: Boolean;
@@ -204,6 +217,88 @@ begin
   G.Put(1, 0, Ord('Q'), 0, 0, 0);
   Check('... a change in the original does not reach the copy', Ch(G2, 1, 0) = 'a');
   G.Free; G2.Free;
+
+
+  { ---- the pixels of a cell (phase 3) }
+  G := TU8Grid.Create(10, 4);
+  Ok := True;
+  for I := 1 to 5 do
+  begin
+    N := 1 shl (SubCols(I) * SubRows(I));
+    for X := 1 to N - 1 do
+    begin
+      Y := Integer(SubChar(I, X));
+      G.Put(0, 0, Y, 0, 0, 0);
+      if (Y = 0) or (CellMask(G, 0, 0, I) <> X) then
+      begin
+        Ok := False;
+        writeln('  mode ', I, ' mask ', X, ' character ', IntToHex(Y, 5), ' read as ', CellMask(G, 0, 0, I));
+      end;
+    end;
+  end;
+  Check('every mask of every mode has a character that reads back as the same mask (half 3, quadrant 15, sextant 63, octant 255, Braille 255)', Ok);
+  Ok := True;
+  for I := 1 to 4 do
+  begin
+    N := 1 shl (SubCols(I) * SubRows(I));
+    for X := 1 to N - 1 do
+      for Y := X + 1 to N - 1 do
+        if SubChar(I, X) = SubChar(I, Y) then Ok := False;
+  end;
+  Check('no two masks of a mode share a character', Ok);
+  Ok := True;
+  for I := 1 to 4 do
+  begin
+    N := 1 shl (SubCols(I) * SubRows(I));
+    for X := 1 to N - 1 do
+      if (FoldChar(SubChar(I, X)) = '') or (FoldChar(SubChar(I, X)) = '?') then
+      begin
+        Ok := False;
+        writeln('  the fold has no block for mode ', I, ' mask ', X, ' U+', IntToHex(SubChar(I, X), 5));
+      end;
+  end;
+  Check('every block character of the tables folds to a CP437 block, shade or space (not "?")', Ok);
+  G.Put(0, 0, $258C, 0, 0, 0);
+  Check('a left half block read as sextants is 21 (the left column), as octants 85, as quadrants 5, as half blocks 0 (the top half is not more than half of it)',
+    (CellMask(G, 0, 0, smSext) = 21) and (CellMask(G, 0, 0, smOct) = $55) and (CellMask(G, 0, 0, smQuad) = 5));
+  G.Put(0, 0, Ord('A'), 0, 0, 0);
+  Check('a letter counts as an empty cell', CellMask(G, 0, 0, smOct) = 0);
+  G.Clear;
+  Check('painting a pixel in an empty cell: sextant pixel (0,0) red gives the sextant of mask 1 in red on the default background',
+    not PaintPixel(G, 0, 0, smSext, U8Index(1)) and (G.At(0, 0)^.Ch = $1FB00) and (G.At(0, 0)^.Fg = U8Index(1)) and (G.At(0, 0)^.Bg = 0));
+  PaintPixel(G, 1, 0, smSext, U8Index(1));
+  Check('... the pixel next to it in the same colour joins the character (mask 3)', (G.At(0, 0)^.Ch = SubChar(smSext, 3)) and (CellMask(G, 0, 0, smSext) = 3));
+  Check('... a third colour is a clash: the foreground stays, the background takes the colour, the pixel is cleared',
+    PaintPixel(G, 0, 1, smSext, U8Index(2)) and (G.At(0, 0)^.Fg = U8Index(1)) and (G.At(0, 0)^.Bg = U8Index(2)) and (CellMask(G, 0, 0, smSext) = 3));
+  Check('... drawing in the background colour clears a pixel', (not PaintPixel(G, 1, 0, smSext, U8Index(2))) and (CellMask(G, 0, 0, smSext) = 1));
+  Check('... erasing the last pixel leaves an empty cell with the background', (not ErasePixel(G, 0, 0, smSext)) and (G.At(0, 0)^.Ch = 0) and (G.At(0, 0)^.Bg = U8Index(2)));
+  G.Clear;
+  for Y := 0 to 2 do for X := 0 to 1 do PaintPixel(G, X, Y, smSext, U8Index(3));
+  Check('a cell with all six pixels set is the full block', (G.At(0, 0)^.Ch = $2588) and (G.At(0, 0)^.Fg = U8Index(3)));
+  ErasePixel(G, 1, 2, smSext);
+  Check('... erasing one pixel of it leaves five, and the erased one shows the background', (CellMask(G, 0, 0, smSext) = 31) and (PixelColour(G, 1, 2, smSext) = 0) and (PixelColour(G, 0, 2, smSext) = U8Index(3)));
+  G.Clear;
+  PaintPixel(G, 0, 0, smOct, U8Index(1)); PaintPixel(G, 1, 1, smOct, U8Index(1)); PaintPixel(G, 0, 2, smOct, U8Index(1)); PaintPixel(G, 1, 3, smOct, U8Index(1));
+  Check('a checker of 4 pixels of 8 in octants reads back as mask 99 hex', (G.At(0, 0)^.Fg = U8Index(1)) and (CellMask(G, 0, 0, smOct) = $99) and (G.At(0, 0)^.Ch = SubChar(smOct, $99)));
+  G.Clear;
+  PaintPixel(G, 0, 0, smBraille, U8Index(1));
+  PaintPixel(G, 1, 3, smBraille, U8Index(1));
+  Check('Braille: two dots, one colour; the character is U+2800 + dots 1 and 8', (G.At(0, 0)^.Ch = $2881) and (G.At(0, 0)^.Fg = U8Index(1)));
+  Check('Braille: a dot in a new colour recolours the cell (a clash)', PaintPixel(G, 0, 1, smBraille, U8Index(2)) and (G.At(0, 0)^.Fg = U8Index(2)) and (G.At(0, 0)^.Ch = $2883));
+  { pixels of the shapes }
+  G.Clear;
+  Check('a line from (0,0) to (3,0) is four pixels, a diagonal (0,0)-(3,3) is four', (Length(Pix(G, 0, 0, 3, 0, 0)) = 4) and (Length(Pix(G, 0, 0, 3, 3, 0)) = 4));
+  Check('a rectangle outline 4 x 3 has 10 pixels, filled 12', (Length(Pix(G, 0, 0, 3, 2, 1)) = 10) and (Length(Pix(G, 0, 0, 3, 2, 2)) = 12));
+  Check('an ellipse: the filled one has more pixels than its outline, which has more than 10',
+    (Length(Pix(G, 0, 0, 9, 5, 4)) > Length(Pix(G, 0, 0, 9, 5, 3))) and (Length(Pix(G, 0, 0, 9, 5, 3)) > 10));
+  G.Free;
+  G := TU8Grid.Create(10, 4);                       { 20 x 8 pixels in the quadrant mode }
+  Pix(G, 0, 0, 0, 0, 0);
+  for X := 2 to 7 do begin PaintPixel(G, X, 1, smQuad, U8Index(1)); PaintPixel(G, X, 5, smQuad, U8Index(1)); end;
+  for Y := 1 to 5 do begin PaintPixel(G, 2, Y, smQuad, U8Index(1)); PaintPixel(G, 7, Y, smQuad, U8Index(1)); end;
+  Check('flood fill: inside a box of pixels it finds the 4 x 3 pixels inside, outside the other 130', (Length(Pix(G, 4, 3, 0, 0, 5)) = 12) and (Length(Pix(G, 0, 0, 0, 0, 5)) = 130));
+  Check('... on a pixel of the box it finds the box (18 pixels)', Length(Pix(G, 2, 1, 0, 0, 5)) = 18);
+  G.Free;
 
   { ---- load }
   G := TU8Grid.Create(20, 5);

@@ -31,14 +31,15 @@ Const
   maWheelDown = 5;
 
 Type
-  TU8KeyKind = (kkNone, kkChar, kkKey, kkMouse, kkPaste, kkResize);
+  TU8KeyKind = (kkNone, kkChar, kkKey, kkMouse, kkPaste, kkResize, kkReport);
 
   TU8Key = Record
     Kind: TU8KeyKind;
     Ch: LongWord;                       {kkChar: the character (a Ctrl-letter is the letter, with kmCtrl)}
     Code: Word;                         {kkKey: kUp .. kF12}
     Mods: Byte;                         {kmShift, kmAlt, kmCtrl}
-    MX, MY: Integer;                    {kkMouse: the cell, 0 based}
+    MX, MY: Integer;                    {kkMouse: the cell, 0 based; kkReport: Code 1 = an answer to the query of a mode (MX the mode, MY 0 unknown, 1 set, 2 reset, 3 and 4 fixed), Code 2 = the size of a cell in pixels (MX wide, MY high)}
+    FX, FY: Integer;                    {kkMouse: where in the cell, 0..999 (500 when the terminal reports cells only)}
     Btn: Byte;                          {kkMouse: 1 left, 2 middle, 3 right}
     Act: Byte;                          {kkMouse: maDown ...}
     Text: String;                       {kkPaste: the pasted text (UTF-8)}
@@ -55,6 +56,9 @@ Type
     End;
 
 Procedure KeysOn;                                                {the terminal's mouse and paste reports on (and the resize signal)}
+Procedure QueryPixelMouse;                                       {asks whether the terminal has the pixel mouse (mode 1016) and how big a cell is; the answers come as kkReport}
+Procedure SetPixelMouse(CellW, CellH: Integer);                  {mode 1016 on: from now on ReadKey gives the cell and the place in it}
+Function  PixelMouseOn: Boolean;
 Procedure KeysOff;
 Function  ReadKey(Var K: TU8Key; TimeoutMs: Integer): Boolean;   {False after the time (-1: wait for ever)}
 Function  ReadRaw(TimeoutMs: Integer): Integer;                  {one byte: -1 after the time; for the terminal's answers}
@@ -145,6 +149,8 @@ Function TU8KeyParser.Next(Var K: TU8Key; AtEnd: Boolean): Boolean;
     Priv: Boolean;
     Cp: LongWord;
     Mods: Byte;
+    PreCh: Char;
+    Inter: String;
 
 
   Procedure Reset;
@@ -236,9 +242,12 @@ Function TU8KeyParser.Next(Var K: TU8Key; AtEnd: Boolean): Boolean;
       Begin
       I := 3;
       Priv := False;
+      PreCh := #0;
+      Inter := '';
       If (I <= Length(Buf)) And (Buf[2] = '[') And (Buf[I] In ['<', '?', '>', '=']) Then
         Begin
         Priv := Buf[I] = '<';
+        PreCh := Buf[I];
         Inc(I);
         End;
       FillChar(P, SizeOf(P), 0);
@@ -271,7 +280,10 @@ Function TU8KeyParser.Next(Var K: TU8Key; AtEnd: Boolean): Boolean;
         Exit;
         End;
       While (I <= Length(Buf)) And (Buf[I] In [' '..'/']) Do
-        Inc(I);                                       {intermediate bytes}
+        Begin
+        Inter := Inter + Buf[I];                      {intermediate bytes}
+        Inc(I);
+        End;
       If I > Length(Buf) Then
         Begin
         If AtEnd Then
@@ -289,6 +301,8 @@ Function TU8KeyParser.Next(Var K: TU8Key; AtEnd: Boolean): Boolean;
           K.Kind := kkMouse;
           K.MX := P[1] - 1;
           K.MY := P[2] - 1;
+          K.FX := 500;
+          K.FY := 500;
           K.Mods := 0;
           If P[0] And 4 <> 0 Then K.Mods := K.Mods Or kmShift;
           If P[0] And 8 <> 0 Then K.Mods := K.Mods Or kmAlt;
@@ -316,6 +330,24 @@ Function TU8KeyParser.Next(Var K: TU8Key; AtEnd: Boolean): Boolean;
         End;
       If Cnt >= 1 Then
         Mods := ModsOf(P[1]);
+      If (Fin = 'y') And (PreCh = '?') And (Pos('$', Inter) > 0) Then
+        Begin                                         {the answer to a query of a mode: ESC [ ? mode ; value $ y}
+        K.Kind := kkReport;
+        K.Code := 1;
+        K.MX := P[0];
+        K.MY := P[1];
+        Next := True;
+        Exit;
+        End;
+      If (Fin = 't') And (PreCh = #0) And (P[0] = 6) And (Cnt >= 2) Then
+        Begin                                         {the size of a cell: ESC [ 6 ; height ; width t}
+        K.Kind := kkReport;
+        K.Code := 2;
+        K.MX := P[2];
+        K.MY := P[1];
+        Next := True;
+        Exit;
+        End;
       If (Fin = '~') And (P[0] = 200) Then
         Begin
         InPaste := True;
@@ -410,6 +442,8 @@ Var
   Parser: TU8KeyParser;
   Resized: Boolean = False;
   Hooked: Boolean = False;
+  PixelW: Integer = 0;
+  PixelH: Integer = 0;
 
 
 Procedure OnWinch(Sig: LongInt); cdecl;
@@ -439,7 +473,44 @@ Procedure KeysOn;
 
 Procedure KeysOff;
   Begin
-  WriteOut(Esc + '[?2004l' + Esc + '[?1006l' + Esc + '[?1002l' + Esc + '[?1000l');
+  PixelW := 0;
+  PixelH := 0;
+  WriteOut(Esc + '[?1016l' + Esc + '[?2004l' + Esc + '[?1006l' + Esc + '[?1002l' + Esc + '[?1000l');
+  End;
+
+
+Procedure QueryPixelMouse;
+  Begin
+  WriteOut(Esc + '[?1016$p' + Esc + '[16t');
+  End;
+
+
+Procedure SetPixelMouse(CellW, CellH: Integer);
+  Begin
+  If (CellW < 1) Or (CellH < 1) Then
+    Exit;
+  PixelW := CellW;
+  PixelH := CellH;
+  WriteOut(Esc + '[?1016h');
+  End;
+
+
+Function PixelMouseOn: Boolean;
+  Begin
+  PixelMouseOn := PixelW > 0;
+  End;
+
+
+Procedure CellOfPixels(Var K: TU8Key);            {a mouse report in pixels: the cell and the place in it}
+  Begin
+  If (K.Kind <> kkMouse) Or (PixelW <= 0) Then
+    Exit;
+  If K.MX < 0 Then K.MX := 0;
+  If K.MY < 0 Then K.MY := 0;
+  K.FX := (K.MX Mod PixelW) * 1000 Div PixelW;
+  K.FY := (K.MY Mod PixelH) * 1000 Div PixelH;
+  K.MX := K.MX Div PixelW;
+  K.MY := K.MY Div PixelH;
   End;
 
 
@@ -475,6 +546,7 @@ Function ReadKey(Var K: TU8Key; TimeoutMs: Integer): Boolean;
       End;
     If Parser.Next(K, False) Then
       Begin
+      CellOfPixels(K);
       ReadKey := True;
       Exit;
       End;
@@ -486,6 +558,7 @@ Function ReadKey(Var K: TU8Key; TimeoutMs: Integer): Boolean;
           Continue;
         If Parser.Next(K, True) Then
           Begin
+          CellOfPixels(K);
           ReadKey := True;
           Exit;
           End;
@@ -567,6 +640,22 @@ Procedure KeysOn;
 
 Procedure KeysOff;
   Begin
+  End;
+
+
+Procedure QueryPixelMouse;
+  Begin
+  End;
+
+
+Procedure SetPixelMouse(CellW, CellH: Integer);
+  Begin
+  End;
+
+
+Function PixelMouseOn: Boolean;
+  Begin
+  PixelMouseOn := False;
   End;
 
 

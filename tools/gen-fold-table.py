@@ -83,6 +83,10 @@ for i, mk in enumerate(masks('SEXTANT_MASKS')):
     put(0x1FB00 + i, nearest(quarters(2, 3, {((b % 2), b // 2) for b in range(6) if mk >> b & 1})))
 for i, mk in enumerate(masks('OCTANT_MASKS')):
     put(0x1CD00 + i, nearest(quarters(2, 4, {((b % 2), b // 2) for b in range(8) if mk >> b & 1})))
+# blocks of a quarter or three quarters that are neither in the sextant nor the octant tables (columns c0..c1, rows r0..r1 of 8 x 8)
+for u, (c0, c1, r0, r1) in {0x2582: (0, 8, 6, 8), 0x2586: (0, 8, 2, 8), 0x1FB82: (0, 8, 0, 2), 0x1FB85: (0, 8, 0, 6), 0x1FBE6: (0, 4, 2, 6), 0x1FBE7: (4, 8, 2, 6),
+                            0x1CEA8: (0, 4, 0, 2), 0x1CEAB: (4, 8, 0, 2), 0x1CEA3: (0, 4, 6, 8), 0x1CEA0: (4, 8, 6, 8)}.items():
+    put(u, nearest(quarters(8, 8, {(c, r) for c in range(c0, c1) for r in range(r0, r1)})))
 DOT = {0: (0, 0), 1: (0, 1), 2: (0, 2), 3: (1, 0), 4: (1, 1), 5: (1, 2), 6: (0, 3), 7: (1, 3)}
 for u in range(0x2800, 0x2900):
     put(u, nearest(quarters(2, 4, {DOT[b] for b in range(8) if (u - 0x2800) >> b & 1}, 0.5)))
