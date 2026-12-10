@@ -2,7 +2,7 @@
 program mkdraw8test;
 {$mode objfpc}{$H+}
 { mkdraw8, phase 1: the cell grid (MKU8Cell), .utf load and save (MKU8File) and the renderer (MKU8Scr), the load as the model of a terminal. }
-uses SysUtils, MKU8Cell, MKU8File, MKU8Scr, MKU8Key, MKU8Sub, MKU8Line, MKU8Chars, MKFold;
+uses SysUtils, MKU8Cell, MKU8File, MKU8Scr, MKU8Key, MKU8Sub, MKU8Line, MKU8Chars, MKU8Ans, MKFold;
 
 const
   Esc = #27;
@@ -143,7 +143,7 @@ begin
 end;
 
 var
-  G, M, G2: TU8Grid;
+  G, M, G2, T: TU8Grid;
   S: String;
   Info: TU8LoadInfo;
   I, X, Y, N: Integer;
@@ -330,6 +330,31 @@ begin
   RecentN := 0;
   RememberChar($41); RememberChar($42); RememberChar($41);
   Check('the recent list keeps the last one first, without a repeat', (RecentN = 2) and (Recent[0] = $41) and (Recent[1] = $42));
+
+
+  { ---- CP437 side (phase 5) }
+  G := TU8Grid.Create(10, 3);
+  G.Put(0, 0, $2588, U8Rgb(255, 0, 0), 0, 0);
+  G.Put(1, 0, $E9, 0, 0, 0);
+  G.Put(2, 0, $250C, 0, 0, 0);
+  G.Put(3, 0, $4E2D, 0, 0, 0);
+  G.Put(5, 0, 65, U8Index(200), U8Index(21), 0);
+  T := TU8Grid.Create(10, 3);
+  U8Preview(G, T, True, 0);
+  Check('the CP437 preview: a full block, e acute and a corner stay; a wide character is two cells', (T.At(0, 0)^.Ch = $2588) and (T.At(1, 0)^.Ch = $E9) and (T.At(2, 0)^.Ch = $250C) and (T.At(3, 0)^.Width = 1) and (T.At(4, 0)^.Width = 1));
+  Check('... the colours are cut to the 16: an RGB red and index 200 become palette indexes below 16', (U8Kind(T.At(0, 0)^.Fg) = ckIndex) and (U8Value(T.At(0, 0)^.Fg) < 16) and (U8Value(T.At(5, 0)^.Fg) < 16) and (U8Value(T.At(5, 0)^.Bg) < 16));
+  U8Preview(G, T, False, 1);
+  Check('the 256 colour preview keeps the characters and makes RGB an index', (T.At(3, 0)^.Ch = $4E2D) and (T.At(3, 0)^.Width = 2) and (U8Kind(T.At(0, 0)^.Fg) = ckIndex));
+  S := U8ToAns(G);
+  Check('the .ans has CP437 bytes: DB for the block, 82 for e acute, DA for the corner, no byte above 127 that is UTF-8', (Pos(#$DB, S) > 0) and (Pos(#$82#$DA, S) > 0) and (Pos(#$E2, S) = 0) and (Pos(#27'[0;', S) > 0) and (Pos('38;2', S) = 0));
+  G2 := TU8Grid.Create(10, 3);
+  FillChar(Info, SizeOf(Info), 0);
+  U8Load(G2, AnsToUtf(S), Info);
+  Check('AnsToUtf reads it back: the block, e acute, the corner', (G2.At(0, 0)^.Ch = $2588) and (G2.At(1, 0)^.Ch = $E9) and (G2.At(2, 0)^.Ch = $250C));
+  Check('the SAUCE record after Ctrl-Z is dropped', AnsToUtf('A' + #26 + 'SAUCE00') = 'A');
+  G2.Free;
+  T.Free;
+  G.Free;
 
   { ---- load }
   G := TU8Grid.Create(20, 5);

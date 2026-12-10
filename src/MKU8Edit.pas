@@ -12,7 +12,7 @@ Unit MKU8Edit;   {mkdraw8: the editor: a grid, a cursor, a pen, undo, files (MKD
 
 Interface
 
-Uses MKU8Cell, MKU8Key, MKU8Scr, MKU8Ui, MKU8Sub, MKU8Line, MKU8Chars, MKU8Files;
+Uses MKU8Cell, MKU8Key, MKU8Scr, MKU8Ui, MKU8Sub, MKU8Line, MKU8Chars, MKU8Files, MKU8Ans;
 
 Const
   MaxUndo = 100;
@@ -91,6 +91,10 @@ Type
     Procedure ShiftColumn(Ins: Boolean);
     Procedure TextBox;
     Procedure Browse;
+    Procedure ExportAns;
+    Procedure Preview;
+    Procedure ImportPicture;
+    Function  OpenAns(Const FName: String): Boolean;
     Procedure ModeMenu;
     Procedure MouseBlock(Const K: TU8Key);
     Function  BlockKey(Const K: TU8Key): Boolean;
@@ -114,6 +118,7 @@ Const
   cmInsRow = 16; cmDelRow = 17; cmRedraw = 18; cmClearRow = 19; cmMode = 20; cmTest = 21;
   cmChars = 22; cmLine = 23; cmCopy = 24; cmCut = 25; cmPaste = 26; cmFrame = 27; cmFillSel = 28; cmFlipH = 29; cmFlipV = 30; cmSelAll = 31;
   cmBrowse = 32; cmMove = 33; cmCentre = 34; cmInsCol = 35; cmDelCol = 36; cmTextBox = 37;
+  cmExportAns = 38; cmPreview = 39; cmImport = 40;
 
 
 Implementation
@@ -510,6 +515,7 @@ Procedure TU8Editor.Help;
     'Alt-L                               lines: the arrows draw box characters that join (light, heavy, double, rounded); Esc ends',
     'Alt-E                               frame the selection;  Alt-H / Alt-J flip it horizontally / vertically',
     'Alt-M move selection, Alt-K centre row, Alt-I / Alt-D insert / delete a column, Alt-T text in a box, Alt-O browse files',
+    'Alt-P import a picture (chafa), Alt-W preview for CP437 / 16 colour callers, Alt-X export a CP437 .ans; Open reads .ans too',
     'F9                                   what this terminal draws (is a glyph missing?)',
     'Ctrl-L                               draw the screen again',
     'Esc                                  the menu of all of them',
@@ -556,6 +562,9 @@ Procedure TU8Editor.MenuKey;
     'Delete a column       Alt-D',
     'Text in a box         Alt-T',
     'Browse files          Alt-O',
+    'Import a picture      Alt-P',
+    'Preview for a CP437 caller  Alt-W',
+    'Export a CP437 .ans   Alt-X',
     'Help                  F1',
     'Quit                  Ctrl-Q'], 0);
   Case N Of
@@ -592,8 +601,11 @@ Procedure TU8Editor.MenuKey;
     30: Command(cmDelCol);
     31: Command(cmTextBox);
     32: Command(cmBrowse);
-    33: Command(cmHelp);
-    34: Command(cmQuit);
+    33: Command(cmImport);
+    34: Command(cmPreview);
+    35: Command(cmExportAns);
+    36: Command(cmHelp);
+    37: Command(cmQuit);
   End;
   End;
 
@@ -671,6 +683,9 @@ Procedure TU8Editor.Command(Cmd: Integer);
     cmFlipH: SelFlip(True);
     cmFlipV: SelFlip(False);
     cmBrowse: Browse;
+    cmExportAns: ExportAns;
+    cmPreview: Preview;
+    cmImport: ImportPicture;
     cmMove:
       Begin
       SelCopy(True);
@@ -757,6 +772,9 @@ Procedure TU8Editor.HandleKey(Const K: TU8Key);
           Ord('d'): Command(cmDelCol);
           Ord('t'): Command(cmTextBox);
           Ord('o'): Command(cmBrowse);
+          Ord('p'): Command(cmImport);
+          Ord('w'): Command(cmPreview);
+          Ord('x'): Command(cmExportAns);
         End;
         End
       Else
@@ -1528,6 +1546,122 @@ Procedure TU8Editor.Browse;
   End;
 
 
+Procedure TU8Editor.ExportAns;
+  Var
+    N: String;
+  Begin
+  N := ChangeFileExt(Name, '.ans');
+  If Name = '' Then N := 'screen.ans';
+  If Not Ui.Input('Export CP437 .ans', N, 200) Or (N = '') Then
+    Exit;
+  If mfFileExists(N) Then
+    If Ui.Ask('Overwrite ' + ExtractFileName(N) + '? (Y/N)', 'YN') <> 'Y' Then
+      Exit;
+  If U8WriteBytes(N, U8ToAns(G), True) Then
+    SetMsg('wrote ' + ExtractFileName(N) + ' (CP437, 16 colours)')
+  Else
+    SetMsg('cannot write ' + N);
+  End;
+
+
+Procedure TU8Editor.Preview;
+  Var
+    T: TU8Grid;
+    K: TU8Key;
+    View: Integer;
+    Cap: String;
+  Begin
+  T := TU8Grid.Create(G.W, G.H);
+  View := 1;
+  Try
+    While True Do
+      Begin
+      Case View Of
+        1: Begin U8Preview(G, T, True, 0); Cap := '1  a caller with CP437 and 16 colours'; End;
+        2: Begin U8Preview(G, T, False, 0); Cap := '2  UTF-8 with 16 colours'; End;
+        3: Begin U8Preview(G, T, False, 1); Cap := '3  UTF-8 with 256 colours'; End;
+      End;
+      S.Clear;
+      S.ShowGrid(T, 0, 0, 0, 0, G.W, G.H);
+      S.PutText(0, G.H, StringOfChar(' ', S.Cols), U8Index(0), U8Index(7), 0);
+      S.PutText(1, G.H, 'Preview: ' + Cap + '   (1 2 3 change, any other key ends)', U8Index(0), U8Index(7), 0);
+      S.PutText(0, G.H + 1, StringOfChar(' ', S.Cols), U8Index(15), U8Index(0), 0);
+      S.SetCursor(0, 0, False);
+      S.Flush;
+      If Not Ui.GetKey(K) Then
+        Exit;
+      If (K.Kind = kkChar) And (K.Mods = 0) And (K.Ch >= Ord('1')) And (K.Ch <= Ord('3')) Then
+        View := K.Ch - Ord('0')
+      Else If (K.Kind = kkChar) Or (K.Kind = kkKey) Then
+        Break;
+      End;
+  Finally
+    T.Free;
+  End;
+  End;
+
+
+Procedure TU8Editor.ImportPicture;
+  Var
+    P, U: String;
+    N: Integer;
+    Syms: String;
+  Begin
+  P := '';
+  If Not Ui.Input('Picture to import (needs chafa)', P, 250) Or (P = '') Then
+    Exit;
+  If Not mfFileExists(P) Then
+    Begin
+    SetMsg('no such file: ' + P);
+    Exit;
+  End;
+  N := Ui.Menu('Characters', ['blocks, borders (CP437 callers see it too)', 'sextants and blocks', 'Braille (fine detail, one colour a cell)', 'everything chafa has'], 0);
+  If N < 0 Then
+    Exit;
+  Case N Of
+    0: Syms := 'block+border+space';
+    1: Syms := 'block+sextant+space';
+    2: Syms := 'braille+space';
+  Else
+    Syms := 'all';
+  End;
+  If Not ChafaPicture(P, Syms, G.W - CX, G.H - CY, U) Then
+    Begin
+    SetMsg('chafa failed or is not installed (apt install chafa)');
+    Exit;
+  End;
+  DoPaste(U);
+  SetMsg('imported ' + ExtractFileName(P) + ' at the cursor');
+  End;
+
+
+Function TU8Editor.OpenAns(Const FName: String): Boolean;
+  Var
+    Raw: String;
+    T: TU8Grid;
+    Info: TU8LoadInfo;
+  Begin
+  OpenAns := False;
+  If Not U8ReadBytes(FName, Raw) Then
+    Begin
+    SetMsg('cannot read ' + FName);
+    Exit;
+    End;
+  T := TU8Grid.Create(G.W, G.H);
+  FillChar(Info, SizeOf(Info), 0);
+  U8Load(T, AnsToUtf(Raw), Info);
+  G.TakeFrom(T);
+  T.Free;
+  Name := ChangeFileExt(FName, '.utf');
+  Modified := True;
+  CX := 0;
+  CY := 0;
+  ClearHistory;
+  SetMsg('CP437 ' + ExtractFileName(FName) + ' converted: Save writes ' + ExtractFileName(Name));
+  OpenAns := True;
+  End;
+
+
 Procedure TU8Editor.SelFrame;
   Var
     X0, Y0, X1, Y1, X, Y: Integer;
@@ -1604,6 +1738,11 @@ Function TU8Editor.OpenFile(Const FName: String): Boolean;
     M: String;
   Begin
   OpenFile := False;
+  If (LowerCase(ExtractFileExt(FName)) = '.ans') Or (LowerCase(ExtractFileExt(FName)) = '.avt') Then
+    Begin
+    OpenFile := OpenAns(FName);
+    Exit;
+    End;
   T := TU8Grid.Create(G.W, G.H);
   If Not U8LoadFile(T, FName, Info) Then
     Begin

@@ -31,6 +31,9 @@ Type
 Procedure U8Load(G: TU8Grid; Const Data: String; Var Info: TU8LoadInfo);      {draws onto G from the top left (G is not cleared; its iCE flag is set by ESC[?33h)}
 Function  U8LoadFile(G: TU8Grid; Const Name: String; Var Info: TU8LoadInfo): Boolean;   {clears G first}
 Function  U8Save(G: TU8Grid): String;
+Function  U8SaveAs(G: TU8Grid; Depth: Byte): String;                              {Depth 0: the colours cut to 16, 1: 256, 2: as they are}
+Function  U8ReadBytes(Const Name: String; Var S: String): Boolean;                {a whole file (up to 4 MB)}
+Function  U8WriteBytes(Const Name, S: String; Backup: Boolean): Boolean;
 Function  U8SaveFile(G: TU8Grid; Const Name: String; Backup: Boolean): Boolean;   {Backup: the old file is kept as Name.bak}
 Function  U8Sgr(Fg, Bg: TU8Colour; Flags: Byte; Depth: Byte): String;          {ESC[0;...m for a look; Depth 0: 16 colours, 1: 256, 2: 24 bit}
 
@@ -576,6 +579,12 @@ Function U8LoadFile(G: TU8Grid; Const Name: String; Var Info: TU8LoadInfo): Bool
 { ------------------------------------------------------------------ save }
 
 Function U8Save(G: TU8Grid): String;
+  Begin
+  U8Save := U8SaveAs(G, 2);
+  End;
+
+
+Function U8SaveAs(G: TU8Grid; Depth: Byte): String;
   Var
     X, Y, LastRow, LastX: Integer;
     C: PU8Cell;
@@ -616,7 +625,7 @@ Function U8Save(G: TU8Grid): String;
       If Not (G.IsBlank(C^) And (U8Kind(PenBg) = ckDefault) And (PenFl And (cfUnderline Or cfReverse) = 0)) Then
         If (C^.Fg <> PenFg) Or (C^.Bg <> PenBg) Or (C^.Flags <> PenFl) Then
           Begin                                  {(an empty cell on a pen that shows nothing of its foreground is written as it is)}
-          R := R + U8Sgr(C^.Fg, C^.Bg, C^.Flags, 2);
+          R := R + U8Sgr(C^.Fg, C^.Bg, C^.Flags, Depth);
           PenFg := C^.Fg;
           PenBg := C^.Bg;
           PenFl := C^.Flags;
@@ -632,17 +641,16 @@ Function U8Save(G: TU8Grid): String;
       End;
     R := R + #13#10;
     End;
-  U8Save := R;
+  U8SaveAs := R;
   End;
 
 
-Function U8SaveFile(G: TU8Grid; Const Name: String; Backup: Boolean): Boolean;
+Function U8WriteBytes(Const Name, S: String; Backup: Boolean): Boolean;
   Var
     F: TFileStream;
-    S, Bak: String;
+    Bak: String;
   Begin
-  U8SaveFile := False;
-  S := U8Save(G);
+  U8WriteBytes := False;
   If Backup And mfFileExists(Name) Then
     Begin
     Bak := Name + '.bak';
@@ -661,7 +669,37 @@ Function U8SaveFile(G: TU8Grid; Const Name: String; Backup: Boolean): Boolean;
   Except
     Exit;
   End;
-  U8SaveFile := True;
+  U8WriteBytes := True;
+  End;
+
+
+Function U8SaveFile(G: TU8Grid; Const Name: String; Backup: Boolean): Boolean;
+  Begin
+  U8SaveFile := U8WriteBytes(Name, U8Save(G), Backup);
+  End;
+
+
+Function U8ReadBytes(Const Name: String; Var S: String): Boolean;
+  Var
+    F: TFileStream;
+  Begin
+  U8ReadBytes := False;
+  S := '';
+  Try
+    F := mfOpenStream(Name, fmOpenRead Or fmShareDenyNone);
+    Try
+      If F.Size > MaxFile Then
+        Exit;
+      SetLength(S, F.Size);
+      If F.Size > 0 Then
+        F.ReadBuffer(S[1], F.Size);
+    Finally
+      F.Free;
+    End;
+  Except
+    Exit;
+  End;
+  U8ReadBytes := True;
   End;
 
 

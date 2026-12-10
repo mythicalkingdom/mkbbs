@@ -246,7 +246,14 @@ Second part: Alt-M move (cut, then Ctrl-V), Alt-K centre the row, Alt-I / Alt-D 
 * A text tool that types in a colour; centre a line; shifting rows and columns; insert and delete a line.
 * Tests: the join of a box set, copy / paste of an area with wide characters.
 
-## Phase 5: import, export and the CP437 fallback
+## Phase 5: import, export and the CP437 fallback (done, uncommitted)
+
+Done: `src/MKU8Ans.pas` (`U8Preview`, `U8ToAns`, `AnsToUtf`, `ChafaPicture` through `RunCommand('chafa', ...)`), `U8SaveAs(G, Depth)` / `U8ReadBytes` / `U8WriteBytes` in `MKU8File`;
+editor: Alt-P import (symbol set menu; pasted from the cursor), Alt-W preview (1 CP437 + 16 colours, 2 UTF-8 + 16, 3 UTF-8 + 256), Alt-X export `.ans`, Open reads `.ans` / `.avt`
+as CP437 (named `.utf` after, so Save does not overwrite it).  Deviations: the `.ans` goes through `U8Preview` + `U8SaveAs(.., 0)` rather than `MKSgr`'s guard (the SGR writer is the one of the `.utf`);
+characters without a CP437 equivalent become spaces; a wide character becomes its fold in two cells.  Tested with a stub `chafa` in PATH and with none.  Cursor-movement
+sequences of old `.ans` files (ESC[nC and the like) are ignored by the loader, so a file that depends on them will not look right (not tested with a real art file).
+
 
 * **Import** a picture through `chafa` (when it is installed: the program asks `chafa` for an 80 x 23 `.utf` in the wanted symbol set, as
   `tools/img2utf.sh` does, and loads it).
