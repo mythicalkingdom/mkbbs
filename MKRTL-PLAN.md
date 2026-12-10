@@ -70,3 +70,10 @@ copies that drift; this plan is the way not to have them.  `MKRTL-MAP.md` (made 
 * `make arm64` of `mkbink` uses the `mkrtl` path (it had the same gap as its native build; the Makefile change there is not committed: it needs the mkrtl branch pushed first).
 * Found on the way: the list check of `cross-arm64.sh` mangled `mkdraw8` (digits); fixed.  All 41 programs, `mkdraw8` for the first time, build for aarch64 (only linked, not run).
 
+## Wave 3 (2026-12-10, branch `wave3` here and in mkrtl, not pushed or merged)
+
+* Moved: `MKFdIO` (descriptors and terminal modes, Linux and Windows), `MKSignal` (stop and reload signals), `Crc16`, `Crc32`; new test `crctest` in mkrtl (check values of 123456789: CRC-32 CBF43926, CRC-16/XMODEM 31C3 with the two zero bytes of the Forsberg form).
+* `fdtest` stays here (it uses `MKComFd`).
+* **Decided to stay in mk-fpc (BBS code):** `MKLogHook` (writes to the BBS call log; set by mk), `MKComAbs` and its sessions (`MKComStd`, `MKComTelnet`, `MKComWS`, `MKComFd`, `MKComClient`, `MKPty`): no other project uses them; a small group of its own if a second project ever serves a terminal app over telnet / WebSocket.
+* Left for later: `MKSdNotify` (systemd notify; only mklisten uses it).
+
