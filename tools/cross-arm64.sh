@@ -56,7 +56,7 @@ LUA_SRC="${MKLUA:-../mklua/src}"
 if [ -f "$LUA_SRC/mklua.pas" ]; then
   mkdir -p build/arm64-lua
   # the units of src/ that mklua uses are compiled for arm64 first (into build/arm64-units, as for the other programs)
-  $CROSS -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -Fu"$HOSTREG" -FUbuild/arm64-units -FEbuild/arm64-units src/MKString.pas > /dev/null 2>&1 || true
+  $CROSS -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -Fu"$HOSTREG" -FUbuild/arm64-units -FEbuild/arm64-units "$MKRTL/src/MKString.pas" > /dev/null 2>&1 || true
   $PPC -Tlinux -Paarch64 -XX -Xs -Mobjfpc -Sh -O2 -Cr -Ct -vewn -dMKLUA_NOTHREADS -Fubuild/arm64-units -Fu"$LUA_SRC" -Fu"$HOSTREG" -FUbuild/arm64-lua -FEbuild/arm64-lua "$LUA_SRC/mklua.pas" > build/arm64-lua/compile.log 2>&1 \
     || { cat build/arm64-lua/compile.log; exit 1; }
   FLAGS="$FLAGS -dMKLUA -dMKLUA_NOTHREADS -Fubuild/arm64-lua"; echo "Lua interpreter: $LUA_SRC"

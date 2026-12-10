@@ -14,7 +14,8 @@ O=build/win/o
 mkdir -p $O
 fail=0
 for u in MKFileWin MKPlat MKFile MKSock MKNet MKFdIO MKComFd MKComStd MKComTelnet MKComWS MKTls MKSess MKComClient MKProc MKPty MKHubExec MKSandbox MKSpawn MKSignal MKSdNotify; do
-  if ! fpc -Twin64 -Px86_64 -B -Fu"$U" $PK -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FU$O -XPx86_64-w64-mingw32- -vewn -s src/$u.pas > build/win/$u.log 2>&1; then echo "wincheck: $u FAILED"; grep -E "Error|Fatal" build/win/$u.log | head -5; fail=1; fi
+  f=src/$u.pas; [ -f "$f" ] || f="$MKRTL/src/$u.pas"
+  if ! fpc -Twin64 -Px86_64 -B -Fu"$U" $PK -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FU$O -XPx86_64-w64-mingw32- -vewn -s $f > build/win/$u.log 2>&1; then echo "wincheck: $u FAILED"; grep -E "Error|Fatal" build/win/$u.log | head -5; fail=1; fi
   if grep "Warning" build/win/$u.log | grep -v -e ShortNetToHost -e "base64.pp" -e "process.inc" -e "processbody.inc" | grep -q .; then echo "wincheck: $u has warnings"; grep Warning build/win/$u.log | grep -v -e ShortNetToHost -e "base64.pp" -e "process.inc" -e "processbody.inc" | head -3; fi   # (ShortNetToHost: a warning inside the FPC package)
 done
 [ $fail = 0 ] && echo "wincheck: MKFileWin MKPlat MKFile MKSock MKNet MKFdIO MKComFd MKComStd MKComTelnet MKComWS MKTls MKSess MKComClient MKProc MKPty MKHubExec MKSandbox MKSpawn MKSignal MKSdNotify compile for win64"
