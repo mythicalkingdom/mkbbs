@@ -32,4 +32,4 @@ if ! command -v chafa >/dev/null 2>&1; then
   echo "img2utf.sh: chafa is not installed (apt install chafa)" >&2
   exit 1
 fi
-chafa -f symbols --animate off -s "${w}x${h}" -c "$c" --symbols "$s" "$1" | sed 's/\r$//; s/$/\x1b[0m\r/'
+chafa -f symbols --animate off -s "${w}x${h}" -c "$c" --symbols "$s" "$1" | sed 's/\r$//; s/\x1b\[?25[lh]//g; s/$/\x1b[0m\r/'
