@@ -2,7 +2,7 @@
 program mkdraw8test;
 {$mode objfpc}{$H+}
 { mkdraw8, phase 1: the cell grid (MKU8Cell), .utf load and save (MKU8File) and the renderer (MKU8Scr), the load as the model of a terminal. }
-uses SysUtils, MKU8Cell, MKU8File, MKU8Scr;
+uses SysUtils, MKU8Cell, MKU8File, MKU8Scr, MKU8Key;
 
 const
   Esc = #27;
@@ -72,6 +72,63 @@ begin
   end;
 end;
 
+
+{ ---- the keys }
+var
+  KP: TU8KeyParser;
+  K: TU8Key;
+
+function Keys(S: String; AtEnd: Boolean = True): String;       { the events of a byte string, as text }
+var R: String;
+begin
+  KP.Init; KP.Feed(S); R := '';
+  while KP.Next(K, AtEnd) do
+  begin
+    case K.Kind of
+      kkChar: R := R + 'C' + IntToStr(K.Ch) + '/' + IntToStr(K.Mods) + ' ';
+      kkKey: R := R + 'K' + IntToStr(K.Code) + '/' + IntToStr(K.Mods) + ' ';
+      kkMouse: R := R + 'M' + IntToStr(K.Act) + ',' + IntToStr(K.Btn) + '@' + IntToStr(K.MX) + ',' + IntToStr(K.MY) + '/' + IntToStr(K.Mods) + ' ';
+      kkPaste: R := R + 'P[' + K.Text + '] ';
+    end;
+  end;
+  Keys := R;
+end;
+
+procedure KeyTests;
+begin
+  Check('keys: letters and UTF-8 text', Keys('aé漢') = 'C97/0 C233/0 C28450/0 ');
+  Check('keys: Ctrl letters, Tab, Enter, Backspace, Ctrl-Space', Keys(#1#26#9#13#10#127#8#0) = 'C97/4 C122/4 K13/0 K12/0 K12/0 K11/0 K11/0 C32/4 ');
+  Check('keys: arrows, Home, End in the xterm and the application forms',
+    Keys(#27'[A'#27'[B'#27'[C'#27'[D'#27'[H'#27'[F'#27'OA'#27'OH'#27'OF') = 'K1/0 K2/0 K3/0 K4/0 K5/0 K6/0 K1/0 K5/0 K6/0 ');
+  Check('keys: the ~ keys (Home 1, Ins 2, Del 3, End 4, PgUp 5, PgDn 6, 7 and 8)', Keys(#27'[1~'#27'[2~'#27'[3~'#27'[4~'#27'[5~'#27'[6~'#27'[7~'#27'[8~') = 'K5/0 K9/0 K10/0 K6/0 K7/0 K8/0 K5/0 K6/0 ');
+  Check('keys: F1..F12', Keys(#27'OP'#27'OQ'#27'OR'#27'OS'#27'[15~'#27'[17~'#27'[18~'#27'[19~'#27'[20~'#27'[21~'#27'[23~'#27'[24~') = 'K21/0 K22/0 K23/0 K24/0 K25/0 K26/0 K27/0 K28/0 K29/0 K30/0 K31/0 K32/0 ');
+  Check('keys: Linux console F1 and F5', Keys(#27'[[A'#27'[[E') = 'K21/0 K25/0 ');
+  Check('keys: modifiers: Shift-Up (2), Alt-Left (3), Ctrl-Right (5), Ctrl-Shift-Home (6), Shift-F5 (2)', Keys(#27'[1;2A'#27'[1;3D'#27'[1;5C'#27'[1;6H'#27'[15;2~') = 'K1/1 K4/2 K3/4 K5/5 K25/1 ');
+  Check('keys: Shift-Tab', Keys(#27'[Z') = 'K13/1 ');
+  Check('keys: Alt-letter, Alt-Backspace, Alt-Enter, Alt-Ctrl-letter', Keys(#27'x'#27#127#27#13#27#1) = 'C120/2 K11/2 K12/2 C97/6 ');
+  Check('keys: Esc alone at the end is Esc; Esc Esc is two', (Keys(#27) = 'K14/0 ') and (Keys(#27#27, True) = 'K14/0 K14/0 '));
+  Check('keys: Esc alone is held while more may come', (Keys(#27, False) = '') and KP.Pending);
+  Check('keys: a cut sequence is held, and finished by the next bytes', (Keys(#27'[1;', False) = '') and KP.Pending);
+  KP.Feed('5C');
+  Check('keys: ... the held sequence then gives Ctrl-Right', KP.Next(K, False) and (K.Kind = kkKey) and (K.Code = kRight) and (K.Mods = kmCtrl));
+  Check('keys: a UTF-8 character cut in two is held', (Keys(#$E6#$BC, False) = '') and KP.Pending);
+  KP.Feed(#$A2);
+  Check('keys: ... and finished', KP.Next(K, False) and (K.Ch = $6F22));
+  Check('keys: mouse press, release, drag, wheel (SGR form)',
+    Keys(#27'[<0;10;5M'#27'[<0;10;5m'#27'[<32;11;5M'#27'[<64;3;3M'#27'[<65;3;3M'#27'[<2;1;1M') = 'M1,1@9,4/0 M2,1@9,4/0 M3,1@10,4/0 M4,0@2,2/0 M5,0@2,2/0 M1,3@0,0/0 ');
+  Check('keys: mouse with Shift and Ctrl', Keys(#27'[<20;2;2M') = 'M1,1@1,1/5 ');
+  Check('keys: a paste is one event, also with ESC in it', Keys(#27'[200~ab'#27'[31mc'#27'[201~x') = 'P[ab'#27'[31mc] C120/0 ');
+  KP.Init;
+  KP.Feed(#27'[200~hel');
+  Check('keys: a paste in pieces: nothing until the end', not KP.Next(K, False));
+  KP.Feed('lo'#27'[20');
+  Check('keys: ... still nothing (the end marker is cut)', not KP.Next(K, False));
+  KP.Feed('1~');
+  Check('keys: ... then the whole text', KP.Next(K, False) and (K.Kind = kkPaste) and (K.Text = 'hello'));
+  Check('keys: CSI u form (fixterms): Ctrl-i, Enter with Shift', Keys(#27'[105;5u'#27'[13;2u') = 'C105/4 K12/1 ');
+  Check('keys: an unknown sequence is dropped', Keys(#27'[99;99~a') = 'C97/0 ');
+end;
+
 var
   G, M, G2: TU8Grid;
   S: String;
@@ -82,6 +139,8 @@ var
   Ok: Boolean;
 
 begin
+  KeyTests;
+
   { ---- width }
   Check('width: ASCII 1, e acute 1, a CJK character 2, an emoji 2, block 1, sextant 1, Braille 1',
     (CharWidth(65) = 1) and (CharWidth($E9) = 1) and (CharWidth($6F22) = 2) and (CharWidth($1F600) = 2) and (CharWidth($2588) = 1) and (CharWidth($1FB00) = 1) and (CharWidth($2800) = 1));
@@ -122,6 +181,29 @@ begin
   Check('outside the grid: At is nil, Put is refused', (G.At(10, 0) = nil) and (G.At(0, -1) = nil) and not G.Put(10, 0, 65, 0, 0, 0));
   Check('colour kinds', (U8Kind(0) = ckDefault) and (U8Kind(U8Index(5)) = ckIndex) and (U8Kind(U8Rgb(1, 2, 3)) = ckRgb) and (U8Value(U8Rgb(1, 2, 3)) = $010203));
   G.Free;
+
+
+  { ---- grid editing helpers }
+  G := TU8Grid.Create(10, 4);
+  G.Put(0, 0, Ord('a'), 0, 0, 0); G.Put(1, 0, Ord('b'), 0, 0, 0); G.Put(2, 0, $6F22, 0, 0, 0); G.Put(4, 0, Ord('c'), 0, 0, 0); G.AddMark(4, 0, $301);
+  G.ShiftRow(0, 1, 2);
+  Check('ShiftRow right: the cells move, empty cells appear, marks go along', (Ch(G, 0, 0) = 'a') and (Ch(G, 1, 0) = ' ') and (Ch(G, 2, 0) = ' ') and (Ch(G, 3, 0) = 'b') and (Ch(G, 4, 0) = U8Encode($6F22)) and (Ch(G, 6, 0) = 'c' + U8Encode($301)));
+  G.ShiftRow(0, 1, -2);
+  Check('ShiftRow left: back again', (Ch(G, 1, 0) = 'b') and (Ch(G, 2, 0) = U8Encode($6F22)) and (Ch(G, 4, 0) = 'c' + U8Encode($301)) and (Ch(G, 9, 0) = ' '));
+  G.Put(8, 0, $6F22, 0, 0, 0);
+  G.ShiftRow(0, 0, 1);
+  Check('ShiftRow: a wide character cut at the edge becomes a space (Repair)', (Ch(G, 9, 0) = ' ') and (G.At(9, 0)^.Width = 1));
+  G.Put(0, 1, Ord('x'), 0, 0, 0); G.Put(0, 2, Ord('y'), 0, 0, 0); G.Put(0, 3, Ord('z'), 0, 0, 0);
+  G.InsertRow(1);
+  Check('InsertRow: an empty row, the rows below move down, the last drops off', (Ch(G, 0, 1) = ' ') and (Ch(G, 0, 2) = 'x') and (Ch(G, 0, 3) = 'y'));
+  G.DeleteRow(1);
+  Check('DeleteRow: back, an empty row at the end', (Ch(G, 0, 1) = 'x') and (Ch(G, 0, 2) = 'y') and (Ch(G, 0, 3) = ' '));
+  G2 := TU8Grid.Create(1, 1);
+  G2.TakeFrom(G);
+  Check('TakeFrom: the same size, cells and marks (and then independent of the original)', (G2.W = 10) and (G2.H = 4) and GridEq(G, G2) and (Ch(G2, 5, 0) = 'c' + U8Encode($301)));
+  G.Put(1, 0, Ord('Q'), 0, 0, 0);
+  Check('... a change in the original does not reach the copy', Ch(G2, 1, 0) = 'a');
+  G.Free; G2.Free;
 
   { ---- load }
   G := TU8Grid.Create(20, 5);

@@ -5,27 +5,32 @@ Program MKDraw8;
 {$H+}
 
 {
-     mkdraw8 [-c 16|256|24] [-f] [-o out.utf] file.utf      UTF-8 screens (.utf): 24 bit colour, sextants and octants (MKDRAW8-PLAN.md)
+     mkdraw8 [-c 16|256|24] [-f] [-v] [file.utf]      editor for UTF-8 screens (.utf): 24 bit colour, any Unicode character (MKDRAW8-PLAN.md)
+     mkdraw8 -o out.utf file.utf                        read a file and write it again in the form mkdraw8 saves in (no terminal)
 
-     Phase 1 (of MKDRAW8-PLAN.md): a viewer.  It shows the file on a UTF-8 terminal of at least 80 x 25 and ends on a key.  The editor comes in the next phases.
+     The screen is 80 x 23 cells; the terminal needs UTF-8 and at least 80 x 25.  Esc (or F10) opens the menu of all commands, F1 the keys.
        -c  the colours of the terminal (16, 256 or 24 bit; the default is taken from COLORTERM and TERM)
-       -f  go on although the locale does not say UTF-8
-       -o  no terminal: read the file and write it again (the form mkdraw8 saves in) to out.utf
+       -f  go on although the terminal is not known to show UTF-8
+       -v  only look: show the file and end on a key
+       -o  no terminal: read the file and write it to out.utf
+     The block tools (half blocks, sextants, octants, Braille) come with phase 3 of the plan.
 }
 
-Uses SysUtils, MKU8Cell, MKU8File, MKU8Scr;
+Uses SysUtils, MKFile, MKU8Cell, MKU8File, MKU8Scr, MKU8Key, MKU8Edit;
 
 Const
   ScrW = U8DefW;
   ScrH = U8DefH;
+  Usage = 'usage: mkdraw8 [-c 16|256|24] [-f] [-v] [file.utf]   or   mkdraw8 -o out.utf file.utf';
 
 Var
   G: TU8Grid;
   S: TU8Screen;
+  Ed: TU8Editor;
   Info: TU8LoadInfo;
   Name, OutName, Msg: String;
   Depth: Byte;
-  Force: Boolean;
+  Force, View: Boolean;
   I, TC, TR: Integer;
 
 
@@ -48,16 +53,26 @@ Function Report: String;
   End;
 
 
+Procedure NotUtf8(Const Why: String);
+  Begin
+  S.Close;
+  Fail(Why + '; use mkdraw for CP437 screens, or -f to go on', 1);
+  End;
+
+
 Begin
   Name := '';
   OutName := '';
   Force := False;
+  View := False;
   Depth := 255;
   I := 1;
   While I <= ParamCount Do
     Begin
     If ParamStr(I) = '-f' Then
       Force := True
+    Else If ParamStr(I) = '-v' Then
+      View := True
     Else If (ParamStr(I) = '-o') And (I < ParamCount) Then
       Begin
       Inc(I);
@@ -72,26 +87,34 @@ Begin
       Else Fail('-c takes 16, 256 or 24', 2);
       End
     Else If (Copy(ParamStr(I), 1, 1) = '-') And (ParamStr(I) <> '-') Then
-      Fail('unknown option ' + ParamStr(I) + '  (usage: mkdraw8 [-c 16|256|24] [-f] [-o out.utf] file.utf)', 2)
+      Fail('unknown option ' + ParamStr(I) + '  (' + Usage + ')', 2)
     Else
       Name := ParamStr(I);
     Inc(I);
     End;
-  If Name = '' Then
-    Fail('usage: mkdraw8 [-c 16|256|24] [-f] [-o out.utf] file.utf', 2);
+  If ((OutName <> '') Or View) And (Name = '') Then
+    Fail(Usage, 2);
   G := TU8Grid.Create(ScrW, ScrH);
-  If Not U8LoadFile(G, Name, Info) Then
-    Fail('cannot read ' + Name, 1);
+  FillChar(Info, SizeOf(Info), 0);
   If OutName <> '' Then
     Begin
+    If Not U8LoadFile(G, Name, Info) Then
+      Fail('cannot read ' + Name, 1);
     If Not U8SaveFile(G, OutName, False) Then
       Fail('cannot write ' + OutName, 1);
     If Report <> '' Then
       WriteLn(StdErr, 'mkdraw8: ', Name, ':', Report);
     Halt(0);
     End;
+  If View Then
+    Begin
+    If Not U8LoadFile(G, Name, Info) Then
+      Fail('cannot read ' + Name, 1);
+    End
+  Else If (Name <> '') And (Not mfFileExists(Name)) And (Pos('.', ExtractFileName(Name)) = 0) And mfFileExists(Name + '.utf') Then
+    Name := Name + '.utf';
 
-  If (Not TerminalUtf8) And (Not Force) Then
+  If (Not TerminalUtf8) And (Not Force) And TerminalLocaleSet Then
     Fail('this terminal does not say UTF-8 (LANG, LC_ALL); use mkdraw for CP437 screens, or -f to go on', 1);
   If Not TerminalSize(TC, TR) Then
     Fail('not a terminal', 1);
@@ -100,14 +123,42 @@ Begin
   If Depth = 255 Then
     Depth := TerminalDepth;
   S := TU8Screen.Create(TC, TR, Depth);
+  S.Mouse := Not View;
   If Not S.Open Then
     Fail('cannot use the terminal', 1);
-  S.ShowGrid(G, 0, 0, 0, 0, G.W, G.H);
-  Msg := ' ' + ExtractFileName(Name) + '   ' + IntToStr(G.W) + ' x ' + IntToStr(G.H) + '   ' + IntToStr(Info.RowsUsed) + ' rows' + Report + '   (any key ends)';
-  S.PutText(0, G.H + 1, StringOfChar(' ', TC), 0, U8Index(7), 0);
-  S.PutText(0, G.H + 1, Msg, U8Index(0), U8Index(7), 0);
-  S.Flush;
-  S.ReadByte(-1);
+  If (Not TerminalUtf8) And (Not Force) Then
+    Case ProbeUtf8 Of                                {the locale says nothing: ask the terminal}
+      2: ;
+      1: NotUtf8('this terminal shows CP437, not UTF-8');
+    Else
+      NotUtf8('cannot tell whether this terminal shows UTF-8');
+    End;
+
+  If View Then
+    Begin
+    S.ShowGrid(G, 0, 0, 0, 0, G.W, G.H);
+    Msg := ' ' + ExtractFileName(Name) + '   ' + IntToStr(G.W) + ' x ' + IntToStr(G.H) + '   ' + IntToStr(Info.RowsUsed) + ' rows' + Report + '   (any key ends)';
+    S.PutText(0, G.H + 1, StringOfChar(' ', TC), 0, U8Index(7), 0);
+    S.PutText(0, G.H + 1, Msg, U8Index(0), U8Index(7), 0);
+    S.Flush;
+    S.ReadByte(-1);
+    End
+  Else
+    Begin
+    Ed := TU8Editor.Create(G, S);
+    If Name <> '' Then
+      Begin
+      If mfFileExists(Name) Then
+        Ed.OpenFile(Name)
+      Else
+        Begin
+        Ed.Name := Name;
+        Ed.Msg := 'new file';
+        End;
+      End;
+    Ed.Run;
+    Ed.Free;
+    End;
   S.Close;
   S.Free;
   G.Free;

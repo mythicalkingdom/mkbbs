@@ -192,6 +192,24 @@ Findings and deviations:
 * Save, save as, load, new, leave with a question when there are changes.  A backup `.bak` of the old file is made when saving over one (as `mkedit` does).
 * Tests: the editor is driven by a key script through a pseudo terminal (`tests/mkdraw8test.py`), the file compared with the expected one.
 
+**Phase 2 done 2026-12-09.**  `mkdraw8 [file.utf]` is now an editor (`-v` is the viewer of phase 1, `-o` the conversion).  Built (tests: `tests/mkdraw8test.pas` 76 checks, `tests/mkdraw8test.py` 76 checks, both in `build.sh`):
+* `MKU8Key.pas`: `TU8KeyParser` (bytes to events, no terminal: characters with Ctrl and Alt, the keys with Shift / Alt / Ctrl, F1..F12 in the xterm, application, rxvt and Linux console forms, the fixterms `CSI u` form,
+  SGR mouse, bracketed paste in pieces, a lone Esc after 40 ms) and `ReadKey` (SIGWINCH as an event), `KeysOn` / `KeysOff` (`?1000 ?1002 ?1006 ?2004`), `ProbeUtf8` (CR, `C3 A9`, `ESC[6n`: column 2 UTF-8, 3 CP437).
+* `MKU8Ui.pas`: the widgets: a line to type (`Input`: cursor keys, paste, Ctrl-U), a question (`Ask`), a menu (`Menu`), the colour picker (`PickColour`: the 256 colours as a 16 x 16 grid, arrows or the mouse, `D` the default colour, `#` and six
+  hex digits for 24 bit) and a page of text (`ShowText`).  A resize is followed inside every widget.
+* `MKU8Edit.pas`: `TU8Editor`: cursor (never on the right half of a wide character; Tab, Home, End, PgUp, PgDn, Enter, the mouse), typing with the pen (foreground, background, bold, underline), a combining mark joins the character before it, overwrite and
+  insert mode, Backspace / Delete (in insert mode they close the gap), Alt-V / Alt-Y insert and delete a row, paste (plain text is typed in, a paste with escape sequences keeps its colours), undo and redo (snapshots of the grid, 100 steps, a row of typed
+  characters is one step), new, open, save (the old file kept as `.bak`), save as (`.utf` added; asks before overwriting), leave with a question, F1 help, Esc / F10 the menu, Ctrl-L draws again.
+* `TU8Grid` got `TakeFrom` (a copy), `Repair`, `ShiftRow`, `InsertRow`, `DeleteRow`.  `MKU8Scr` got `Resize`, the `Mouse` switch and the locale test that says whether a probe is needed.
+* **UTF-8 check** as planned in phase 0: the locale (`LC_ALL`, `LC_CTYPE`, `LANG`) says UTF-8: go on; says something else: refused; says nothing: the probe asks the terminal (tested with a terminal that answers column 2, column 3 and not at all).
+
+Deviations and what is left:
+* **No file chooser**: Open and Save as ask for the name on one line (a list of the `.utf` files of the folder comes with the other pickers, phase 4).
+* `Esc` opens the menu, so it is not a "cancel" key in the editor itself; inside the widgets it is.
+* Ctrl-S / Ctrl-Q / Ctrl-O need the terminal in raw mode (it is); a terminal program that keeps them for itself (some multiplexer set-ups) can still use the menu (Esc).
+* **Pixel mouse and the kitty keyboard protocol** are not used yet (phase 3 checks `?1016`); blink and iCE are kept as loaded but cannot be set (decision of phase 0).
+* **Windows:** `MKU8Key` and `MKU8Scr` have stubs for Windows (no keys, `Open` fails) behind `{$IFDEF UNIX}`; the console body is still to be written (the rest of the program is portable).
+
 ## Phase 3: the block tools (the reason for the program)
 
 * **Half blocks** (`▀ ▄`), **sextants** (2 x 3) and **octants** (2 x 4): the cursor moves in "pixels" of the sub-cell grid, a key or the mouse sets or

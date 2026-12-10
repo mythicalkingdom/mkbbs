@@ -60,6 +60,11 @@ Type
     Function  MarkText(Const C: TU8Cell): String;
     Function  IsBlank(Const C: TU8Cell): Boolean;                          {nothing to see: no character, default background, no underline / reverse, no marks}
     Function  Same(X, Y: Integer; Other: TU8Grid; OX, OY: Integer): Boolean;   {the two cells look alike (the marks compared as text)}
+    Procedure TakeFrom(Src: TU8Grid);                                        {the same size, flags, cells and marks as Src}
+    Procedure Repair(Y: Integer);                                          {a half of a wide character without its other half becomes a space}
+    Procedure ShiftRow(Y, X, N: Integer);                                  {N > 0: the cells from X move N to the right (the end drops off, N empty cells appear at X); N < 0: the cells from X - N move left onto X}
+    Procedure InsertRow(Y: Integer);                                       {an empty row at Y; the rows below move down, the last drops off}
+    Procedure DeleteRow(Y: Integer);                                       {row Y goes; the rows below move up, an empty row appears at the end}
     Procedure CopyFrom(Src: TU8Grid; SX, SY, CW, CH, DX, DY: Integer);     {a rectangle; a wide character cut by the edge becomes a space}
     Private
     Function  MarkIndex(Const S: String): Word;
@@ -432,6 +437,89 @@ Function TU8Grid.Same(X, Y: Integer; Other: TU8Grid; OX, OY: Integer): Boolean;
     End;
   Same := (A^.Width = B^.Width) And (A^.Fg = B^.Fg) And (A^.Bg = B^.Bg) And (A^.Flags = B^.Flags) And
           ((A^.Ch = B^.Ch) Or ((A^.Ch <= 32) And (B^.Ch <= 32) And (A^.Width = 1))) And (MarkText(A^) = Other.MarkText(B^));
+  End;
+
+
+Procedure TU8Grid.TakeFrom(Src: TU8Grid);
+  Begin
+  W := Src.W;
+  H := Src.H;
+  Ice := Src.Ice;
+  SetLength(Cells, Length(Src.Cells));
+  If Length(Src.Cells) > 0 Then
+    Move(Src.Cells[0], Cells[0], Length(Src.Cells) * SizeOf(TU8Cell));
+  Marks := Copy(Src.Marks, 0, Length(Src.Marks));
+  End;
+
+
+Procedure TU8Grid.Repair(Y: Integer);
+  Var
+    X: Integer;
+    C: PU8Cell;
+  Begin
+  For X := 0 To W - 1 Do
+    Begin
+    C := At(X, Y);
+    If C = Nil Then
+      Exit;
+    If (C^.Width = 0) And ((X = 0) Or (At(X - 1, Y)^.Width <> 2)) Then
+      Blank(X, Y, C^.Fg, C^.Bg, C^.Flags)
+    Else If (C^.Width = 2) And ((X = W - 1) Or (At(X + 1, Y)^.Width <> 0)) Then
+      Blank(X, Y, C^.Fg, C^.Bg, C^.Flags);
+    End;
+  End;
+
+
+Procedure TU8Grid.ShiftRow(Y, X, N: Integer);
+  Var
+    I, M: Integer;
+  Begin
+  If (Y < 0) Or (Y >= H) Or (X < 0) Or (X >= W) Then
+    Exit;
+  If N > 0 Then
+    Begin
+    If N > W - X Then N := W - X;
+    For I := W - 1 DownTo X + N Do
+      Cells[Y * W + I] := Cells[Y * W + I - N];
+    For I := X To X + N - 1 Do
+      Blank(I, Y, 0, 0, 0);
+    End
+  Else If N < 0 Then
+    Begin
+    M := -N;
+    If M > W - X Then M := W - X;
+    For I := X To W - 1 - M Do
+      Cells[Y * W + I] := Cells[Y * W + I + M];
+    For I := W - M To W - 1 Do
+      Blank(I, Y, 0, 0, 0);
+    End;
+  Repair(Y);
+  End;
+
+
+Procedure TU8Grid.InsertRow(Y: Integer);
+  Var
+    I: Integer;
+  Begin
+  If (Y < 0) Or (Y >= H) Then
+    Exit;
+  For I := W * H - 1 DownTo (Y + 1) * W Do
+    Cells[I] := Cells[I - W];
+  For I := 0 To W - 1 Do
+    Blank(I, Y, 0, 0, 0);
+  End;
+
+
+Procedure TU8Grid.DeleteRow(Y: Integer);
+  Var
+    I: Integer;
+  Begin
+  If (Y < 0) Or (Y >= H) Then
+    Exit;
+  For I := Y * W To (H - 1) * W - 1 Do
+    Cells[I] := Cells[I + W];
+  For I := 0 To W - 1 Do
+    Blank(I, H - 1, 0, 0, 0);
   End;
 
 

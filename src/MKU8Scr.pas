@@ -25,6 +25,7 @@ Type
     Next, Last: TU8Grid;
     CurX, CurY: Integer;
     CurVisible: Boolean;
+    Mouse: Boolean;                                                             {Open also switches the mouse and paste reports on (MKU8Key)}
     Constructor Create(ACols, ARows: Integer; ADepth: Byte);
     Destructor Destroy; Override;
     Procedure Clear;                                                            {Next: every cell empty}
@@ -32,6 +33,7 @@ Type
     Procedure PutText(X, Y: Integer; Const S: String; Fg, Bg: TU8Colour; Flags: Byte);   {UTF-8 text}
     Procedure SetCursor(X, Y: Integer; Visible: Boolean);
     Function  Render: String;                                                   {the sequences for the changes (''  when there are none); Last becomes Next}
+    Procedure Resize(ACols, ARows: Integer);                                    {the terminal has another size: new frames, the next Render draws everything}
     Procedure Invalidate;                                                       {the terminal shows something else: the next Render clears it and draws everything}
     Function  Open: Boolean;                                                    {the terminal in raw mode on the alternate screen}
     Procedure Close;
@@ -49,11 +51,12 @@ Type
 Function TerminalSize(Var Cols, Rows: Integer): Boolean;                        {of the terminal of the program}
 Function TerminalDepth: Byte;                                                   {colours of the terminal (COLORTERM, TERM): 0, 1 or 2}
 Function TerminalUtf8: Boolean;                                                 {the locale says UTF-8 (LC_ALL, LC_CTYPE, LANG)}
+Function TerminalLocaleSet: Boolean;                                            {the locale says something (so a probe of the terminal is not needed to tell it is not UTF-8)}
 
 
 Implementation
 
-Uses SysUtils, {$IFDEF UNIX}BaseUnix, Termio, {$ENDIF} MKU8File, MKExtColor;
+Uses SysUtils, {$IFDEF UNIX}BaseUnix, Termio, {$ENDIF} MKU8File, MKU8Key, MKExtColor;
 
 Const
   Esc = #27;
@@ -70,6 +73,7 @@ Constructor TU8Screen.Create(ACols, ARows: Integer; ADepth: Byte);
   CurX := 0;
   CurY := 0;
   CurVisible := False;
+  Mouse := False;
   Valid := False;
   LastCurValid := False;
   End;
@@ -121,6 +125,18 @@ Procedure TU8Screen.SetCursor(X, Y: Integer; Visible: Boolean);
   CurX := X;
   CurY := Y;
   CurVisible := Visible;
+  End;
+
+
+Procedure TU8Screen.Resize(ACols, ARows: Integer);
+  Begin
+  Cols := ACols;
+  Rows := ARows;
+  Next.Free;
+  Last.Free;
+  Next := TU8Grid.Create(Cols, Rows);
+  Last := TU8Grid.Create(Cols, Rows);
+  Invalidate;
   End;
 
 
@@ -246,17 +262,28 @@ Function TerminalDepth: Byte;
   End;
 
 
+Function LocaleText: String;
+  Begin
+  LocaleText := GetEnvironmentVariable('LC_ALL');
+  If LocaleText = '' Then
+    LocaleText := GetEnvironmentVariable('LC_CTYPE');
+  If LocaleText = '' Then
+    LocaleText := GetEnvironmentVariable('LANG');
+  End;
+
+
 Function TerminalUtf8: Boolean;
   Var
     S: String;
   Begin
-  S := GetEnvironmentVariable('LC_ALL');
-  If S = '' Then
-    S := GetEnvironmentVariable('LC_CTYPE');
-  If S = '' Then
-    S := GetEnvironmentVariable('LANG');
-  S := LowerCase(S);
+  S := LowerCase(LocaleText);
   TerminalUtf8 := (Pos('utf-8', S) > 0) Or (Pos('utf8', S) > 0);
+  End;
+
+
+Function TerminalLocaleSet: Boolean;
+  Begin
+  TerminalLocaleSet := LocaleText <> '';
   End;
 
 
@@ -290,6 +317,7 @@ Procedure RestoreTty;
   If Not GOpen Then
     Exit;
   GOpen := False;
+  KeysOff;
   WriteOut(Esc + '[0m' + Esc + '[?25h' + Esc + '[?7h' + Esc + '[?1049l');
   TCSetAttr(0, TCSANOW, GSaved);
   End;
@@ -334,6 +362,8 @@ Function TU8Screen.Open: Boolean;
   FpSignal(SIGTERM, SignalHandler(@OnSignal));
   FpSignal(SIGHUP, SignalHandler(@OnSignal));
   WriteOut(Esc + '[?1049h' + Esc + '[?7l' + Esc + '[?25l');
+  If Mouse Then
+    KeysOn;
   Invalidate;
   Open := True;
   End;

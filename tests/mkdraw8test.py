@@ -35,7 +35,7 @@ sample = write('sample.utf', SAMPLE)
 
 
 class Session:
-    def __init__(self, args, rows=30, cols=100, env=None, cwd=work):
+    def __init__(self, args, rows=30, cols=100, env=None, cwd=work, editor=False, cpr=None):
         e = {'TERM': 'xterm-256color', 'LANG': 'C.UTF-8', 'LC_ALL': 'C.UTF-8', 'COLORTERM': 'truecolor', 'PATH': os.environ['PATH']}
         if env is not None:
             e.update(env)
@@ -45,11 +45,12 @@ class Session:
             os.environ.clear()
             os.environ.update(e)
             os.chdir(cwd)
-            os.execv(os.path.join(build, 'mkdraw8'), ['mkdraw8'] + list(args))
+            os.execv(os.path.join(build, 'mkdraw8'), ['mkdraw8'] + ([] if editor else ['-v']) + list(args))
         fcntl.ioctl(self.fd, termios.TIOCSWINSZ, struct.pack('HHHH', rows, cols, 0, 0))
         self.t = Term(rows, cols)
         self.raw = b''
         self.status = None
+        self.cpr = cpr                       # the column the terminal answers to ESC[6n with (2: UTF-8, 3: CP437); None: no answer
         self.drain(1.0)
 
     def drain(self, t=0.4):
@@ -65,7 +66,13 @@ class Session:
                     break
                 self.raw += d
                 self.t.feed(d)
+                if self.cpr and b'\x1b[6n' in d:
+                    os.write(self.fd, ('\x1b[1;%dR' % self.cpr).encode())
         return self
+
+    def send(self, data, wait=0.3):
+        os.write(self.fd, data if isinstance(data, bytes) else data.encode('utf-8'))
+        return self.drain(wait)
 
     def wait(self, t=3.0):
         end = time.time() + t
@@ -148,10 +155,10 @@ p = subprocess.run([os.path.join(build, 'mkdraw8'), sample], env={'LANG': 'C.UTF
 check('without a terminal: "not a terminal", status 1', p.returncode == 1 and b'not a terminal' in p.stderr, p)
 p = subprocess.run([os.path.join(build, 'mkdraw8'), '-c', '8', sample], capture_output=True)
 check('-c 8 is refused with status 2', p.returncode == 2, p)
-p = subprocess.run([os.path.join(build, 'mkdraw8'), os.path.join(work, 'nothere.utf')], capture_output=True)
+p = subprocess.run([os.path.join(build, 'mkdraw8'), '-v', os.path.join(work, 'nothere.utf')], capture_output=True)
 check('a missing file: status 1 and its name', p.returncode == 1 and b'nothere.utf' in p.stderr, p)
-p = subprocess.run([os.path.join(build, 'mkdraw8')], capture_output=True)
-check('no file name: usage, status 2', p.returncode == 2 and b'usage' in p.stderr, p)
+p = subprocess.run([os.path.join(build, 'mkdraw8'), '-v'], capture_output=True)
+check('no file name with -v: usage, status 2', p.returncode == 2 and b'usage' in p.stderr, p)
 
 # ---------------------------------------------------------------- what the status line says about the file
 odd = write('odd.utf', ('a' + E + '5n' + E + '?25lb').encode() + b'\x80' + ('c' + '\r\n' * 30 + 'below').encode())
@@ -181,6 +188,174 @@ def look(c):
 
 diff = [(y, x) for y in range(30) for x in range(100) if look(t1.g[y][x]) != look(t2.g[y][x])]
 check('the saved file shows the same screen on a terminal as the original (a space shows no foreground)', not diff, diff[:5])
+
+# ---------------------------------------------------------------- the editor (phase 2)
+UP, DOWN, RIGHT, LEFT = E + 'A', E + 'B', E + 'C', E + 'D'
+F1, F2, F3, F4, F5, F6, F7 = '\x1bOP', '\x1bOQ', '\x1bOR', '\x1bOS', E + '15~', E + '17~', E + '18~'
+INS, DEL, HOME, END = E + '2~', E + '3~', E + 'H', E + 'F'
+CTRL = lambda c: chr(ord(c) - 96)
+ENTER, ESCK, BACK = '\r', '\x1b', '\x7f'
+
+
+def edit(args=(), **kw):
+    return Session(list(args), editor=True, **kw)
+
+
+def status(s):
+    return s.t.row(24).strip()
+
+
+s = edit()
+t = s.t
+check('the editor starts on an empty grid: "(new)", overwrite mode, position 1,1, the cursor on', '(new)' in status(s) and 'OVR' in status(s) and '1,1' in status(s) and t.cursor, status(s))
+check('the mouse and paste reports are switched on', all(('h', m) in t.modes for m in (1000, 1002, 1006, 2004)), t.modes)
+s.send('Hi')
+check('typing puts characters in the grid and moves the cursor', t.text(0, 0, 2) == 'Hi' and t.g[0][0].fg is None and '3,1' in status(s) and '(new)*' in status(s), status(s))
+s.send(F2)
+check('F2 opens the colour picker', 'Foreground colour' in ''.join(t.row(y) for y in range(0, 5)), [t.row(y)[:50] for y in range(3)])
+s.send(RIGHT)
+s.send(ENTER)
+s.send('R')
+check('the foreground colour: the picker starts on "default"; Right moves to index 1; Enter takes it; the next character is red', t.g[0][2].t == 'R' and t.g[0][2].fg == ('i', 1) and t.g[0][1].fg is None, t.g[0][2])
+s.send(F3 + '#ff8000' + ENTER + ENTER)
+s.send('G')
+check('the background colour: # opens the RGB entry; ff8000 is orange; the next character has it', t.g[0][3].t == 'G' and t.g[0][3].bg == ('rgb', 255, 128, 0), t.g[0][3])
+s.send(F5 + 'B' + F6 + 'U')
+check('F5 bold and F6 underline are added to the pen', t.g[0][4].fl == 1 and t.g[0][5].fl == 9, (t.g[0][4], t.g[0][5]))
+s.send(F4 + 'S')
+check('F4 swaps the colours: the orange is the foreground now', t.g[0][6].fg == ('rgb', 255, 128, 0) and t.g[0][6].bg == ('i', 1), t.g[0][6])
+s.send(ENTER + '漢' + 'éx')
+check('Enter goes to the next row; a wide character takes two cells and the cursor moves two; a combining mark joins the letter before it',
+      t.g[1][0].t == '漢' and t.g[1][1].t == '' and t.g[1][2].t == 'é' and t.g[1][3].t == 'x' and '5,2' in status(s), (t.row(1)[:6], status(s)))
+s.send(BACK + BACK)
+check('Backspace clears the cell before the cursor', t.g[1][3].t == ' ' and t.g[1][2].t == ' ' and '3,2' in status(s), (t.row(1)[:6], status(s)))
+s.send(BACK)
+check('Backspace over the right half of a wide character clears all of it', t.g[1][0].t == ' ' and t.g[1][1].t == ' ' and '1,2' in status(s), (t.row(1)[:4], status(s)))
+s.send(CTRL('z'))
+check('Ctrl-Z undoes (the typed characters of the row were one step; the delete steps are undone first)', 'undone' in s.t.row(23), t.row(23)[:40])
+s.send(CTRL('y'))
+check('Ctrl-Y redoes', 'redone' in t.row(23), t.row(23)[:40])
+s.send(HOME + UP + INS + 'AB')
+check('Ins switches to insert mode; typing shifts the row to the right', 'INS' in status(s) and t.text(0, 0, 4) == 'ABHi', (t.row(0)[:8], status(s)))
+s.send(DEL)
+check('Delete in insert mode closes the gap', t.text(0, 0, 4) == 'ABi' + t.g[0][3].t and t.text(0, 0, 3) == 'ABi', t.row(0)[:8])
+s.send(INS)
+s.send(END)
+check('End goes behind the last character of the row', '10,1' in status(s) or '9,1' in status(s) or '8,1' in status(s), status(s))
+os.write(s.fd, E.encode() + b'<0;21;6M' + E.encode() + b'<0;21;6m')
+s.drain(0.3)
+check('a mouse click moves the cursor', '21,6' in status(s), status(s))
+
+
+def swatch(sess):
+    row = sess.t.row(24)
+    return sess.t.g[24][row.index('Aa')]
+
+
+s.send(F7)
+check('F7 takes the colours of the cell under the cursor (an empty one: the defaults)', swatch(s).fg is None and swatch(s).bg is None and swatch(s).fl == 0, swatch(s))
+s.send(HOME + UP + UP + UP + UP + UP + F7)
+check('... and of a coloured one (orange on red, bold and underlined)', swatch(s).fg == ('rgb', 255, 128, 0) and swatch(s).bg == ('i', 1) and swatch(s).fl == 9, swatch(s))
+s.send(ESCK)
+check('Esc opens the menu', 'New' in ''.join(t.row(y) for y in range(2, 24)) and 'Quit' in ''.join(t.row(y) for y in range(2, 24)))
+s.send(ESCK)
+s.send(F1)
+check('F1 shows the keys; a key closes the page', 'move the cursor' in ''.join(t.row(y) for y in range(2, 24)))
+s.send('x')
+check('... closed', 'move the cursor' not in ''.join(t.row(y) for y in range(2, 24)))
+# paste
+s = edit()
+s.send(E + '200~one\r\ntwo' + E + '201~')
+check('a paste of plain text is typed in: CR LF is one new row', s.t.text(0, 0, 3) == 'one' and s.t.text(1, 0, 3) == 'two', (s.t.row(0)[:5], s.t.row(1)[:5]))
+s.send(HOME + E + '200~' + E + '31mred' + E + '0m ' + E + '38;2;1;2;3mrgb' + E + '201~')
+check('a paste with colour sequences keeps the colours', s.t.g[1][0].t == 'r' and s.t.g[1][0].fg == ('i', 1) and s.t.g[1][4].fg == ('rgb', 1, 2, 3), (s.t.g[1][0], s.t.g[1][4]))
+s.send(CTRL('z'))
+check('the paste is one step for undo', s.t.text(1, 0, 3) == 'two', s.t.row(1)[:8])
+# save, leave
+f = os.path.join(work, 'drawn.utf')
+s.send(CTRL('s'))
+check('Ctrl-S on an unnamed file asks for the name', 'Save as' in ''.join(s.t.row(y) for y in range(0, 24)))
+s.send('drawn' + ENTER)
+check('... the file is written (".utf" added) and the message says so', os.path.exists(f) and 'saved drawn.utf' in s.t.row(23) and '*' not in status(s), (s.t.row(23)[:40], status(s)))
+data = open(f, 'rb').read().decode('utf-8')
+check('the file holds the grid in the saved form', data == 'one\r\ntwo\r\n', repr(data[:40]))
+s.send(CTRL('q'))
+rc = s.wait()
+check('Ctrl-Q with nothing changed ends the program with 0 and puts the terminal back', rc == 0 and b'?1049l' in s.raw[-150:] and b'?1000l' in s.raw[-150:], (rc, s.raw[-80:]))
+s.kill()
+# leave with changes
+s = edit([f])
+check('a file on the command line is opened', s.t.text(0, 0, 3) == 'one' and 'read drawn.utf' in s.t.row(23) and 'drawn.utf' in status(s), (s.t.row(0)[:5], s.t.row(23)[:40]))
+s.send('Z')
+s.send(CTRL('q'))
+check('Ctrl-Q with changes asks', 'Save the changes' in ''.join(s.t.row(y) for y in range(0, 24)))
+s.send(ESCK)
+check('Esc stays in the editor', s.wait(0.5) is None and 'Save the changes' not in ''.join(s.t.row(y) for y in range(0, 24)))
+s.send(CTRL('q') + 'n')
+check('N leaves without saving', s.wait() == 0 and 'one' in open(f, encoding='utf-8').read() and 'Z' not in open(f, encoding='utf-8').read())
+s.kill()
+s = edit([f])
+s.send('Z' + CTRL('q') + 'y')
+rc = s.wait()
+check('Y saves and leaves; the old file is kept as a .bak', rc == 0 and open(f, encoding='utf-8').read().startswith('Z') and os.path.exists(f + '.bak') and open(f + '.bak', encoding='utf-8').read().startswith('one'), rc)
+s.kill()
+# open and new
+s = edit()
+s.send(CTRL('o') + sample + ENTER)
+check('Ctrl-O asks for a name and reads the file', s.t.text(0, 0, 3) == 'RED' and 'read sample.utf' in s.t.row(23), s.t.row(23)[:40])
+s.send('Q' + CTRL('n'))
+check('Ctrl-N with changes asks first', 'Throw away' in ''.join(s.t.row(y) for y in range(0, 24)))
+s.send('y')
+check('... and starts an empty grid', s.t.text(0, 0, 3) == '   ' and '(new)' in status(s), (s.t.row(0)[:5], status(s)))
+s.send(CTRL('o') + os.path.join(work, 'nothere.utf') + ENTER)
+check('opening a file that is not there says so', 'cannot read' in s.t.row(23), s.t.row(23)[:40])
+s.send('x')
+s.send(ESCK + DOWN * 4 + ENTER)
+check('the menu: Down four times and Enter is "Undo"', 'undone' in s.t.row(23) and s.t.g[0][0].t == ' ', (s.t.row(23)[:30], s.t.g[0][0]))
+s.send(CTRL('q') + 'n')
+s.wait()
+s.kill()
+# the menu runs the commands
+s = edit()
+s.send(ESCK + DOWN * 9 + ENTER + 'M')
+check('the menu entry "Bold" turns bold on for the pen', s.t.g[0][0].t == 'M' and s.t.g[0][0].fl == 1, s.t.g[0][0])
+s.send(CTRL('q') + 'n')
+s.wait()
+s.kill()
+# rows
+s = edit()
+s.send('one' + ENTER + 'two' + ENTER + 'three' + UP + HOME + '\x1bv')
+check('Alt-V inserts a row (the rows below move down)', s.t.text(1, 0, 3) == '   ' and s.t.text(2, 0, 3) == 'two' and s.t.text(3, 0, 5) == 'three', [s.t.row(y)[:6] for y in range(4)])
+s.send('\x1by')
+check('Alt-Y deletes the row again', s.t.text(1, 0, 3) == 'two' and s.t.text(2, 0, 5) == 'three', [s.t.row(y)[:6] for y in range(4)])
+s.send(CTRL('q') + 'n')
+s.wait()
+s.kill()
+# resize
+s = edit()
+s.send('abc')
+fcntl.ioctl(s.fd, termios.TIOCSWINSZ, struct.pack('HHHH', 40, 120, 0, 0))
+os.kill(s.pid, signal.SIGWINCH)
+s.t = Term(40, 120)
+s.drain(0.8)
+check('a resize: the screen is drawn again for the new size', s.t.text(0, 0, 3) == 'abc' and 'OVR' in s.t.row(24), (s.t.row(0)[:5], s.t.row(24)[:30]))
+s.send(CTRL('q') + 'n')
+s.wait()
+s.kill()
+# the terminal says nothing about UTF-8: ask it
+s = edit(env={'LANG': None, 'LC_ALL': None}, cpr=2)
+check('no locale: the probe (CR, C3 A9, ESC[6n) is sent, and a terminal that answers column 2 gets the editor', b'\r\xc3\xa9\x1b[6n' in s.raw and '(new)' in status(s), s.raw[:80])
+s.send(CTRL('q'))
+s.wait()
+s.kill()
+s = edit(env={'LANG': None, 'LC_ALL': None}, cpr=3)
+rc = s.wait()
+check('... column 3: it shows CP437, the editor is refused and mkdraw is named', rc == 1 and b'CP437' in s.raw and b'mkdraw' in s.raw, (rc, s.raw[-120:]))
+s.kill()
+s = edit(env={'LANG': None, 'LC_ALL': None}, cpr=None)
+rc = s.wait(4)
+check('... no answer: it cannot tell and says so', rc == 1 and b'cannot tell' in s.raw, (rc, s.raw[-120:]))
+s.kill()
 
 # ---------------------------------------------------------------- chafa (tools/img2utf.sh), when it is installed
 if shutil.which('chafa'):
