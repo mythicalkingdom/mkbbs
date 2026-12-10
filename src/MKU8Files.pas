@@ -8,14 +8,14 @@ Interface
 
 Uses MKU8Ui;
 
-Function ChooseFile(Ui: TU8Ui; Const Title, StartDir: String; Var Path: String): Boolean;
-{ A menu of the folder: "[ type a name ]", "..", the folders, the .utf files.  Enter on a folder goes in; on a file it is the answer; "[ type a name ]" asks for a path (for a save the name of a new file). }
+Function ChooseFile(Ui: TU8Ui; Const Title, StartDir, Exts: String; Var Path: String): Boolean;
+{ A menu of the folder: "[ type a name ]", "..", the folders, the files with one of the extensions Exts (lower case, with the dot, separated by commas; '' is all files).  Enter on a folder goes in; on a file it is the answer; "[ type a name ]" asks for a path (for a save the name of a new file). }
 
 Implementation
 
 Uses SysUtils, Classes, MKFile;
 
-Function ChooseFile(Ui: TU8Ui; Const Title, StartDir: String; Var Path: String): Boolean;
+Function ChooseFile(Ui: TU8Ui; Const Title, StartDir, Exts: String; Var Path: String): Boolean;
   Var
     Dir, T: String;
     Dirs, Files: TStringList;
@@ -43,7 +43,7 @@ Function ChooseFile(Ui: TU8Ui; Const Title, StartDir: String; Var Path: String):
             Begin
             If SR.Attr And faDirectory <> 0 Then
               Dirs.Add(SR.Name)
-            Else If LowerCase(ExtractFileExt(SR.Name)) = '.utf' Then
+            Else If (Exts = '') Or (Pos(',' + LowerCase(ExtractFileExt(SR.Name)) + ',', ',' + Exts + ',') > 0) Then
               Files.Add(SR.Name);
             End;
         Until mfFindNext(SR) <> 0;

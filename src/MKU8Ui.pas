@@ -23,11 +23,13 @@ Type
     Gone: Boolean;                                                {the keyboard has ended (the terminal is gone)}
     Constructor Create(AScreen: TU8Screen; ABase: TBaseProc);
     Function  GetKey(Var K: TU8Key): Boolean;                     {waits; a resize is followed and given on as kkResize}
+    Function  GetKeyTimed(Var K: TU8Key; Ms: Integer): Integer;   {0 a key, 1 nothing came in Ms milliseconds, 2 the keyboard has ended}
     Procedure Draw;                                               {the base layer into the frame}
     Procedure Box(X, Y, W, H: Integer; Const Title: String);      {a framed, filled window in the frame}
     Function  Input(Const Title: String; Var Text: String; MaxChars: Integer): Boolean;
     Function  Ask(Const Question, Keys: String): Char;            {one of Keys (capitals), Esc is #27}
     Function  Menu(Const Title: String; Const Items: Array Of String; Sel: Integer): Integer;   {the index of the item; -1 for Esc}
+    Function  MenuTwo(Const Title: String; Const Cats: Array Of String; Const Items: Array Of String; Var Cat, Sel: Integer): Integer;
     Function  PickColour(Const Title: String; Var C: TU8Colour): Boolean;
     Procedure ShowText(Const Title: String; Const Lines: Array Of String);
     End;
@@ -67,6 +69,28 @@ Function TU8Ui.GetKey(Var K: TU8Key): Boolean;
     If TerminalSize(C, R) Then
       S.Resize(C, R);
   GetKey := True;
+  End;
+
+
+Function TU8Ui.GetKeyTimed(Var K: TU8Key; Ms: Integer): Integer;
+  Var
+    C, R: Integer;
+  Begin
+  GetKeyTimed := 2;
+  If Gone Then
+    Exit;
+  If Not ReadKey(K, Ms) Then
+    Begin
+    If KeyGone Then
+      Gone := True
+    Else
+      GetKeyTimed := 1;
+    Exit;
+    End;
+  If K.Kind = kkResize Then
+    If TerminalSize(C, R) Then
+      S.Resize(C, R);
+  GetKeyTimed := 0;
   End;
 
 
@@ -324,6 +348,170 @@ Function TU8Ui.Menu(Const Title: String; Const Items: Array Of String; Sel: Inte
       Begin
       Menu := Top + K.MY - Y - 2;
       Exit;
+      End;
+    End;
+  End;
+
+
+{ ------------------------------------------------------------------ a menu of groups: the groups on the left, the items of the group on the right }
+
+Function Field(Const S: String; N: Integer): String;      {the N'th (0 based) field of a string with | between the fields}
+  Var
+    I, K, P: Integer;
+  Begin
+  K := 0;
+  P := 1;
+  For I := 1 To Length(S) + 1 Do
+    If (I > Length(S)) Or (S[I] = '|') Then
+      Begin
+      If K = N Then
+        Begin
+        Field := Copy(S, P, I - P);
+        Exit;
+        End;
+      Inc(K);
+      P := I + 1;
+      End;
+  Field := '';
+  End;
+
+
+Function TU8Ui.MenuTwo(Const Title: String; Const Cats: Array Of String; Const Items: Array Of String; Var Cat, Sel: Integer): Integer;
+  Var
+    K: TU8Key;
+    I, J, N, CatW, ItemW, W, H, X, Y, Rows, Top, Focus, KeyW, LabW: Integer;
+    Idx: Array Of Integer;                      {the items of the group shown}
+    Fg, Bg: TU8Colour;
+    L, KeyT: String;
+
+  Procedure Collect;
+    Var
+      JJ: Integer;
+    Begin
+    SetLength(Idx, 0);
+    For JJ := 0 To High(Items) Do
+      If StrToIntDef(Field(Items[JJ], 0), -1) = Cat Then
+        Begin
+        SetLength(Idx, Length(Idx) + 1);
+        Idx[High(Idx)] := JJ;
+        End;
+    If Sel >= Length(Idx) Then Sel := Length(Idx) - 1;
+    If Sel < 0 Then Sel := 0;
+    End;
+
+  Begin
+  MenuTwo := -1;
+  CatW := Length(Title);
+  For I := 0 To High(Cats) Do
+    If Length(Cats[I]) > CatW Then CatW := Length(Cats[I]);
+  LabW := 0;
+  KeyW := 0;
+  Rows := High(Cats) + 1;
+  For I := 0 To High(Items) Do
+    Begin
+    If Length(Field(Items[I], 2)) > LabW Then LabW := Length(Field(Items[I], 2));
+    If Length(Field(Items[I], 3)) > KeyW Then KeyW := Length(Field(Items[I], 3));
+    N := 0;
+    For J := 0 To High(Items) Do
+      If Field(Items[J], 0) = Field(Items[I], 0) Then Inc(N);
+    If N > Rows Then Rows := N;
+    End;
+  ItemW := LabW + KeyW + 3;
+  W := CatW + ItemW + 9;
+  If W > S.Cols - 2 Then W := S.Cols - 2;
+  If Rows > S.Rows - 6 Then Rows := S.Rows - 6;
+  H := Rows + 4;
+  If Cat < 0 Then Cat := 0;
+  If Cat > High(Cats) Then Cat := High(Cats);
+  Focus := 0;
+  Top := 0;
+  Collect;
+  While True Do
+    Begin
+    Draw;
+    X := (S.Cols - W) Div 2;
+    Y := (S.Rows - H) Div 2;
+    If Y < 0 Then Y := 0;
+    Box(X, Y, W, H, Title);
+    If Focus = 1 Then
+      Begin
+      If Sel < Top Then Top := Sel;
+      If Sel >= Top + Rows Then Top := Sel - Rows + 1;
+      End
+    Else
+      Top := 0;
+    For I := 0 To Rows - 1 Do
+      Begin
+      S.PutText(X + CatW + 5, Y + 2 + I, #$E2#$94#$82, U8Index(0), U8Index(7), 0);        {a vertical line}
+      If I <= High(Cats) Then
+        Begin
+        If I = Cat Then
+          If Focus = 0 Then Begin Fg := U8Index(15); Bg := U8Index(0); End
+          Else Begin Fg := U8Index(15); Bg := U8Index(8); End
+        Else
+          Begin Fg := U8Index(0); Bg := U8Index(7); End;
+        S.PutText(X + 2, Y + 2 + I, StringOfChar(' ', CatW + 2), Fg, Bg, 0);
+        S.PutText(X + 3, Y + 2 + I, Cats[I], Fg, Bg, 0);
+        End;
+      If Top + I <= High(Idx) Then
+        Begin
+        If (Top + I = Sel) And (Focus = 1) Then
+          Begin Fg := U8Index(15); Bg := U8Index(0); End
+        Else
+          Begin Fg := U8Index(0); Bg := U8Index(7); End;
+        L := Field(Items[Idx[Top + I]], 2);
+        KeyT := Field(Items[Idx[Top + I]], 3);
+        S.PutText(X + CatW + 7, Y + 2 + I, StringOfChar(' ', ItemW), Fg, Bg, 0);
+        S.PutText(X + CatW + 7, Y + 2 + I, L, Fg, Bg, 0);
+        S.PutText(X + CatW + 7 + ItemW - Length(KeyT) - 1, Y + 2 + I, KeyT, Fg, Bg, 0);
+        End;
+      End;
+    S.SetCursor(0, 0, False);
+    S.Flush;
+    If Not GetKey(K) Then
+      Exit;
+    If K.Kind = kkKey Then
+      Case K.Code Of
+        kEsc: If Focus = 1 Then Focus := 0 Else Exit;
+        kLeft: If Focus = 1 Then Focus := 0;
+        kTab: If Focus = 1 Then Focus := 0 Else If Length(Idx) > 0 Then Focus := 1;
+        kRight: If (Focus = 0) And (Length(Idx) > 0) Then Focus := 1;
+        kEnter:
+          If Focus = 0 Then
+            Begin
+            If Length(Idx) > 0 Then Focus := 1;
+            End
+          Else
+            Begin
+            MenuTwo := StrToIntDef(Field(Items[Idx[Sel]], 1), -1);
+            Exit;
+            End;
+        kUp:
+          If Focus = 0 Then
+            Begin If Cat > 0 Then Begin Dec(Cat); Sel := 0; Collect; End; End
+          Else If Sel > 0 Then Dec(Sel);
+        kDown:
+          If Focus = 0 Then
+            Begin If Cat < High(Cats) Then Begin Inc(Cat); Sel := 0; Collect; End; End
+          Else If Sel < High(Idx) Then Inc(Sel);
+        kHome: If Focus = 0 Then Begin Cat := 0; Sel := 0; Collect; End Else Sel := 0;
+        kEnd: If Focus = 0 Then Begin Cat := High(Cats); Sel := 0; Collect; End Else Sel := High(Idx);
+      End
+    Else If (K.Kind = kkMouse) And (K.Act = maDown) And (K.MY >= Y + 2) And (K.MY < Y + 2 + Rows) Then
+      Begin
+      If (K.MX >= X + 2) And (K.MX < X + CatW + 5) And (K.MY - Y - 2 <= High(Cats)) Then
+        Begin
+        Cat := K.MY - Y - 2;
+        Sel := 0;
+        Collect;
+        Focus := 0;
+        End
+      Else If (K.MX >= X + CatW + 7) And (K.MX < X + W - 2) And (Top + K.MY - Y - 2 <= High(Idx)) Then
+        Begin
+        Sel := Top + K.MY - Y - 2;
+        MenuTwo := StrToIntDef(Field(Items[Idx[Sel]], 1), -1);
+        Exit;
+        End;
       End;
     End;
   End;

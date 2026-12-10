@@ -13,10 +13,10 @@ Program MKDraw8;
        -f  go on although the terminal is not known to show UTF-8
        -v  only look: show the file and end on a key
        -o  no terminal: read the file and write it to out.utf
-     The block tools (half blocks, sextants, octants, Braille) come with phase 3 of the plan.
+     The settings (pen colours, recent characters) are kept in ~/.config/mkdraw8 (MKU8Conf).
 }
 
-Uses SysUtils, MKFile, MKU8Cell, MKU8File, MKU8Scr, MKU8Key, MKU8Edit;
+Uses SysUtils, MKFile, MKU8Cell, MKU8File, MKU8Scr, MKU8Key, MKU8Edit, MKU8Conf;
 
 Const
   ScrW = U8DefW;
@@ -146,6 +146,7 @@ Begin
   Else
     Begin
     Ed := TU8Editor.Create(G, S);
+    LoadSettings(Ed);
     If Name <> '' Then
       Begin
       If mfFileExists(Name) Then
@@ -157,6 +158,7 @@ Begin
         End;
       End;
     Ed.Run;
+    SaveSettings(Ed);
     Ed.Free;
     End;
   S.Close;

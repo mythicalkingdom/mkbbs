@@ -16,13 +16,14 @@ BUILD=1; SETUP=1
 for a in "$@"; do case "$a" in --no-build) BUILD=0;; --no-setup) SETUP=0;; esac; done
 VERSION=${VERSION:-0.3+git$(date +%Y%m%d).$(git rev-parse --short HEAD 2>/dev/null || echo x)}
 BIN=build/win/bin
-# the programs of the Makefile, except mkbink (its own project) and mkdosdoor (DOS doors do not exist on Windows)
+# the programs of the Makefile, except mkdraw8 (below), mkbink (its own project) and mkdosdoor (DOS doors do not exist on Windows)
 PROGRAMS=$(sed -n 's/^PROGRAMS = //p' Makefile)
 if [ $BUILD = 1 ]; then
   [ -n "$MK_WIN64_UNITS" ] || { echo "mkwininstall: set MK_WIN64_UNITS (see WINDOWS.md)" >&2; exit 2; }
   mkdir -p $BIN
   fail=0
   for p in $PROGRAMS; do
+    [ $p = mkdraw8 ] && continue   # needs the terminal unit, which is a stub on Windows (see MKDRAW8-PLAN.md)
     case $p in mkapitoken) f=mkapitoktool;; mkstats) f=mkstatsrep;; mkfilelist) f=mkallfiles;; *) f=$p;; esac   # programs whose source has another name
     src=$(ls src/ | grep -i "^$f\.pas$" | head -1)
     [ -n "$src" ] || { echo "mkwininstall: no source for $p"; fail=1; continue; }

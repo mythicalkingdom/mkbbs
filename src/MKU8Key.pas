@@ -56,6 +56,9 @@ Type
     End;
 
 Procedure KeysOn;                                                {the terminal's mouse and paste reports on (and the resize signal)}
+Var
+  KeyGone: Boolean;                                                {ReadKey ended because the terminal is gone (and not because the time was up)}
+
 Procedure QueryPixelMouse;                                       {asks whether the terminal has the pixel mouse (mode 1016) and how big a cell is; the answers come as kkReport}
 Procedure SetPixelMouse(CellW, CellH: Integer);                  {mode 1016 on: from now on ReadKey gives the cell and the place in it}
 Function  PixelMouseOn: Boolean;
@@ -533,6 +536,7 @@ Function ReadKey(Var K: TU8Key; TimeoutMs: Integer): Boolean;
     T: Integer;
   Begin
   ReadKey := False;
+  KeyGone := False;
   FillChar(K, SizeOf(K), 0);
   K.Text := '';
   While True Do
@@ -580,6 +584,7 @@ Function ReadKey(Var K: TU8Key; TimeoutMs: Integer): Boolean;
       Begin
       If (N < 0) And (fpGetErrno = ESysEINTR) Then
         Continue;
+      KeyGone := True;
       Exit;                                   {the terminal is gone}
       End;
     SetLength(S, N);
@@ -662,6 +667,7 @@ Function PixelMouseOn: Boolean;
 Function ReadKey(Var K: TU8Key; TimeoutMs: Integer): Boolean;
   Begin
   FillChar(K, SizeOf(K), 0);
+  KeyGone := True;
   ReadKey := False;
   End;
 

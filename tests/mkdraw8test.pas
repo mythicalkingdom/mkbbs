@@ -304,15 +304,22 @@ begin
 
 
   { ---- lines (phase 4) }
-  Check('a light line leaving an empty cell to the right is the half line U+2576, to the left U+2574',
-    (LineAdd(0, dirRight, lsLight) = $2576) and (LineAdd(0, dirLeft, lsLight) = $2574));
-  Check('light right then down is the corner U+250C; then left gives the tee U+252C; then up the cross U+253C',
-    (LineAdd(LineAdd(0, dirRight, lsLight), dirDown, lsLight) = $250C) and (LineAdd($250C, dirLeft, lsLight) = $252C) and (LineAdd($252C, dirUp, lsLight) = $253C));
-  Check('heavy corner U+250F; a double line that starts with one arm has both (U+2550), so a turn there is a tee U+2566 (the corner needs a cell reached from two sides)', (LineAdd(LineAdd(0, dirRight, lsHeavy), dirDown, lsHeavy) = $250F) and (LineAdd(LineAdd(0, dirRight, lsDouble), dirDown, lsDouble) = $2566));
-  Check('a double line with one arm gets the opposite arm: U+2550', LineAdd(0, dirRight, lsDouble) = $2550);
-  Check('a heavy arm added to a light corner is the mixed corner (down light, right heavy U+250E? right heavy down light = U+250D)', LineAdd($250C, dirRight, lsHeavy) = $250D);
-  Check('rounded: right then down is the arc U+256D, and four arcs read back as the arms', (LineAdd(LineAdd(0, dirRight, lsRound), dirDown, lsRound) = $256D) and
-    LineArms($2570, Arms) and (Arms[0] = 1) and (Arms[3] = 1) and (Arms[1] = 0) and (Arms[2] = 0));
+  Check('a line leaving an empty cell is the straight line: light U+2500, heavy U+2501, double U+2550; going down U+2502',
+    (LineJoin(0, 0, 0, 0, dirRight, lsLight) = $2500) and (LineJoin(0, 0, 0, 0, dirLeft, lsHeavy) = $2501) and (LineJoin(0, 0, 0, 0, dirRight, lsDouble) = $2550) and (LineJoin(0, 0, 0, 0, dirDown, lsLight) = $2502));
+  Check('a line that comes from the left and goes down is the corner: light U+2510, heavy U+2513, double U+2557, rounded U+256E (no tee: the cell arrived at is not drawn yet)',
+    (LineJoin(0, 0, $2500, 0, dirDown, lsLight) = $2510) and (LineJoin(0, 0, $2501, 0, dirDown, lsHeavy) = $2513) and (LineJoin(0, 0, $2550, 0, dirDown, lsDouble) = $2557) and (LineJoin(0, 0, $2500, 0, dirDown, lsRound) = $256E));
+  Check('a line going right with one above (U+2502) is the corner U+2514; with Going -1 (Space) a line from the left and one from above give U+2518',
+    (LineJoin($2502, 0, 0, 0, dirRight, lsLight) = $2514) and (LineJoin($2502, 0, $2500, 0, -1, lsLight) = $2518) and (LineJoin(0, 0, 0, 0, -1, lsLight) = 0));
+  Check('a line that runs on past a branch is a tee (U+252C) and with the fourth side the cross (U+253C)',
+    (LineJoin(0, $2502, $2500, 0, dirRight, lsLight) = $252C) and (LineJoin($2502, $2502, $2500, 0, dirRight, lsLight) = $253C));
+  Check('the style of a neighbour stays: a heavy line going down from a light one on the left is the mixed corner U+2512',
+    LineJoin(0, 0, $2500, 0, dirDown, lsHeavy) = $2512);
+  FillChar(Arms, SizeOf(Arms), 0);
+  Arms[dirDown] := 1;
+  Arms[dirRight] := 1;
+  Check('LineMerge puts arms onto a character: down and right on nothing is U+250C, then left U+252C; a double down and right is the corner U+2554',
+    (LineMerge(0, Arms, lsLight) = $250C) and (LineMerge($250C, Arms, lsHeavy) = $250F) and (LineMerge(0, Arms, lsDouble) = $2554) and (LineMerge(0, Arms, lsRound) = $256D));
+  Check('four arcs read back as the arms (U+2570: up and right)', LineArms($2570, Arms) and (Arms[0] = 1) and (Arms[3] = 1) and (Arms[1] = 0) and (Arms[2] = 0));
   Ok := True;
   for I := 0 to LineCount - 1 do
   begin

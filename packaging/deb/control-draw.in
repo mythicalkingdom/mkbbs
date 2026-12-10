@@ -14,9 +14,15 @@ Description: ANSI screen editor and CP437 viewer for BBS screens
  equivalents.  It has the box drawing sets, area commands, and a list of BBS
  screen codes.
  .
+ mkdraw8 is the same kind of editor for UTF-8 screens (.utf): 24 bit
+ colour, any Unicode character with combining marks, and drawing in the
+ half blocks, quadrants, sextants, octants and Braille dots of a cell.  It
+ can import a picture (through chafa) and export a CP437 .ans for callers
+ without UTF-8.
+ .
  mkcat shows such a file (a screen, a message, a DOS log) on a terminal of
  today: it turns the CP437 characters into UTF-8, or leaves them for a BBS
  terminal such as SyncTERM, and keeps the colours of the art as drawn.
  .
- Both are part of the MK BBS (package mkbbs, which includes them); they need
+ They are part of the MK BBS (package mkbbs, which includes them); they need
  no BBS to run.

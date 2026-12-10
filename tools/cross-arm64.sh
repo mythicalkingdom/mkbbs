@@ -63,7 +63,7 @@ fi
 # program:source (the file in src/ without .pas)
 LIST="mk:MK mklisten:MKListen mkmon:MKMon mkconfig:MKConfig mkread:MKRead mkmenu:MKMenu mkusered:MKUserEd mklc:MKLC mklistmsgarea:MKListMsgArea mknodelist:MKNodeList
 mknodeidx:MKNodeIdx mkcfgcvt:MKCfgCvt mkbinkcfg:MKBinkCfg mklower:MKLower mktoss:MKToss mkhatch:MKHatch mkbbsssh:MKBbsSsh mkqwk:MKQwk mkqwkcfg:MKQwkCfg mkcat:MKCat
-mkdraw:MKDraw mkpwconv:MKPwConv mkfreq:MKFreq mkevents:MKEvents mkbackup:MKBackup mkmaint:MKMaint mkstats:MKStatsRep mkuserpurge:MKUserPurge mkfilecheck:MKFileCheck
+mkdraw:MKDraw mkdraw8:MKDraw8 mkpwconv:MKPwConv mkfreq:MKFreq mkevents:MKEvents mkbackup:MKBackup mkmaint:MKMaint mkstats:MKStatsRep mkuserpurge:MKUserPurge mkfilecheck:MKFileCheck
 mkfilelist:MKAllFiles mkban:MKBan mkmcp:MKMcp mkuserpack:MKUserPack mkapi:MKApi mkapitoken:MKApiTokTool mksetup:MKSetup mkcheck:MKCheck mkmsgconv:MKMsgConv
 mkchatctl:MKChatCtl mkconnect:MKConnect"
 # every program of the Makefile must be in the list

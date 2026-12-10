@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # MK BBS (Free Pascal)
 #
-#   make                  build the programs (build/mk mklisten mkmon mkconfig mkread mkmenu mkusered mklc mklistmsgarea mknodelist mknodeidx mkcfgcvt mkbinkcfg mklower mktoss mkhatch mkbbsssh mkqwk mkqwkcfg mkcat mkdraw mkpwconv mkfreq mkevents mkbackup mkmaint mkstats mkuserpurge mkfilecheck mkfilelist mkban mkmcp mkuserpack mkapi mkapitoken mksetup mkcheck mkmsgconv mkchatctl mkconnect)
+#   make                  build the programs (build/mk mklisten mkmon mkconfig mkread mkmenu mkusered mklc mklistmsgarea mknodelist mknodeidx mkcfgcvt mkbinkcfg mklower mktoss mkhatch mkbbsssh mkqwk mkqwkcfg mkcat mkdraw mkdraw8 mkpwconv mkfreq mkevents mkbackup mkmaint mkstats mkuserpurge mkfilecheck mkfilelist mkban mkmcp mkuserpack mkapi mkapitoken mksetup mkcheck mkmsgconv mkchatctl mkconnect)
 #   make test             build and run all the tests (./build.sh)
 #   make install          install into /usr/local/bin and /etc/mkbbs, create the log
 #                         directory, the mkbbs user and the systemd unit (as root)
@@ -13,7 +13,7 @@
 #   make arm64            cross-compile the programs for 64 bit ARM Linux into build/arm64 (tools/cross-arm64.sh)
 #   make deb-arm64        the three packages for arm64: build/mkbbs_, mkdraw_ and mkconnect_<version>_arm64.deb
 #   make install-connect  only mkconnect and its manual page
-#   make install-draw     only mkdraw, mkcat, their manual pages and the example codes.mkd
+#   make install-draw     only mkdraw, mkdraw8, mkcat, their manual pages and the example codes.mkd
 #
 # Variables:  PREFIX=/usr/local  BINDIR=$(PREFIX)/bin  SYSCONFDIR=/etc/mkbbs
 #             LOGDIR=/var/log/mkbbs  MKUSER=mkbbs
@@ -47,7 +47,7 @@ PRIV = [ -n "$(DESTDIR)" ] || [ "$$(id -u)" = 0 ]
 # true when the systemd pieces (unit, user) are wanted
 WANTSD = [ "$(SYSTEMD)" != no ] && { [ -n "$(DESTDIR)" ] || { [ "$$(id -u)" = 0 ] && [ -d /run/systemd/system ]; }; }
 
-PROGRAMS = mk mklisten mkmon mkconfig mkread mkmenu mkusered mklc mklistmsgarea mknodelist mknodeidx mkcfgcvt mkbinkcfg mklower mktoss mkhatch mkbbsssh mkqwk mkqwkcfg mkcat mkdraw mkpwconv mkfreq mkevents mkbackup mkmaint mkstats mkuserpurge mkfilecheck mkfilelist mkban mkmcp mkuserpack mkapi mkapitoken mksetup mkcheck mkmsgconv mkchatctl mkconnect
+PROGRAMS = mk mklisten mkmon mkconfig mkread mkmenu mkusered mklc mklistmsgarea mknodelist mknodeidx mkcfgcvt mkbinkcfg mklower mktoss mkhatch mkbbsssh mkqwk mkqwkcfg mkcat mkdraw mkdraw8 mkpwconv mkfreq mkevents mkbackup mkmaint mkstats mkuserpurge mkfilecheck mkfilelist mkban mkmcp mkuserpack mkapi mkapitoken mksetup mkcheck mkmsgconv mkchatctl mkconnect
 
 .PHONY: all test install install-draw install-connect uninstall clean lang deb deb-mkdraw deb-mkconnect arm64 deb-arm64
 
@@ -66,11 +66,11 @@ lang: build/.built
 test:
 	./build.sh
 
-# mkdraw and mkcat alone (what the package mkdraw has): the programs, the manual pages, the example list of screen codes
+# mkdraw, mkdraw8 and mkcat alone (what the package mkdraw has): the programs, the manual pages, the example list of screen codes
 install-draw: build/.built
 	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(PREFIX)/share/man/man1 $(DESTDIR)$(PREFIX)/share/mkdraw
-	install -m 755 $(BUILD)/mkdraw $(BUILD)/mkcat $(DESTDIR)$(BINDIR)/
-	install -m 644 man/mkdraw.1 man/mkcat.1 $(DESTDIR)$(PREFIX)/share/man/man1/
+	install -m 755 $(BUILD)/mkdraw $(BUILD)/mkdraw8 $(BUILD)/mkcat $(DESTDIR)$(BINDIR)/
+	install -m 644 man/mkdraw.1 man/mkdraw8.1 man/mkcat.1 $(DESTDIR)$(PREFIX)/share/man/man1/
 	install -m 644 contrib/mkdraw/codes.mkd $(DESTDIR)$(PREFIX)/share/mkdraw/codes.mkd
 
 # mkconnect alone (what the package mkconnect has): the program and its manual page
@@ -143,7 +143,7 @@ install: build/.built
 uninstall:
 	for p in $(PROGRAMS) mkbink mkdosdoor; do rm -f $(DESTDIR)$(BINDIR)/$$p; done
 	rm -f $(DESTDIR)$(SYSCONFDIR)/mklisten.example.json
-	rm -f $(DESTDIR)$(PREFIX)/share/man/man1/mkdraw.1 $(DESTDIR)$(PREFIX)/share/man/man1/mkcat.1 $(DESTDIR)$(PREFIX)/share/man/man1/mkconnect.1
+	rm -f $(DESTDIR)$(PREFIX)/share/man/man1/mkdraw.1 $(DESTDIR)$(PREFIX)/share/man/man1/mkdraw8.1 $(DESTDIR)$(PREFIX)/share/man/man1/mkcat.1 $(DESTDIR)$(PREFIX)/share/man/man1/mkconnect.1
 	rm -rf $(DESTDIR)$(PREFIX)/share/mkdraw $(DESTDIR)$(PREFIX)/share/mkbbs/mkterm
 	rm -f $(DESTDIR)$(UNITDIR)/mklisten.service $(DESTDIR)$(SYSUSERSDIR)/mkbbs.conf
 	@if [ -z "$(DESTDIR)" ] && [ "$$(id -u)" = 0 ] && command -v systemctl >/dev/null 2>&1; then systemctl daemon-reload; fi

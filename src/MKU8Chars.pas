@@ -144,12 +144,13 @@ Function PickChar(Ui: TU8Ui; Var U: LongWord): Boolean;
   Sel := 0;
   If RecentN > 0 Then
     G := 0;
-  For I := 1 To NGroups - 1 Do                      {start in the group of the character given, when it is in one}
-    If (U >= Groups[I].First) And (U <= Groups[I].Last) Then
-      Begin
-      G := I;
-      Sel := U - Groups[I].First;
-      End;
+  If RecentN = 0 Then
+    For I := 1 To NGroups - 1 Do                    {no recent list yet: start in the group of the character given, when it is in one}
+      If (U >= Groups[I].First) And (U <= Groups[I].Last) Then
+        Begin
+        G := I;
+        Sel := U - Groups[I].First;
+        End;
   Top := 0;
   While True Do
     Begin

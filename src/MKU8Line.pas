@@ -28,6 +28,10 @@ Type
 Function LineArms(U: LongWord; Var A: TArms): Boolean;     {the arms of a box character (also the arcs); False: not a line character of the table}
 Function LineChar(Const A: TArms; Rounded: Boolean): LongWord;   {exact character for the arms; 0: none}
 Function LineAdd(Old: LongWord; Dir, Style: Integer): LongWord;  {the character that Old becomes when a line of Style leaves the cell in direction Dir (Old: any character; one that is no line counts as empty)}
+Function LineMerge(Old: LongWord; Const Add: TArms; Style: Integer): LongWord;   {Old (a line character or not) with every arm of Add (non-zero) in Style added}
+Function LineJoin(Up, Down, Left, Right: LongWord; Going, Style: Integer): LongWord;
+{ The character for a cell that a line leaves in direction Going (-1: none): its arms are Going and every neighbour arm that points at the cell (Up is the character above, and so on),
+  in the style of that neighbour's arm (the going one in Style).  One arm alone is the straight line.  0: nothing to draw. }
 Function Opposite(Dir: Integer): Integer;
 Function LineCount: Integer;                               {the characters of the table}
 Function LineCp(I: Integer): LongWord;
@@ -121,32 +125,90 @@ Function LineChar(Const A: TArms; Rounded: Boolean): LongWord;
   End;
 
 
-Function LineAdd(Old: LongWord; Dir, Style: Integer): LongWord;
+Function Straighten(Var A: TArms): Boolean;                 {one arm alone is the straight line: the opposite arm too; False: no arm at all}
   Var
-    A, B: TArms;
+    I, N, Only: Integer;
+  Begin
+  N := 0;
+  Only := 0;
+  For I := 0 To 3 Do
+    If A[I] <> 0 Then
+      Begin
+      Inc(N);
+      Only := I;
+      End;
+  Straighten := N > 0;
+  If N = 1 Then
+    A[Opposite(Only)] := A[Only];
+  End;
+
+
+Function Resolve(Var A: TArms; St: Integer; Round: Boolean): LongWord;
+  Var
+    I: Integer;
+  Begin
+  Resolve := LineChar(A, Round);
+  If Resolve = 0 Then
+    Begin
+    For I := 0 To 3 Do                                      {no such mix of styles: the whole cell takes the style}
+      If A[I] <> 0 Then A[I] := St;
+    Resolve := LineChar(A, Round);
+    End;
+  End;
+
+
+Function LineMerge(Old: LongWord; Const Add: TArms; Style: Integer): LongWord;
+  Var
+    A: TArms;
     St, I: Integer;
-    R: LongWord;
     Round: Boolean;
   Begin
   If Not LineArms(Old, A) Then
     FillChar(A, SizeOf(A), 0);
   Round := Style = lsRound;
   If Round Then St := 1 Else St := Style;
-  A[Dir] := St;
-  R := LineChar(A, Round);
-  If R = 0 Then
-    Begin
-    For I := 0 To 3 Do                                      {no such mix: the whole cell takes the style}
-      If A[I] <> 0 Then A[I] := St;
-    R := LineChar(A, Round);
-    End;
-  If R = 0 Then
-    Begin                                                   {a double line with one arm: the opposite arm too}
-    B := A;
-    B[Opposite(Dir)] := St;
-    R := LineChar(B, Round);
-    End;
-  LineAdd := R;
+  For I := 0 To 3 Do
+    If Add[I] <> 0 Then A[I] := St;
+  LineMerge := 0;
+  If Not Straighten(A) Then
+    Exit;
+  LineMerge := Resolve(A, St, Round);
+  End;
+
+
+Function LineAdd(Old: LongWord; Dir, Style: Integer): LongWord;
+  Var
+    A: TArms;
+  Begin
+  FillChar(A, SizeOf(A), 0);
+  A[Dir] := 1;
+  LineAdd := LineMerge(Old, A, Style);
+  End;
+
+
+Function LineJoin(Up, Down, Left, Right: LongWord; Going, Style: Integer): LongWord;
+  Var
+    A, N: TArms;
+    St, D: Integer;
+    Round: Boolean;
+    Nb: Array[0..3] Of LongWord;
+  Begin
+  Nb[dirUp] := Up;
+  Nb[dirDown] := Down;
+  Nb[dirLeft] := Left;
+  Nb[dirRight] := Right;
+  FillChar(A, SizeOf(A), 0);
+  For D := 0 To 3 Do
+    If LineArms(Nb[D], N) Then
+      A[D] := N[Opposite(D)];                               {the arm of the neighbour that points at the cell}
+  Round := Style = lsRound;
+  If Round Then St := 1 Else St := Style;
+  If Going >= 0 Then
+    A[Going] := St;
+  LineJoin := 0;
+  If Not Straighten(A) Then
+    Exit;
+  LineJoin := Resolve(A, St, Round);
   End;
 
 

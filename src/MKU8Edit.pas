@@ -38,6 +38,10 @@ Type
     Clip: TU8Grid;                                       {copied cells (nil: nothing yet)}
     LineStyle: Integer;                                  {0: typing; lsLight .. lsRound: the arrows draw lines}
     FillCh: LongWord;                                    {the character the selection is filled with (0: space)}
+    PicDir: String;                                      {the folder the last picture came from}
+    CursorStyle: Integer;                                {how the cursor cell shows: 0 the terminal's cursor only, 1 reversed, 2 reversed with a cross, 3 yellow with a cross, 4 blinking black and white}
+    MenuCat, MenuSel: Integer;                           {where the menu was left}
+    BlinkOn: Boolean;                                    {the phase of style 4}
     Constructor Create(AGrid: TU8Grid; AScreen: TU8Screen);
     Destructor Destroy; Override;
     Procedure Compose;                                   {the base layer: the canvas, the key line and the status line}
@@ -85,12 +89,17 @@ Type
     Procedure SelFrame;
     Procedure CharPick;
     Procedure CycleLine;
-    Procedure AddArm(X, Y, Dir: Integer);
+    Procedure AddArms(X, Y: Integer; U, D, L, R: Boolean);
+    Procedure FrameBox(X0, Y0, X1, Y1: Integer);
+    Function  NbChar(X, Y: Integer): LongWord;
+    Procedure JoinHere(Going: Integer);
     Procedure LineMove(Dir: Integer);
     Procedure Centre;
     Procedure ShiftColumn(Ins: Boolean);
     Procedure TextBox;
     Procedure Browse;
+    Procedure CycleCursor;
+    Procedure ShowCursor;
     Procedure ExportAns;
     Procedure Preview;
     Procedure ImportPicture;
@@ -118,7 +127,7 @@ Const
   cmInsRow = 16; cmDelRow = 17; cmRedraw = 18; cmClearRow = 19; cmMode = 20; cmTest = 21;
   cmChars = 22; cmLine = 23; cmCopy = 24; cmCut = 25; cmPaste = 26; cmFrame = 27; cmFillSel = 28; cmFlipH = 29; cmFlipV = 30; cmSelAll = 31;
   cmBrowse = 32; cmMove = 33; cmCentre = 34; cmInsCol = 35; cmDelCol = 36; cmTextBox = 37;
-  cmExportAns = 38; cmPreview = 39; cmImport = 40;
+  cmExportAns = 38; cmPreview = 39; cmImport = 40; cmCursor = 41;
 
 
 Implementation
@@ -150,6 +159,10 @@ Constructor TU8Editor.Create(AGrid: TU8Grid; AScreen: TU8Screen);
   Clip := Nil;
   LineStyle := 0;
   FillCh := 0;
+  CursorStyle := 4;
+  BlinkOn := True;
+  MenuCat := 0;
+  MenuSel := 0;
   BMode := 0;
   PX := 0;
   PY := 0;
@@ -438,6 +451,7 @@ Procedure TU8Editor.Compose;
     If U = 0 Then U := 32;
     S.Next.Put(CX, CY, U, GFg, C^.Bg, 0);
     End;
+  ShowCursor;
   Fg := U8Index(0);
   Bg := U8Index(7);
   S.PutText(0, G.H, StringOfChar(' ', S.Cols), Fg, Bg, 0);
@@ -512,9 +526,10 @@ Procedure TU8Editor.Help;
     '  Space finishes it; f / F flood fill; the mouse draws (right button: second ink, middle: erase)',
     'Shift-arrows, drag                   select; Ctrl-C copy, Ctrl-X cut, Ctrl-V paste, Ctrl-A all, Del clears it',
     'Alt-C                               character picker (groups, U = a code point); Alt-F fills the selection with it',
-    'Alt-L                               lines: the arrows draw box characters that join (light, heavy, double, rounded); Esc ends',
+    'Alt-L                               lines: the arrows draw box characters that join (light, heavy, double, rounded); the cell left is drawn, Space draws this one; Esc ends',
     'Alt-E                               frame the selection;  Alt-H / Alt-J flip it horizontally / vertically',
     'Alt-M move selection, Alt-K centre row, Alt-I / Alt-D insert / delete a column, Alt-T text in a box, Alt-O browse files',
+    'Alt-G                               how the cursor shows: the terminal''s own, reversed, reversed with the row and column shaded, yellow with them, blinking black and white',
     'Alt-P import a picture (chafa), Alt-W preview for CP437 / 16 colour callers, Alt-X export a CP437 .ans; Open reads .ans too',
     'F9                                   what this terminal draws (is a glyph missing?)',
     'Ctrl-L                               draw the screen again',
@@ -528,85 +543,51 @@ Procedure TU8Editor.MenuKey;
   Var
     N: Integer;
   Begin
-  N := Ui.Menu('mkdraw8', [
-    'New                   Ctrl-N',
-    'Open                  Ctrl-O',
-    'Save                  Ctrl-S',
-    'Save as               Alt-S',
-    'Undo                  Ctrl-Z',
-    'Redo                  Ctrl-Y',
-    'Foreground colour     F2',
-    'Background colour     F3',
-    'Swap the colours      F4',
-    'Bold                  F5',
-    'Underline             F6',
-    'Colours of the cell   F7',
-    'Insert / overwrite    Ins',
-    'Insert a row          Alt-V',
-    'Delete a row          Alt-Y',
-    'Clear the row',
-    'Drawing mode          F8',
-    'Characters            Alt-C',
-    'Line style            Alt-L',
-    'Select all            Ctrl-A',
-    'Copy                  Ctrl-C',
-    'Cut                   Ctrl-X',
-    'Paste                 Ctrl-V',
-    'Frame the selection   Alt-E',
-    'Fill the selection    Alt-F',
-    'Flip horizontally     Alt-H',
-    'Flip vertically       Alt-J',
-    'Move the selection    Alt-M',
-    'Centre the row        Alt-K',
-    'Insert a column       Alt-I',
-    'Delete a column       Alt-D',
-    'Text in a box         Alt-T',
-    'Browse files          Alt-O',
-    'Import a picture      Alt-P',
-    'Preview for a CP437 caller  Alt-W',
-    'Export a CP437 .ans   Alt-X',
-    'Help                  F1',
-    'Quit                  Ctrl-Q'], 0);
-  Case N Of
-    0: Command(cmNew);
-    1: Command(cmOpen);
-    2: Command(cmSave);
-    3: Command(cmSaveAs);
-    4: Command(cmUndo);
-    5: Command(cmRedo);
-    6: Command(cmFg);
-    7: Command(cmBg);
-    8: Command(cmSwap);
-    9: Command(cmBold);
-    10: Command(cmUnder);
-    11: Command(cmPick);
-    12: Command(cmInsert);
-    13: Command(cmInsRow);
-    14: Command(cmDelRow);
-    15: Command(cmClearRow);
-    16: Command(cmMode);
-    17: Command(cmChars);
-    18: Command(cmLine);
-    19: Command(cmSelAll);
-    20: Command(cmCopy);
-    21: Command(cmCut);
-    22: Command(cmPaste);
-    23: Command(cmFrame);
-    24: Command(cmFillSel);
-    25: Command(cmFlipH);
-    26: Command(cmFlipV);
-    27: Command(cmMove);
-    28: Command(cmCentre);
-    29: Command(cmInsCol);
-    30: Command(cmDelCol);
-    31: Command(cmTextBox);
-    32: Command(cmBrowse);
-    33: Command(cmImport);
-    34: Command(cmPreview);
-    35: Command(cmExportAns);
-    36: Command(cmHelp);
-    37: Command(cmQuit);
-  End;
+  N := Ui.MenuTwo('mkdraw8',
+    ['File', 'Edit', 'Colours', 'Draw', 'Selection', 'Rows, columns', 'Help'],
+    ['0|' + IntToStr(cmNew) + '|New|Ctrl-N',
+     '0|' + IntToStr(cmOpen) + '|Open|Ctrl-O',
+     '0|' + IntToStr(cmBrowse) + '|Browse files|Alt-O',
+     '0|' + IntToStr(cmSave) + '|Save|Ctrl-S',
+     '0|' + IntToStr(cmSaveAs) + '|Save as|Alt-S',
+     '0|' + IntToStr(cmImport) + '|Import a picture|Alt-P',
+     '0|' + IntToStr(cmExportAns) + '|Export a CP437 .ans|Alt-X',
+     '0|' + IntToStr(cmPreview) + '|Preview for CP437|Alt-W',
+     '0|' + IntToStr(cmQuit) + '|Quit|Ctrl-Q',
+     '1|' + IntToStr(cmUndo) + '|Undo|Ctrl-Z',
+     '1|' + IntToStr(cmRedo) + '|Redo|Ctrl-Y',
+     '1|' + IntToStr(cmSelAll) + '|Select all|Ctrl-A',
+     '1|' + IntToStr(cmCopy) + '|Copy|Ctrl-C',
+     '1|' + IntToStr(cmCut) + '|Cut|Ctrl-X',
+     '1|' + IntToStr(cmPaste) + '|Paste|Ctrl-V',
+     '1|' + IntToStr(cmMove) + '|Move the selection|Alt-M',
+     '2|' + IntToStr(cmFg) + '|Foreground colour|F2',
+     '2|' + IntToStr(cmBg) + '|Background colour|F3',
+     '2|' + IntToStr(cmSwap) + '|Swap the colours|F4',
+     '2|' + IntToStr(cmBold) + '|Bold|F5',
+     '2|' + IntToStr(cmUnder) + '|Underline|F6',
+     '2|' + IntToStr(cmPick) + '|Colours of the cell|F7',
+     '3|' + IntToStr(cmMode) + '|Drawing mode|F8',
+     '3|' + IntToStr(cmChars) + '|Characters|Alt-C',
+     '3|' + IntToStr(cmLine) + '|Line style|Alt-L',
+     '3|' + IntToStr(cmTextBox) + '|Text in a box|Alt-T',
+     '3|' + IntToStr(cmCursor) + '|Cursor look|Alt-G',
+     '3|' + IntToStr(cmInsert) + '|Insert / overwrite|Ins',
+     '3|' + IntToStr(cmTest) + '|What this terminal draws|F9',
+     '4|' + IntToStr(cmFillSel) + '|Fill with the character|Alt-F',
+     '4|' + IntToStr(cmFrame) + '|Frame|Alt-E',
+     '4|' + IntToStr(cmFlipH) + '|Flip horizontally|Alt-H',
+     '4|' + IntToStr(cmFlipV) + '|Flip vertically|Alt-J',
+     '4|' + IntToStr(cmCentre) + '|Centre the row|Alt-K',
+     '5|' + IntToStr(cmInsRow) + '|Insert a row|Alt-V',
+     '5|' + IntToStr(cmDelRow) + '|Delete a row|Alt-Y',
+     '5|' + IntToStr(cmClearRow) + '|Clear the row|',
+     '5|' + IntToStr(cmInsCol) + '|Insert a column|Alt-I',
+     '5|' + IntToStr(cmDelCol) + '|Delete a column|Alt-D',
+     '6|' + IntToStr(cmHelp) + '|Keys|F1',
+     '6|' + IntToStr(cmRedraw) + '|Draw the screen again|Ctrl-L'], MenuCat, MenuSel);
+  If N >= 0 Then
+    Command(N);
   End;
 
 
@@ -683,6 +664,7 @@ Procedure TU8Editor.Command(Cmd: Integer);
     cmFlipH: SelFlip(True);
     cmFlipV: SelFlip(False);
     cmBrowse: Browse;
+    cmCursor: CycleCursor;
     cmExportAns: ExportAns;
     cmPreview: Preview;
     cmImport: ImportPicture;
@@ -772,17 +754,24 @@ Procedure TU8Editor.HandleKey(Const K: TU8Key);
           Ord('d'): Command(cmDelCol);
           Ord('t'): Command(cmTextBox);
           Ord('o'): Command(cmBrowse);
+          Ord('g'): Command(cmCursor);
           Ord('p'): Command(cmImport);
           Ord('w'): Command(cmPreview);
           Ord('x'): Command(cmExportAns);
         End;
         End
       Else
-        Begin
-        SelOn := False;
-        Push(True);
-        TypeChar(K.Ch);
-        End;
+        If (LineStyle <> 0) And (K.Ch = 32) Then
+          Begin
+          Push(False);
+          JoinHere(-1);                           {Space: draw this cell from the lines that point at it (the end of a line, the last corner)}
+          End
+        Else
+          Begin
+          SelOn := False;
+          Push(True);
+          TypeChar(K.Ch);
+          End;
       End;
     kkKey:
       Begin
@@ -890,9 +879,21 @@ Procedure TU8Editor.Run;
     Begin
     Ui.Draw;
     S.Flush;
-    If Not Ui.GetKey(K) Then
-      Break;
-    HandleKey(K);
+    If CursorStyle = 4 Then
+      Begin
+      Case Ui.GetKeyTimed(K, 500) Of
+        0: Begin BlinkOn := True; HandleKey(K); End;
+        1: BlinkOn := Not BlinkOn;
+      Else
+        Break;
+      End;
+      End
+    Else
+      Begin
+      If Not Ui.GetKey(K) Then
+        Break;
+      HandleKey(K);
+      End;
     End;
   End;
 
@@ -1395,17 +1396,67 @@ Procedure TU8Editor.SelFlip(Horizontal: Boolean);
   End;
 
 
-Procedure TU8Editor.AddArm(X, Y, Dir: Integer);
+Procedure TU8Editor.AddArms(X, Y: Integer; U, D, L, R: Boolean);
   Var
     C: PU8Cell;
+    A: TArms;
     St: Integer;
   Begin
   C := G.At(X, Y);
   If C = Nil Then
     Exit;
+  FillChar(A, SizeOf(A), 0);
+  If U Then A[dirUp] := 1;
+  If D Then A[dirDown] := 1;
+  If L Then A[dirLeft] := 1;
+  If R Then A[dirRight] := 1;
   St := LineStyle;
   If St = 0 Then St := lsLight;
-  G.Put(X, Y, LineAdd(C^.Ch, Dir, St), PenFg, PenBg, PenFl);
+  St := LineMerge(C^.Ch, A, St);
+  If St <> 0 Then
+    G.Put(X, Y, St, PenFg, PenBg, PenFl);
+  End;
+
+
+Procedure TU8Editor.FrameBox(X0, Y0, X1, Y1: Integer);          {the border of the rectangle in the line style: every border cell gets the arms that make the border}
+  Var
+    X, Y: Integer;
+    SideX, SideY: Boolean;
+  Begin
+  For Y := Y0 To Y1 Do
+    For X := X0 To X1 Do
+      Begin
+      SideX := (X = X0) Or (X = X1);
+      SideY := (Y = Y0) Or (Y = Y1);
+      If SideX Or SideY Then
+        AddArms(X, Y, SideX And (Y > Y0), SideX And (Y < Y1), SideY And (X > X0), SideY And (X < X1));
+      End;
+  End;
+
+
+Function TU8Editor.NbChar(X, Y: Integer): LongWord;
+  Var
+    C: PU8Cell;
+  Begin
+  NbChar := 0;
+  C := G.At(X, Y);
+  If (C <> Nil) And (C^.Width = 1) Then
+    NbChar := C^.Ch;
+  End;
+
+
+Procedure TU8Editor.JoinHere(Going: Integer);                     {the character of the cursor cell from its neighbours and the direction the line leaves in}
+  Var
+    St: Integer;
+    U: LongWord;
+  Begin
+  St := LineStyle;
+  If St = 0 Then St := lsLight;
+  U := LineJoin(NbChar(CX, CY - 1), NbChar(CX, CY + 1), NbChar(CX - 1, CY), NbChar(CX + 1, CY), Going, St);
+  If U <> 0 Then
+    G.Put(CX, CY, U, PenFg, PenBg, PenFl)
+  Else If Going < 0 Then
+    SetMsg('no line points at this cell');
   End;
 
 
@@ -1424,11 +1475,85 @@ Procedure TU8Editor.LineMove(Dir: Integer);
   If G.At(NX, NY) = Nil Then
     Exit;
   Push(False);
-  AddArm(CX, CY, Dir);
-  AddArm(NX, NY, Opposite(Dir));
+  JoinHere(Dir);                                    {the cell that is left; the one arrived at is drawn when it is left (or with Space)}
   CX := NX;
   CY := NY;
   Norm;
+  End;
+
+
+Procedure TU8Editor.CycleCursor;
+  Begin
+  CursorStyle := (CursorStyle + 1) Mod 5;
+  BlinkOn := True;
+  Case CursorStyle Of
+    0: SetMsg('cursor: the terminal''s own');
+    1: SetMsg('cursor: the cell reversed');
+    2: SetMsg('cursor: the cell reversed, the row and column shaded');
+    3: SetMsg('cursor: a yellow cell, the row and column shaded');
+    4: SetMsg('cursor: the cell blinks black and white');
+  End;
+  End;
+
+
+Function Shade(C: TU8Colour): TU8Colour;           {a little lighter on a dark colour, darker on a light one (the default counts as black)}
+  Var
+    R, G, B: Byte;
+    Lum: Integer;
+  Begin
+  U8ToRgb(C, 0, 0, 0, R, G, B);
+  Lum := (R * 30 + G * 59 + B * 11) Div 100;
+  If Lum < 110 Then
+    Shade := U8Rgb(R + (255 - R) * 22 Div 100, G + (255 - G) * 22 Div 100, B + (255 - B) * 30 Div 100)
+  Else
+    Shade := U8Rgb(R * 70 Div 100, G * 70 Div 100, B * 70 Div 100);
+  End;
+
+
+Procedure TU8Editor.ShowCursor;                    {over the composed screen: so that the cursor is easy to find on any picture}
+  Var
+    X, Y: Integer;
+    C: PU8Cell;
+  Begin
+  If CursorStyle = 0 Then
+    Exit;
+  If (CursorStyle = 2) Or (CursorStyle = 3) Then
+    Begin
+    For X := 0 To G.W - 1 Do
+      Begin
+      C := S.Next.At(X, CY);
+      C^.Bg := Shade(C^.Bg);
+      End;
+    For Y := 0 To G.H - 1 Do
+      If Y <> CY Then
+        Begin
+        C := S.Next.At(CX, Y);
+        C^.Bg := Shade(C^.Bg);
+        End;
+    End;
+  For X := CX To CX + 1 Do
+    Begin
+    C := S.Next.At(X, CY);
+    If (C = Nil) Or ((X > CX) And (C^.Width <> 0)) Then
+      Break;
+    If CursorStyle = 4 Then
+      Begin
+      If BlinkOn Then
+        Begin C^.Bg := U8Index(15); C^.Fg := U8Index(0); End
+      Else
+        Begin C^.Bg := U8Index(0); C^.Fg := U8Index(15); End;
+      C^.Flags := C^.Flags And Not cfReverse;
+      End
+    Else If CursorStyle = 3 Then
+      Begin
+      C^.Bg := U8Index(11);
+      If (C^.Ch <> 0) And (C^.Fg = U8Index(11)) Then C^.Fg := U8Index(0);
+      If U8Kind(C^.Fg) = ckDefault Then C^.Fg := U8Index(0);
+      C^.Flags := C^.Flags And Not cfReverse;
+      End
+    Else
+      C^.Flags := C^.Flags Xor cfReverse;
+    End;
   End;
 
 
@@ -1502,21 +1627,7 @@ Procedure TU8Editor.TextBox;
   For B := 0 To 2 Do
     For X := 0 To W - 1 Do
       G.Blank(CX + X, CY + B, PenFg, PenBg, PenFl);
-  For X := 0 To W - 2 Do
-    Begin
-    AddArm(CX + X, CY, dirRight);
-    AddArm(CX + X + 1, CY, dirLeft);
-    AddArm(CX + X, CY + 2, dirRight);
-    AddArm(CX + X + 1, CY + 2, dirLeft);
-    End;
-  AddArm(CX, CY, dirDown);
-  AddArm(CX, CY + 1, dirUp);
-  AddArm(CX, CY + 1, dirDown);
-  AddArm(CX, CY + 2, dirUp);
-  AddArm(CX + W - 1, CY, dirDown);
-  AddArm(CX + W - 1, CY + 1, dirUp);
-  AddArm(CX + W - 1, CY + 1, dirDown);
-  AddArm(CX + W - 1, CY + 2, dirUp);
+  FrameBox(CX, CY, CX + W - 1, CY + 2);
   X := CX + 1;
   I := 1;
   While I <= Length(T) Do
@@ -1541,7 +1652,7 @@ Procedure TU8Editor.Browse;
     If Ui.Ask('Throw away the changes? (Y/N)', 'YN') <> 'Y' Then
       Exit;
   If Name = '' Then D := '.' Else D := ExtractFileDir(mfExpand(Name));
-  If ChooseFile(Ui, 'Open', D, FN) Then
+  If ChooseFile(Ui, 'Open', D, '.utf,.ans,.avt', FN) Then
     OpenFile(FN);
   End;
 
@@ -1603,13 +1714,23 @@ Procedure TU8Editor.Preview;
 
 Procedure TU8Editor.ImportPicture;
   Var
-    P, U: String;
+    P, U, D: String;
     N: Integer;
     Syms: String;
   Begin
-  P := '';
-  If Not Ui.Input('Picture to import (needs chafa)', P, 250) Or (P = '') Then
+  D := PicDir;
+  If (D = '') Or (Not mfDirExists(D)) Then
+    Begin
+    If Name = '' Then D := '.' Else D := ExtractFileDir(mfExpand(Name));
+    End;
+  If Not ChooseFile(Ui, 'Picture (chafa)', D, '.png,.jpg,.jpeg,.gif,.webp,.bmp,.tif,.tiff,.svg,.avif,.heic,.jxl,.qoi,.ico', P) Or (P = '') Then
     Exit;
+  If mfDirExists(P) Then
+    Begin
+    SetMsg(P + ' is a folder');
+    Exit;
+    End;
+  PicDir := ExtractFileDir(mfExpand(P));
   If Not mfFileExists(P) Then
     Begin
     SetMsg('no such file: ' + P);
@@ -1677,20 +1798,7 @@ Procedure TU8Editor.SelFrame;
     Exit;
     End;
   Push(False);
-  For X := X0 To X1 - 1 Do
-    Begin
-    AddArm(X, Y0, dirRight);
-    AddArm(X + 1, Y0, dirLeft);
-    AddArm(X, Y1, dirRight);
-    AddArm(X + 1, Y1, dirLeft);
-    End;
-  For Y := Y0 To Y1 - 1 Do
-    Begin
-    AddArm(X0, Y, dirDown);
-    AddArm(X0, Y + 1, dirUp);
-    AddArm(X1, Y, dirDown);
-    AddArm(X1, Y + 1, dirUp);
-    End;
+  FrameBox(X0, Y0, X1, Y1);
   SelOn := False;
   End;
 
@@ -1701,7 +1809,7 @@ Procedure TU8Editor.CycleLine;
   If LineStyle = 0 Then
     SetMsg('lines off: the arrows move again')
   Else
-    SetMsg('lines: ' + LineNames[LineStyle] + ' (the arrows draw; Alt-L for the next style)');
+    SetMsg('lines: ' + LineNames[LineStyle] + ' (the arrows draw the cell they leave; Space draws this one; Alt-L next style)');
   End;
 
 

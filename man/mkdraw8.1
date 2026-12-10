@@ -1,0 +1,81 @@
+.TH MKDRAW8 1 "December 2026" "MK BBS" "User Commands"
+.SH NAME
+mkdraw8 \- screen editor for UTF-8 BBS screens (.utf): 24 bit colour, any Unicode character, sub-cell block drawing
+.SH SYNOPSIS
+.B mkdraw8
+[\fB\-c\fR \fI16|256|24\fR] [\fB\-f\fR] [\fB\-v\fR] [\fIFILE\fR]
+.br
+.B mkdraw8 \-o
+\fIOUT\fR \fIFILE\fR
+.SH DESCRIPTION
+.B mkdraw8
+draws and edits the 80 x 23 screens that a BBS shows to callers whose terminal shows UTF-8: a \fI.utf\fR file is UTF-8 text with ANSI colour sequences.
+A cell holds any Unicode character (also wide ones and combining marks), a foreground and a background colour (the terminal's default, one of the 256 palette
+colours, or 24 bit RGB), and bold, underline and similar attributes.
+It does not use the CP437 character set of
+.BR mkdraw (1),
+which stays the editor for CP437 screens.
+.PP
+The terminal must show UTF-8 (the locale says so, or the program asks the terminal) and be at least 80 columns by 25 rows.
+Colours are cut to what the terminal has: COLORTERM and TERM decide, \fB\-c\fR overrides.
+.SH OPTIONS
+.TP
+.B \-c 16|256|24
+The number of colours of the terminal (16, 256 or 24 bit).
+.TP
+.B \-f
+Go on although the terminal is not known to show UTF-8.
+.TP
+.B \-v
+Only look at the file; any key ends.
+.TP
+.BI \-o " OUT"
+No terminal: read the file and write it to \fIOUT\fR in the form the editor saves in.
+.SH KEYS
+Esc (or F10) opens the menu of every command: the groups (File, Edit, Colours, Draw, Selection, Rows and columns, Help) on the left, the items of the highlighted group on the right with their keys.
+Up and Down choose the group, Right or Enter go to its items, Left or Esc come back; the menu opens where it was left.
+F1 shows the keys.
+.TP
+Typing
+Any character is put in the pen colours; arrows, Home, End, PgUp, PgDn, Tab move; Ins switches insert and overwrite; Backspace and Delete clear.
+Ctrl-Z and Ctrl-Y undo and redo; a mouse click moves the cursor; a paste (also one with colour codes) goes in from the cursor.
+.TP
+Colours
+F2 and F3 choose the foreground and background (a window with the 256 palette colours, D for the terminal's default, # for a hex RGB value),
+F4 swaps them, F5 is bold, F6 underline, F7 or Alt-U takes the colours of the cell under the cursor.
+.TP
+Block drawing
+F8 or Alt-1 .. Alt-6 choose the drawing mode: text, half blocks (1 x 2 pixels a cell), quadrants (2 x 2), sextants (2 x 3), octants (2 x 4) or Braille (2 x 4 dots).
+The cursor then moves by pixels (Shift: by cells).
+Space draws with the pen foreground, b with the pen background, e erases; d, D, E hold the pen down, u lifts it;
+l, r, R, o, O start a line, a rectangle, a filled rectangle, an ellipse, a filled ellipse (Space finishes it, Esc cancels); f and F fill.
+The mouse draws too (the left button with the first ink, the right with the second, the middle erases); on a terminal with the pixel mouse (mode 1016) by pixels.
+A cell has two colours: drawing in a third gives it the new colour as its background and says so.
+F9 shows which of these characters the terminal's font has.
+.TP
+Characters and lines
+Alt-C opens the character picker (groups, U asks for a code point).
+Alt-L switches the line mode (light, heavy, double, rounded; Esc ends it): the arrows draw box characters that join with the lines around.
+The cell the cursor leaves is drawn, from the direction it leaves in and the lines that point at it, so a turn is a corner and not a tee; the cell the cursor stands on is drawn when it is left, or with Space (the end of a line, the last corner of a box).
+Alt-G changes how the cursor cell shows (the terminal's cursor, reversed, reversed with the row and column shaded, yellow with them, or the cell blinking black and white, which is the default).
+Alt-T puts a line of text in a box.
+.TP
+Selections
+Shift and the arrows, or dragging with the mouse, select; Ctrl-C copies, Ctrl-X cuts, Ctrl-V pastes, Ctrl-A selects all, Delete clears.
+Alt-M moves, Alt-F fills with the picked character, Alt-E frames, Alt-H and Alt-J flip.
+Alt-K centres the row, Alt-V and Alt-Y insert and delete a row, Alt-I and Alt-D a column.
+.TP
+Files
+Ctrl-N, Ctrl-O, Ctrl-S, Alt-S: new, open, save, save as (an old file is kept as \fI.bak\fR); Alt-O browses the folders.
+Alt-P imports a picture through
+.BR chafa (1)
+(when it is installed) that is chosen from a list of the pictures of a folder (the folder of the last one is remembered); Alt-X exports a CP437 \fI.ans\fR for callers without UTF-8, Alt-W shows what such a caller (or one with 16 colours) sees.
+Opening a \fI.ans\fR or \fI.avt\fR converts it.
+.SH FILES
+.TP
+.I ~/.config/mkdraw8
+The pen colours and the recently picked characters ($XDG_CONFIG_HOME/mkdraw8; the variable MKDRAW8_CONFIG names another file).
+.SH SEE ALSO
+.BR mkdraw (1),
+.BR mkcat (1),
+.BR chafa (1)

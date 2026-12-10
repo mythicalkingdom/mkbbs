@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Builds build/mkdraw_<version>_<arch>.deb: mkdraw and mkcat, their manual pages, the example list of screen codes and a short document, for systems that have no BBS.
+# Builds build/mkdraw_<version>_<arch>.deb: mkdraw, mkdraw8 and mkcat, their manual pages, the example list of screen codes and a short document, for systems that have no BBS.
 # The package mkbbs has the same programs (it Provides / Conflicts / Replaces mkdraw), so one or the other is installed.
 #
 #   packaging/mkdeb-draw.sh                  version 0.3+git<date>.<commit>, maintainer from git
@@ -19,7 +19,7 @@ MAINTAINER=${DEB_MAINTAINER:-"$NAME <$NAME@users.noreply.github.com>"}
 STAGE=$DEBDIR/stage
 OUT=build/mkdraw_${VERSION}_${ARCH}.deb
 
-[ -x $BUILD/mkdraw ] && [ -x $BUILD/mkcat ] || { echo "mkdeb-draw: $BUILD/mkdraw and $BUILD/mkcat are not there: run make first (make arm64 for ARCH=arm64)" >&2; exit 1; }
+[ -x $BUILD/mkdraw ] && [ -x $BUILD/mkdraw8 ] && [ -x $BUILD/mkcat ] || { echo "mkdeb-draw: $BUILD/mkdraw, $BUILD/mkdraw8 and $BUILD/mkcat are not there: run make first (make arm64 for ARCH=arm64)" >&2; exit 1; }
 command -v dpkg-deb >/dev/null || { echo "mkdeb-draw: dpkg-deb is needed" >&2; exit 1; }
 
 rm -rf $DEBDIR
@@ -31,7 +31,7 @@ find "$STAGE/usr/share/man" -type f -name '*.1' -exec gzip -9n {} +
 
 doc="$STAGE/usr/share/doc/mkdraw"
 mkdir -p "$doc"
-install -m 644 MKDRAW.md "$doc/MKDRAW.md"
+install -m 644 MKDRAW.md MKDRAW8.md "$doc/"
 cat > "$doc/copyright" <<'CR'
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: mkbbs

@@ -6,7 +6,7 @@ Two small text mode tools for the screens that bulletin board systems show to th
   It runs in a text terminal of at least 80 x 25; a UTF-8 terminal shows the Unicode equivalents of the CP437 characters, and what you type or paste there is turned back into CP437.
 * **`mkcat`** shows such a file (a screen, a message, a DOS log) on a terminal of today: it turns the CP437 characters into UTF-8 (or leaves them as they are for a BBS terminal such as SyncTERM) and keeps the colours of the art as drawn.
 
-`man mkdraw` and `man mkcat` have the details; this page is the short version.
+`man mkdraw` and `man mkcat` have the details; this page is the short version.  For UTF-8 screens (`.utf`) the same package has `mkdraw8` (`MKDRAW8.md`).
 
 ## mkdraw
 

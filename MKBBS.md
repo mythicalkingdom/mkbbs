@@ -98,7 +98,7 @@ has only a `.utf` is still shown to every caller who has ANSI.
 
 A `.utf` file is plain UTF-8 text with the same ANSI colour sequences (and the same `^F` / `^K` codes) as a `.ans`: box drawing, block elements, the
 sextant and octant blocks, Braille and any other character the caller's font has.  Its bytes go to the caller as they are (they are not translated again).
-The local screen of the sysop shows what CP437 has and `?` for the rest.
+The local screen of the sysop shows what CP437 has and `?` for the rest.  Draw them with `mkdraw8` (`MKDRAW8.md`: 24 bit colour, the sextant and octant blocks, a picture through `chafa`; it also writes the CP437 `.ans` of the same screen) or make them from a picture with `tools/img2utf.sh`.
 
 **A `.utf` screen for a CP437 caller.**  When a screen has no `.avt` and no `.ans` that the caller can use, and a `.utf`, the `.utf` is shown with each character turned into
 the nearest CP437 one (`MKFold`): box drawing by its arms (heavy and rounded lines become light ones), blocks, sextants, octants and Braille by how much of the cell they
@@ -148,6 +148,7 @@ ones), `|16`..`|23` the background (black .. light gray).  A code changes only t
 | `mkusered` | user editor |
 | `mkread` | the message reader for the sysop, local |
 | `mkdraw` | screen editor for ANSI, AVATAR and ASCII screens (`man mkdraw`, `MKDRAW.md`; also a package of its own) |
+| `mkdraw8` | the same for UTF-8 screens (`.utf`): 24 bit colour, any Unicode character, block drawing (`man mkdraw8`, `MKDRAW8.md`) |
 | `mklc` | language compiler: `mklc english.txt` makes `english.lc` |
 | `mkcat` | show a CP437 screen or log on a terminal (`man mkcat`) |
 | `mklistmsgarea` | list the message areas to a text file |
@@ -287,7 +288,7 @@ of the sample BBS, never on the sample itself.
 | `PASSWORDS.md` | plain and hashed passwords: the setting, what changes, converting the user base |
 | `TOSSER.md` | the Fido tosser in detail |
 | `packaging/` | `mkdeb.sh` and the maintainer scripts of the Debian package (`make deb`), `mkdeb-draw.sh` for the package of `mkdraw` and `mkcat` alone (`make deb-mkdraw`) |
-| `man/` | the manual pages of `mkdraw` and `mkcat` |
+| `man/` | the manual pages of `mkdraw`, `mkdraw8`, `mkcat` and `mkconnect` |
 | `contrib/mkdraw/` | the example list of BBS screen codes (`codes.mkd`) |
 | `HUBS.md` | QWK hubs: every map file setting, switch and exit code, the transports (Telnet, FTP, FTPS, exec), what was checked against what |
 | `hubs/*.scr` | QWK hub profiles (installed in `share/mkbbs/hubs`; `mk -G -P` lists them; NETWORKING.md) |

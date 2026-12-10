@@ -246,6 +246,8 @@ Second part: Alt-M move (cut, then Ctrl-V), Alt-K centre the row, Alt-I / Alt-D 
 * A text tool that types in a colour; centre a line; shifting rows and columns; insert and delete a line.
 * Tests: the join of a box set, copy / paste of an area with wide characters.
 
+Later changes (2026-12-10): the line drawing was reworked (the arrows draw the cell they leave from its direction and the neighbours' arms, `MKU8Line.LineJoin`, as `mkdraw` does; frames use `LineMerge`; Space draws the cell the cursor is on): the first version accumulated arms and made a tee at every turn of a double line.  Alt-G chooses the look of the cursor cell: the terminal's own, reversed, reversed with a shaded row and column, yellow with them, or blinking black and white without shading (the default; `ReadKey` with a timeout, `GetKeyTimed`).  The main menu is a two-pane menu of groups (`TU8Ui.MenuTwo`).  Alt-P chooses the picture with `ChooseFile` (picture extensions; the folder is kept as `picdir=`).
+
 ## Phase 5: import, export and the CP437 fallback (done, uncommitted)
 
 Done: `src/MKU8Ans.pas` (`U8Preview`, `U8ToAns`, `AnsToUtf`, `ChafaPicture` through `RunCommand('chafa', ...)`), `U8SaveAs(G, Depth)` / `U8ReadBytes` / `U8WriteBytes` in `MKU8File`;
@@ -263,7 +265,14 @@ sequences of old `.ans` files (ESC[nC and the like) are ignored by the loader, s
 * Open an `.ans` / `.avt` (CP437) and convert it to a `.utf` (the UTF-8 of each CP437 character, colours kept) to continue it with the block tools.
 * Tests: a `.ans` export of a screen of every character group matches `MKFold`; the import with a stub `chafa`.
 
-## Phase 6: finish
+## Phase 6: finish (done except the Windows body and the hand tests; uncommitted)
+
+Done: `src/MKU8Conf.pas` (settings file `~/.config/mkdraw8`, `MKDRAW8_CONFIG`: pen colours and flags, fill character, recent characters; the picker starts in the recent group), `man/mkdraw8.1`,
+`MKDRAW8.md`, notes in `MKBBS.md` / `MKDRAW.md`; `mkdraw8` is in `PROGRAMS`, `install-draw`, uninstall, `tools/cross-arm64.sh`, the `mkdraw` package (`make deb-mkdraw` checked: binary, man page and
+`MKDRAW8.md` are in it) and so in `mkbbs` (`packaging/mkdeb.sh` ships `MKDRAW8.md`).  Left out on purpose: `tools/mkwininstall.sh` skips `mkdraw8` (the terminal and keyboard units are stubs on
+Windows; a Windows console body in `MKU8Scr` / `MKU8Key` is still to write, then the skip goes).  Not done: the full `build.sh`, the hand tests on real terminals (kitty / WezTerm / foot, 256 colour,
+SyncTERM, MKTerm), the arm64 build of `mkdraw8` (only the list entry is checked).
+
 
 * The settings file (`~/.config/mkdraw8`: pen colours, recent colours, favourite characters, the key set) read with `MKFile`.
 * Help screen and the fast menu with all commands (as `Esc` in `MKDraw`), `MKDRAW8.md`, the manual page `man/mkdraw8.1`, a section in `MKBBS.md`

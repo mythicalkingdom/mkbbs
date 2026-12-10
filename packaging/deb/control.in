@@ -20,8 +20,8 @@ Description: MK BBS: a bulletin board system with FidoNet and QWK networking
  scripts, FTP, FTPS or your own programs), DOS door support through dosemu2,
  and the configuration, user and file editors.
  .
- It includes mkdraw (the ANSI screen editor) and mkcat with their manual
- pages, the same programs as the package mkdraw, which it replaces: install
+ It includes mkdraw (the ANSI screen editor), mkdraw8 (the UTF-8 one) and
+ mkcat with their manual pages, the same programs as the package mkdraw, which it replaces: install
  one or the other.
  .
  The package installs the programs, the systemd unit of the listener (not
