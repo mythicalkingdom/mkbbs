@@ -4,4 +4,5 @@
 # usage: tools/winfpc.sh [fpc options] src/Unit.pas      needs MK_WIN64_UNITS (see wincheck.sh); mkrtl: see tools/mkrtl.sh
 cd "$(dirname "$0")/.." || exit 1
 . tools/mkrtl.sh || exit 1
-exec "$MKRTL/tools/winfpc.sh" "$@"
+. tools/mktui.sh || exit 1
+exec "$MKRTL/tools/winfpc.sh" -Fu"$MKTUI/src" -Fi"$MKTUI/src" "$@"

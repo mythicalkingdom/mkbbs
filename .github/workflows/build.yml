@@ -35,9 +35,9 @@ jobs:
 
       - name: The sibling projects the build uses (all public)
         run: |
-          # build.sh looks for them next to this folder: ../mkhostreg-fpc is required, the others add the BASIC / Pascal / Lua commands and the mailer
+          # build.sh looks for them next to this folder: ../mkhostreg-fpc and ../mktui are required, the others add the BASIC / Pascal / Lua commands and the mailer
           cd ..
-          for p in mkhostreg-fpc mkbasic-fpc mkpascal-fpc mklua mkbink; do
+          for p in mkhostreg-fpc mktui mkbasic-fpc mkpascal-fpc mklua mkbink; do
             git clone --depth 1 https://github.com/mythicalkingdom/$p.git $p
             git -C $p submodule update --init --depth 1 2>/dev/null || true
           done

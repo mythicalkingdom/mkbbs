@@ -1,5 +1,5 @@
 { SPDX-License-Identifier: GPL-3.0-or-later }
-Unit MKU8Conf;   {mkdraw8: the settings file (MKDRAW8-PLAN.md, phase 6)}
+Unit MKU8Conf;   {mkdraw8: the settings file (MKDRAW8-PLAN.md, phase 6), on mktui's TTuiConf}
 
 {$MODE OBJFPC}
 {$H+}
@@ -13,7 +13,8 @@ Unit MKU8Conf;   {mkdraw8: the settings file (MKDRAW8-PLAN.md, phase 6)}
        cursor=N         how the cursor shows (Alt-G)
        picdir=PATH      the folder of the last imported picture
        line=N           the line style (0 off .. 4 rounded) is not kept: lines start off
-     Unknown lines are ignored; a file that cannot be read gives the defaults.
+       theme.<role>=    a colour of the dialogs (TuiTheme: "fg bg flags", e.g. theme.selected=i:15 i:4 b)
+     Unknown lines are ignored (and kept when the file is written); a file that cannot be read gives the defaults.
 }
 
 Interface
@@ -26,179 +27,60 @@ Procedure SaveSettings(Ed: TU8Editor);
 
 Implementation
 
-Uses SysUtils, Classes, MKFile, MKU8Cell, MKU8Chars;
+Uses SysUtils, TuiCell, TuiChars, TuiConf;
 
 Function SettingsPath: String;
-  Var
-    D: String;
   Begin
-  D := GetEnvironmentVariable('MKDRAW8_CONFIG');
-  If D <> '' Then
-    Begin
-    SettingsPath := D;
-    Exit;
-    End;
-  {$IFDEF MSWINDOWS}
-  D := GetEnvironmentVariable('APPDATA');
-  If D = '' Then
-    Begin
-    SettingsPath := '';
-    Exit;
-    End;
-  SettingsPath := IncludeTrailingPathDelimiter(D) + 'mkdraw8';
-  {$ELSE}
-  D := GetEnvironmentVariable('XDG_CONFIG_HOME');
-  If D = '' Then
-    Begin
-    D := GetEnvironmentVariable('HOME');
-    If D = '' Then
-      Begin
-      SettingsPath := '';
-      Exit;
-      End;
-    D := IncludeTrailingPathDelimiter(D) + '.config';
-    End;
-  SettingsPath := IncludeTrailingPathDelimiter(D) + 'mkdraw8';
-  {$ENDIF}
-  End;
-
-
-Function ColourText(C: TU8Colour): String;
-  Begin
-  Case U8Kind(C) Of
-    ckIndex: ColourText := 'i:' + IntToStr(C And $FF);
-    ckRgb: ColourText := 'rgb:' + IntToHex(C And $FFFFFF, 6);
-  Else
-    ColourText := 'default';
-  End;
-  End;
-
-
-Function ParseColour(Const T: String; Var C: TU8Colour): Boolean;
-  Var
-    N: Integer;
-  Begin
-  ParseColour := False;
-  If T = 'default' Then
-    C := 0
-  Else If Copy(T, 1, 2) = 'i:' Then
-    Begin
-    N := StrToIntDef(Copy(T, 3, 9), -1);
-    If (N < 0) Or (N > 255) Then Exit;
-    C := U8Index(N);
-    End
-  Else If (Copy(T, 1, 4) = 'rgb:') And (Length(T) = 10) Then
-    Begin
-    N := StrToIntDef('$' + Copy(T, 5, 6), -1);
-    If N < 0 Then Exit;
-    C := U8Rgb((N Shr 16) And $FF, (N Shr 8) And $FF, N And $FF);
-    End
-  Else
-    Exit;
-  ParseColour := True;
+  SettingsPath := TuiSettingsPath('mkdraw8', 'MKDRAW8_CONFIG');
   End;
 
 
 Procedure LoadSettings(Ed: TU8Editor);
   Var
-    L, R: TStringList;
-    P, I, J: Integer;
-    K, V, T: String;
-    C: TU8Colour;
+    Cf: TTuiConf;
+    C: TTuiColour;
     U: LongWord;
   Begin
-  P := 0;
-  K := SettingsPath;
-  If (K = '') Or (Not mfFileExists(K)) Then
-    Exit;
-  L := TStringList.Create;
+  Cf := TTuiConf.CreateAt(SettingsPath);
   Try
-    Try
-      mfLoadList(L, K);
-    Except
+    If Not Cf.Load Then
       Exit;
-    End;
-    For I := 0 To L.Count - 1 Do
-      Begin
-      P := Pos('=', L[I]);
-      If P < 2 Then
-        Continue;
-      K := LowerCase(Trim(Copy(L[I], 1, P - 1)));
-      V := Trim(Copy(L[I], P + 1, 2000));
-      If K = 'penfg' Then
-        Begin If ParseColour(V, C) Then Ed.PenFg := C; End
-      Else If K = 'penbg' Then
-        Begin If ParseColour(V, C) Then Ed.PenBg := C; End
-      Else If K = 'penflags' Then
-        Ed.PenFl := StrToIntDef(V, 0) And (cfBold Or cfUnderline)
-      Else If K = 'cursor' Then
-        Ed.CursorStyle := StrToIntDef(V, 4) Mod 5
-      Else If K = 'picdir' Then
-        Ed.PicDir := V
-      Else If K = 'fillch' Then
-        Begin If ParseCodePoint(V, U) Then Ed.FillCh := U; End
-      Else If K = 'recent' Then
-        Begin
-        R := TStringList.Create;
-        Try
-          R.CommaText := V;
-          RecentN := 0;
-          For J := R.Count - 1 Downto 0 Do                 {the list is written with the last one first: put the oldest in first}
-            If ParseCodePoint(R[J], U) Then
-              RememberChar(U);
-        Finally
-          R.Free;
-        End;
-        End;
-      End;
+    If TuiParseColour(Cf.Get('penfg', ''), C) Then Ed.PenFg := C;
+    If TuiParseColour(Cf.Get('penbg', ''), C) Then Ed.PenBg := C;
+    If Cf.Has('penflags') Then Ed.PenFl := Cf.GetInt('penflags', 0) And (cfBold Or cfUnderline);
+    If Cf.Has('cursor') Then Ed.CursorStyle := Cf.GetInt('cursor', 4) Mod 5;
+    If Cf.Has('picdir') Then Ed.PicDir := Cf.Get('picdir', '');
+    If TuiParseCodePoint(Cf.Get('fillch', ''), U) Then Ed.FillCh := U;
+    If Cf.Has('recent') Then Ed.Recent.FromText(Cf.Get('recent', ''));
+    Cf.LoadTheme;
   Finally
-    L.Free;
+    Cf.Free;
   End;
   End;
 
 
 Procedure SaveSettings(Ed: TU8Editor);
   Var
-    L: TStringList;
-    I: Integer;
-    T, D: String;
+    Cf: TTuiConf;
   Begin
-  T := SettingsPath;
-  If T = '' Then
+  If SettingsPath = '' Then
     Exit;
-  D := ExtractFileDir(T);
-  If (D <> '') And (Not mfDirExists(D)) Then
-    Try
-      mfMkDir(D);
-    Except
-      Exit;
-    End;
-  L := TStringList.Create;
+  Cf := TTuiConf.CreateAt(SettingsPath);
   Try
-    L.Add('penfg=' + ColourText(Ed.PenFg));
-    L.Add('penbg=' + ColourText(Ed.PenBg));
-    L.Add('penflags=' + IntToStr(Ed.PenFl));
-    L.Add('cursor=' + IntToStr(Ed.CursorStyle));
+    Cf.Load;                                              {the lines of other versions, and of the user, are kept}
+    Cf.SetValue('penfg', TuiColourText(Ed.PenFg));
+    Cf.SetValue('penbg', TuiColourText(Ed.PenBg));
+    Cf.SetInt('penflags', Ed.PenFl);
+    Cf.SetInt('cursor', Ed.CursorStyle);
     If Ed.PicDir <> '' Then
-      L.Add('picdir=' + Ed.PicDir);
+      Cf.SetValue('picdir', Ed.PicDir);
     If Ed.FillCh <> 0 Then
-      L.Add('fillch=' + IntToHex(Ed.FillCh, 4));
-    If RecentN > 0 Then
-      Begin
-      T := '';
-      For I := 0 To RecentN - 1 Do
-        Begin
-        If T <> '' Then T := T + ',';
-        T := T + IntToHex(Recent[I], 4);
-        End;
-      L.Add('recent=' + T);
-      End;
-    Try
-      mfSaveList(L, SettingsPath);
-    Except
-    End;
+      Cf.SetValue('fillch', IntToHex(Ed.FillCh, 4));
+    If Ed.Recent.Count > 0 Then
+      Cf.SetValue('recent', Ed.Recent.ToText);
+    Cf.Save;
   Finally
-    L.Free;
+    Cf.Free;
   End;
   End;
 

@@ -10,6 +10,7 @@
 set -e
 cd "$(dirname "$0")/.."
 . tools/mkrtl.sh || exit 1   # MKRTL: the base units (sibling ../mkrtl, the submodule mkrtl, or $MKRTL)
+. tools/mktui.sh || exit 1   # MKTUI: the text user interface (sibling ../mktui, the submodule mktui, or $MKTUI)
 . "$MKRTL/tools/arm64-toolchain.sh" || exit 1   # the cross compiler ($CROSS, $PPC, $A64 ...): in mkrtl, one for every project
 HOSTREG="${MKHOSTREG:-../mkhostreg-fpc/src}"
 [ -f "$HOSTREG/HostReg.pas" ] || { echo "HostReg.pas not found in $HOSTREG (set MKHOSTREG)" >&2; exit 1; }
@@ -52,9 +53,9 @@ n=0
 for e in $LIST; do
   p=${e%%:*}; s=${e##*:}
   if [ $p = mk ]; then   # mk has the interpreters' flags: its own unit directory, so the other programs are not compiled with them
-    $CROSS -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -Fisrc -Fu"$HOSTREG" $FLAGS -FUbuild/arm64-mk -FE$OUT -o$p src/$s.pas > $OUT/$p.log 2>&1 || { tail -8 $OUT/$p.log; echo "$p failed" >&2; exit 1; }
+    $CROSS -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -Fu"$MKTUI/src" -Fi"$MKTUI/src" -Fisrc -Fu"$HOSTREG" $FLAGS -FUbuild/arm64-mk -FE$OUT -o$p src/$s.pas > $OUT/$p.log 2>&1 || { tail -8 $OUT/$p.log; echo "$p failed" >&2; exit 1; }
   else
-    $CROSS -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -Fisrc -Fu"$HOSTREG" -FUbuild/arm64-units -FE$OUT -o$p src/$s.pas > $OUT/$p.log 2>&1 || { tail -8 $OUT/$p.log; echo "$p failed" >&2; exit 1; }
+    $CROSS -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -Fu"$MKTUI/src" -Fi"$MKTUI/src" -Fisrc -Fu"$HOSTREG" -FUbuild/arm64-units -FE$OUT -o$p src/$s.pas > $OUT/$p.log 2>&1 || { tail -8 $OUT/$p.log; echo "$p failed" >&2; exit 1; }
   fi
   rm -f $OUT/$p.log
   n=$((n + 1))

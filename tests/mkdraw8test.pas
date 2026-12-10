@@ -1,8 +1,8 @@
 { SPDX-License-Identifier: GPL-3.0-or-later }
 program mkdraw8test;
 {$mode objfpc}{$H+}
-{ mkdraw8, phase 1: the cell grid (MKU8Cell), .utf load and save (MKU8File) and the renderer (MKU8Scr), the load as the model of a terminal. }
-uses SysUtils, MKU8Cell, MKU8File, MKU8Scr, MKU8Key, MKU8Sub, MKU8Line, MKU8Chars, MKU8Ans, MKFold;
+{ mkdraw8, phase 1: the cell grid (TuiCell), .utf load and save (MKU8File) and the renderer (TuiScreen), the load as the model of a terminal. }
+uses SysUtils, TuiCell, MKU8File, TuiScreen, TuiKeys, TuiTerm, MKU8Sub, MKU8Line, TuiChars, MKU8Ans, MKFold;
 
 const
   Esc = #27;
@@ -22,7 +22,7 @@ begin
   Rnd := (Seed shr 8) mod LongWord(N);
 end;
 
-function Load(G: TU8Grid; const S: String): TU8LoadInfo;
+function Load(G: TTuiGrid; const S: String): TU8LoadInfo;
 var I: TU8LoadInfo;
 begin
   FillChar(I, SizeOf(I), 0);
@@ -30,7 +30,7 @@ begin
   Load := I;
 end;
 
-function GridEq(A, B: TU8Grid): Boolean;
+function GridEq(A, B: TTuiGrid): Boolean;
 var X, Y: Integer;
 begin
   GridEq := False;
@@ -41,7 +41,7 @@ begin
   GridEq := True;
 end;
 
-function Ch(G: TU8Grid; X, Y: Integer): String;
+function Ch(G: TTuiGrid; X, Y: Integer): String;
 begin
   Ch := G.CellText(X, Y);
 end;
@@ -50,17 +50,17 @@ const
   Pool: array[0..13] of LongWord = (65, 66, 97, 32, $E9, $6F22, $2588, $1FB00, $2800, $1F600, $2580, $2593, $254B, 48);
   Marks: array[0..2] of LongWord = ($301, $200D, $FE0F);
 
-function RandColour: TU8Colour;
+function RandColour: TTuiColour;
 begin
   case Rnd(4) of
     0: RandColour := 0;
-    1: RandColour := U8Index(Rnd(16));
-    2: RandColour := U8Index(16 + Rnd(240));
-  else RandColour := U8Rgb(Rnd(256), Rnd(256), Rnd(256));
+    1: RandColour := TuiIndex(Rnd(16));
+    2: RandColour := TuiIndex(16 + Rnd(240));
+  else RandColour := TuiRgb(Rnd(256), Rnd(256), Rnd(256));
   end;
 end;
 
-procedure Scribble(G: TU8Grid; N: Integer);
+procedure Scribble(G: TTuiGrid; N: Integer);
 var I, X, Y: Integer;
 begin
   for I := 1 to N do
@@ -73,7 +73,7 @@ begin
 end;
 
 
-function Pix(Gr: TU8Grid; X0, Y0, X1, Y1, Kind: Integer): TPixels;
+function Pix(Gr: TTuiGrid; X0, Y0, X1, Y1, Kind: Integer): TPixels;
 begin
   SetLength(Result, 0); Result := nil;
   case Kind of
@@ -88,8 +88,8 @@ end;
 
 { ---- the keys }
 var
-  KP: TU8KeyParser;
-  K: TU8Key;
+  KP: TTuiKeyParser;
+  K: TTuiKey;
 
 function Keys(S: String; AtEnd: Boolean = True): String;       { the events of a byte string, as text }
 var R: String;
@@ -143,13 +143,14 @@ begin
 end;
 
 var
-  G, M, G2, T: TU8Grid;
+  G, M, G2, T: TTuiGrid;
   S: String;
   Info: TU8LoadInfo;
   I, X, Y, N: Integer;
   Arms: TArms;
   Cp: LongWord;
-  Scr: TU8Screen;
+  Scr: TTuiScreen;
+  Rc: TTuiRecentChars;
   R: String;
   Ok: Boolean;
 
@@ -158,24 +159,24 @@ begin
 
   { ---- width }
   Check('width: ASCII 1, e acute 1, a CJK character 2, an emoji 2, block 1, sextant 1, Braille 1',
-    (CharWidth(65) = 1) and (CharWidth($E9) = 1) and (CharWidth($6F22) = 2) and (CharWidth($1F600) = 2) and (CharWidth($2588) = 1) and (CharWidth($1FB00) = 1) and (CharWidth($2800) = 1));
+    (TuiCharWidth(65) = 1) and (TuiCharWidth($E9) = 1) and (TuiCharWidth($6F22) = 2) and (TuiCharWidth($1F600) = 2) and (TuiCharWidth($2588) = 1) and (TuiCharWidth($1FB00) = 1) and (TuiCharWidth($2800) = 1));
   Check('width: combining accent, zero width joiner, variation selector, Hangul medial vowel 0; Hangul lead 2; a control 0',
-    (CharWidth($301) = 0) and (CharWidth($200D) = 0) and (CharWidth($FE0F) = 0) and (CharWidth($1160) = 0) and (CharWidth($1100) = 2) and (CharWidth(7) = 0));
-  Check('width: soft hyphen 1, fullwidth A 2, U+3000 2', (CharWidth($AD) = 1) and (CharWidth($FF21) = 2) and (CharWidth($3000) = 2));
+    (TuiCharWidth($301) = 0) and (TuiCharWidth($200D) = 0) and (TuiCharWidth($FE0F) = 0) and (TuiCharWidth($1160) = 0) and (TuiCharWidth($1100) = 2) and (TuiCharWidth(7) = 0));
+  Check('width: soft hyphen 1, fullwidth A 2, U+3000 2', (TuiCharWidth($AD) = 1) and (TuiCharWidth($FF21) = 2) and (TuiCharWidth($3000) = 2));
 
   { ---- UTF-8 }
-  S := U8Encode($1F600) + U8Encode($E9) + U8Encode(65) + U8Encode($20AC);
+  S := TuiEncode($1F600) + TuiEncode($E9) + TuiEncode(65) + TuiEncode($20AC);
   I := 1;
-  Check('U8Encode / U8Decode round trip', (U8Decode(S, I) = $1F600) and (U8Decode(S, I) = $E9) and (U8Decode(S, I) = 65) and (U8Decode(S, I) = $20AC) and (I = Length(S) + 1));
+  Check('TuiEncode / TuiDecode round trip', (TuiDecode(S, I) = $1F600) and (TuiDecode(S, I) = $E9) and (TuiDecode(S, I) = 65) and (TuiDecode(S, I) = $20AC) and (I = Length(S) + 1));
   S := #$C0#$80 + #$E2#$82;
   I := 1;
-  Check('U8Decode: an overlong form and a cut sequence give U+FFFD', (U8Decode(S, I) = $FFFD) and (U8Decode(S, I) = $FFFD));
+  Check('TuiDecode: an overlong form and a cut sequence give U+FFFD', (TuiDecode(S, I) = $FFFD) and (TuiDecode(S, I) = $FFFD));
 
   { ---- the grid }
-  G := TU8Grid.Create(10, 3);
+  G := TTuiGrid.Create(10, 3);
   Check('a new grid is 10 x 3 and empty', (G.W = 10) and (G.H = 3) and G.IsBlank(G.At(0, 0)^) and (Ch(G, 0, 0) = ' '));
-  G.Put(0, 0, $6F22, U8Index(1), U8Index(2), 0);
-  Check('a wide character takes two cells: the left holds it, the right is a filler', (G.At(0, 0)^.Width = 2) and (G.At(1, 0)^.Width = 0) and (Ch(G, 0, 0) = U8Encode($6F22)) and (Ch(G, 1, 0) = ''));
+  G.Put(0, 0, $6F22, TuiIndex(1), TuiIndex(2), 0);
+  Check('a wide character takes two cells: the left holds it, the right is a filler', (G.At(0, 0)^.Width = 2) and (G.At(1, 0)^.Width = 0) and (Ch(G, 0, 0) = TuiEncode($6F22)) and (Ch(G, 1, 0) = ''));
   G.Put(1, 0, 65, 0, 0, 0);
   Check('writing over the right half of a wide character makes its left half a space', (Ch(G, 0, 0) = ' ') and (Ch(G, 1, 0) = 'A'));
   G.Put(0, 1, $6F22, 0, 0, 0);
@@ -184,27 +185,27 @@ begin
   Check('a wide character in the last column is refused', not G.Put(9, 0, $6F22, 0, 0, 0) and (Ch(G, 9, 0) = ' '));
   G.Put(3, 2, 65, 0, 0, 0);
   G.Put(4, 2, $301, 0, 0, 0);
-  Check('a combining character put after A is kept with it', Ch(G, 3, 2) = 'A' + U8Encode($301));
+  Check('a combining character put after A is kept with it', Ch(G, 3, 2) = 'A' + TuiEncode($301));
   G.AddMark(3, 2, $200D);
-  Check('a second mark is added to the first', Ch(G, 3, 2) = 'A' + U8Encode($301) + U8Encode($200D));
+  Check('a second mark is added to the first', Ch(G, 3, 2) = 'A' + TuiEncode($301) + TuiEncode($200D));
   G.Put(3, 2, 66, 0, 0, 0);
   Check('writing the character again drops its marks', Ch(G, 3, 2) = 'B');
   G.AddMark(6, 2, $301);
-  Check('a mark on an empty cell is drawn on a space', Ch(G, 6, 2) = ' ' + U8Encode($301));
+  Check('a mark on an empty cell is drawn on a space', Ch(G, 6, 2) = ' ' + TuiEncode($301));
   G.Put(5, 2, 7, 0, 0, 0);
   Check('a control character is a space', Ch(G, 5, 2) = ' ');
   Check('outside the grid: At is nil, Put is refused', (G.At(10, 0) = nil) and (G.At(0, -1) = nil) and not G.Put(10, 0, 65, 0, 0, 0));
-  Check('colour kinds', (U8Kind(0) = ckDefault) and (U8Kind(U8Index(5)) = ckIndex) and (U8Kind(U8Rgb(1, 2, 3)) = ckRgb) and (U8Value(U8Rgb(1, 2, 3)) = $010203));
+  Check('colour kinds', (TuiKind(0) = ckDefault) and (TuiKind(TuiIndex(5)) = ckIndex) and (TuiKind(TuiRgb(1, 2, 3)) = ckRgb) and (TuiValue(TuiRgb(1, 2, 3)) = $010203));
   G.Free;
 
 
   { ---- grid editing helpers }
-  G := TU8Grid.Create(10, 4);
+  G := TTuiGrid.Create(10, 4);
   G.Put(0, 0, Ord('a'), 0, 0, 0); G.Put(1, 0, Ord('b'), 0, 0, 0); G.Put(2, 0, $6F22, 0, 0, 0); G.Put(4, 0, Ord('c'), 0, 0, 0); G.AddMark(4, 0, $301);
   G.ShiftRow(0, 1, 2);
-  Check('ShiftRow right: the cells move, empty cells appear, marks go along', (Ch(G, 0, 0) = 'a') and (Ch(G, 1, 0) = ' ') and (Ch(G, 2, 0) = ' ') and (Ch(G, 3, 0) = 'b') and (Ch(G, 4, 0) = U8Encode($6F22)) and (Ch(G, 6, 0) = 'c' + U8Encode($301)));
+  Check('ShiftRow right: the cells move, empty cells appear, marks go along', (Ch(G, 0, 0) = 'a') and (Ch(G, 1, 0) = ' ') and (Ch(G, 2, 0) = ' ') and (Ch(G, 3, 0) = 'b') and (Ch(G, 4, 0) = TuiEncode($6F22)) and (Ch(G, 6, 0) = 'c' + TuiEncode($301)));
   G.ShiftRow(0, 1, -2);
-  Check('ShiftRow left: back again', (Ch(G, 1, 0) = 'b') and (Ch(G, 2, 0) = U8Encode($6F22)) and (Ch(G, 4, 0) = 'c' + U8Encode($301)) and (Ch(G, 9, 0) = ' '));
+  Check('ShiftRow left: back again', (Ch(G, 1, 0) = 'b') and (Ch(G, 2, 0) = TuiEncode($6F22)) and (Ch(G, 4, 0) = 'c' + TuiEncode($301)) and (Ch(G, 9, 0) = ' '));
   G.Put(8, 0, $6F22, 0, 0, 0);
   G.ShiftRow(0, 0, 1);
   Check('ShiftRow: a wide character cut at the edge becomes a space (Repair)', (Ch(G, 9, 0) = ' ') and (G.At(9, 0)^.Width = 1));
@@ -213,16 +214,16 @@ begin
   Check('InsertRow: an empty row, the rows below move down, the last drops off', (Ch(G, 0, 1) = ' ') and (Ch(G, 0, 2) = 'x') and (Ch(G, 0, 3) = 'y'));
   G.DeleteRow(1);
   Check('DeleteRow: back, an empty row at the end', (Ch(G, 0, 1) = 'x') and (Ch(G, 0, 2) = 'y') and (Ch(G, 0, 3) = ' '));
-  G2 := TU8Grid.Create(1, 1);
+  G2 := TTuiGrid.Create(1, 1);
   G2.TakeFrom(G);
-  Check('TakeFrom: the same size, cells and marks (and then independent of the original)', (G2.W = 10) and (G2.H = 4) and GridEq(G, G2) and (Ch(G2, 5, 0) = 'c' + U8Encode($301)));
+  Check('TakeFrom: the same size, cells and marks (and then independent of the original)', (G2.W = 10) and (G2.H = 4) and GridEq(G, G2) and (Ch(G2, 5, 0) = 'c' + TuiEncode($301)));
   G.Put(1, 0, Ord('Q'), 0, 0, 0);
   Check('... a change in the original does not reach the copy', Ch(G2, 1, 0) = 'a');
   G.Free; G2.Free;
 
 
   { ---- the pixels of a cell (phase 3) }
-  G := TU8Grid.Create(10, 4);
+  G := TTuiGrid.Create(10, 4);
   Ok := True;
   for I := 1 to 5 do
   begin
@@ -267,26 +268,26 @@ begin
   Check('a letter counts as an empty cell', CellMask(G, 0, 0, smOct) = 0);
   G.Clear;
   Check('painting a pixel in an empty cell: sextant pixel (0,0) red gives the sextant of mask 1 in red on the default background',
-    not PaintPixel(G, 0, 0, smSext, U8Index(1)) and (G.At(0, 0)^.Ch = $1FB00) and (G.At(0, 0)^.Fg = U8Index(1)) and (G.At(0, 0)^.Bg = 0));
-  PaintPixel(G, 1, 0, smSext, U8Index(1));
+    not PaintPixel(G, 0, 0, smSext, TuiIndex(1)) and (G.At(0, 0)^.Ch = $1FB00) and (G.At(0, 0)^.Fg = TuiIndex(1)) and (G.At(0, 0)^.Bg = 0));
+  PaintPixel(G, 1, 0, smSext, TuiIndex(1));
   Check('... the pixel next to it in the same colour joins the character (mask 3)', (G.At(0, 0)^.Ch = SubChar(smSext, 3)) and (CellMask(G, 0, 0, smSext) = 3));
   Check('... a third colour is a clash: the foreground stays, the background takes the colour, the pixel is cleared',
-    PaintPixel(G, 0, 1, smSext, U8Index(2)) and (G.At(0, 0)^.Fg = U8Index(1)) and (G.At(0, 0)^.Bg = U8Index(2)) and (CellMask(G, 0, 0, smSext) = 3));
-  Check('... drawing in the background colour clears a pixel', (not PaintPixel(G, 1, 0, smSext, U8Index(2))) and (CellMask(G, 0, 0, smSext) = 1));
-  Check('... erasing the last pixel leaves an empty cell with the background', (not ErasePixel(G, 0, 0, smSext)) and (G.At(0, 0)^.Ch = 0) and (G.At(0, 0)^.Bg = U8Index(2)));
+    PaintPixel(G, 0, 1, smSext, TuiIndex(2)) and (G.At(0, 0)^.Fg = TuiIndex(1)) and (G.At(0, 0)^.Bg = TuiIndex(2)) and (CellMask(G, 0, 0, smSext) = 3));
+  Check('... drawing in the background colour clears a pixel', (not PaintPixel(G, 1, 0, smSext, TuiIndex(2))) and (CellMask(G, 0, 0, smSext) = 1));
+  Check('... erasing the last pixel leaves an empty cell with the background', (not ErasePixel(G, 0, 0, smSext)) and (G.At(0, 0)^.Ch = 0) and (G.At(0, 0)^.Bg = TuiIndex(2)));
   G.Clear;
-  for Y := 0 to 2 do for X := 0 to 1 do PaintPixel(G, X, Y, smSext, U8Index(3));
-  Check('a cell with all six pixels set is the full block', (G.At(0, 0)^.Ch = $2588) and (G.At(0, 0)^.Fg = U8Index(3)));
+  for Y := 0 to 2 do for X := 0 to 1 do PaintPixel(G, X, Y, smSext, TuiIndex(3));
+  Check('a cell with all six pixels set is the full block', (G.At(0, 0)^.Ch = $2588) and (G.At(0, 0)^.Fg = TuiIndex(3)));
   ErasePixel(G, 1, 2, smSext);
-  Check('... erasing one pixel of it leaves five, and the erased one shows the background', (CellMask(G, 0, 0, smSext) = 31) and (PixelColour(G, 1, 2, smSext) = 0) and (PixelColour(G, 0, 2, smSext) = U8Index(3)));
+  Check('... erasing one pixel of it leaves five, and the erased one shows the background', (CellMask(G, 0, 0, smSext) = 31) and (PixelColour(G, 1, 2, smSext) = 0) and (PixelColour(G, 0, 2, smSext) = TuiIndex(3)));
   G.Clear;
-  PaintPixel(G, 0, 0, smOct, U8Index(1)); PaintPixel(G, 1, 1, smOct, U8Index(1)); PaintPixel(G, 0, 2, smOct, U8Index(1)); PaintPixel(G, 1, 3, smOct, U8Index(1));
-  Check('a checker of 4 pixels of 8 in octants reads back as mask 99 hex', (G.At(0, 0)^.Fg = U8Index(1)) and (CellMask(G, 0, 0, smOct) = $99) and (G.At(0, 0)^.Ch = SubChar(smOct, $99)));
+  PaintPixel(G, 0, 0, smOct, TuiIndex(1)); PaintPixel(G, 1, 1, smOct, TuiIndex(1)); PaintPixel(G, 0, 2, smOct, TuiIndex(1)); PaintPixel(G, 1, 3, smOct, TuiIndex(1));
+  Check('a checker of 4 pixels of 8 in octants reads back as mask 99 hex', (G.At(0, 0)^.Fg = TuiIndex(1)) and (CellMask(G, 0, 0, smOct) = $99) and (G.At(0, 0)^.Ch = SubChar(smOct, $99)));
   G.Clear;
-  PaintPixel(G, 0, 0, smBraille, U8Index(1));
-  PaintPixel(G, 1, 3, smBraille, U8Index(1));
-  Check('Braille: two dots, one colour; the character is U+2800 + dots 1 and 8', (G.At(0, 0)^.Ch = $2881) and (G.At(0, 0)^.Fg = U8Index(1)));
-  Check('Braille: a dot in a new colour recolours the cell (a clash)', PaintPixel(G, 0, 1, smBraille, U8Index(2)) and (G.At(0, 0)^.Fg = U8Index(2)) and (G.At(0, 0)^.Ch = $2883));
+  PaintPixel(G, 0, 0, smBraille, TuiIndex(1));
+  PaintPixel(G, 1, 3, smBraille, TuiIndex(1));
+  Check('Braille: two dots, one colour; the character is U+2800 + dots 1 and 8', (G.At(0, 0)^.Ch = $2881) and (G.At(0, 0)^.Fg = TuiIndex(1)));
+  Check('Braille: a dot in a new colour recolours the cell (a clash)', PaintPixel(G, 0, 1, smBraille, TuiIndex(2)) and (G.At(0, 0)^.Fg = TuiIndex(2)) and (G.At(0, 0)^.Ch = $2883));
   { pixels of the shapes }
   G.Clear;
   Check('a line from (0,0) to (3,0) is four pixels, a diagonal (0,0)-(3,3) is four', (Length(Pix(G, 0, 0, 3, 0, 0)) = 4) and (Length(Pix(G, 0, 0, 3, 3, 0)) = 4));
@@ -294,10 +295,10 @@ begin
   Check('an ellipse: the filled one has more pixels than its outline, which has more than 10',
     (Length(Pix(G, 0, 0, 9, 5, 4)) > Length(Pix(G, 0, 0, 9, 5, 3))) and (Length(Pix(G, 0, 0, 9, 5, 3)) > 10));
   G.Free;
-  G := TU8Grid.Create(10, 4);                       { 20 x 8 pixels in the quadrant mode }
+  G := TTuiGrid.Create(10, 4);                       { 20 x 8 pixels in the quadrant mode }
   Pix(G, 0, 0, 0, 0, 0);
-  for X := 2 to 7 do begin PaintPixel(G, X, 1, smQuad, U8Index(1)); PaintPixel(G, X, 5, smQuad, U8Index(1)); end;
-  for Y := 1 to 5 do begin PaintPixel(G, 2, Y, smQuad, U8Index(1)); PaintPixel(G, 7, Y, smQuad, U8Index(1)); end;
+  for X := 2 to 7 do begin PaintPixel(G, X, 1, smQuad, TuiIndex(1)); PaintPixel(G, X, 5, smQuad, TuiIndex(1)); end;
+  for Y := 1 to 5 do begin PaintPixel(G, 2, Y, smQuad, TuiIndex(1)); PaintPixel(G, 7, Y, smQuad, TuiIndex(1)); end;
   Check('flood fill: inside a box of pixels it finds the 4 x 3 pixels inside, outside the other 130', (Length(Pix(G, 4, 3, 0, 0, 5)) = 12) and (Length(Pix(G, 0, 0, 0, 0, 5)) = 130));
   Check('... on a pixel of the box it finds the box (18 pixels)', Length(Pix(G, 2, 1, 0, 0, 5)) = 18);
   G.Free;
@@ -332,29 +333,30 @@ begin
     if (FoldChar(LineCp(I)) = '') or (FoldChar(LineCp(I)) = '?') then Ok := False;
   Check('every box character of the table folds to something for CP437', Ok);
   Check('code points: U+2580, 2580, 0x2580, u+1cd00 parse; 110000, zz and nothing do not',
-    ParseCodePoint('U+2580', Cp) and (Cp = $2580) and ParseCodePoint('2580', Cp) and ParseCodePoint('0x2580', Cp) and ParseCodePoint('u+1cd00', Cp) and (Cp = $1CD00) and
-    not ParseCodePoint('110000', Cp) and not ParseCodePoint('zz', Cp) and not ParseCodePoint('', Cp));
-  RecentN := 0;
-  RememberChar($41); RememberChar($42); RememberChar($41);
-  Check('the recent list keeps the last one first, without a repeat', (RecentN = 2) and (Recent[0] = $41) and (Recent[1] = $42));
+    TuiParseCodePoint('U+2580', Cp) and (Cp = $2580) and TuiParseCodePoint('2580', Cp) and TuiParseCodePoint('0x2580', Cp) and TuiParseCodePoint('u+1cd00', Cp) and (Cp = $1CD00) and
+    not TuiParseCodePoint('110000', Cp) and not TuiParseCodePoint('zz', Cp) and not TuiParseCodePoint('', Cp));
+  Rc := TTuiRecentChars.Create;
+  Rc.Add($41); Rc.Add($42); Rc.Add($41);
+  Check('the recent list keeps the last one first, without a repeat', (Rc.Count = 2) and (Rc.Items[0] = $41) and (Rc.Items[1] = $42));
+  Rc.Free;
 
 
   { ---- CP437 side (phase 5) }
-  G := TU8Grid.Create(10, 3);
-  G.Put(0, 0, $2588, U8Rgb(255, 0, 0), 0, 0);
+  G := TTuiGrid.Create(10, 3);
+  G.Put(0, 0, $2588, TuiRgb(255, 0, 0), 0, 0);
   G.Put(1, 0, $E9, 0, 0, 0);
   G.Put(2, 0, $250C, 0, 0, 0);
   G.Put(3, 0, $4E2D, 0, 0, 0);
-  G.Put(5, 0, 65, U8Index(200), U8Index(21), 0);
-  T := TU8Grid.Create(10, 3);
+  G.Put(5, 0, 65, TuiIndex(200), TuiIndex(21), 0);
+  T := TTuiGrid.Create(10, 3);
   U8Preview(G, T, True, 0);
   Check('the CP437 preview: a full block, e acute and a corner stay; a wide character is two cells', (T.At(0, 0)^.Ch = $2588) and (T.At(1, 0)^.Ch = $E9) and (T.At(2, 0)^.Ch = $250C) and (T.At(3, 0)^.Width = 1) and (T.At(4, 0)^.Width = 1));
-  Check('... the colours are cut to the 16: an RGB red and index 200 become palette indexes below 16', (U8Kind(T.At(0, 0)^.Fg) = ckIndex) and (U8Value(T.At(0, 0)^.Fg) < 16) and (U8Value(T.At(5, 0)^.Fg) < 16) and (U8Value(T.At(5, 0)^.Bg) < 16));
+  Check('... the colours are cut to the 16: an RGB red and index 200 become palette indexes below 16', (TuiKind(T.At(0, 0)^.Fg) = ckIndex) and (TuiValue(T.At(0, 0)^.Fg) < 16) and (TuiValue(T.At(5, 0)^.Fg) < 16) and (TuiValue(T.At(5, 0)^.Bg) < 16));
   U8Preview(G, T, False, 1);
-  Check('the 256 colour preview keeps the characters and makes RGB an index', (T.At(3, 0)^.Ch = $4E2D) and (T.At(3, 0)^.Width = 2) and (U8Kind(T.At(0, 0)^.Fg) = ckIndex));
+  Check('the 256 colour preview keeps the characters and makes RGB an index', (T.At(3, 0)^.Ch = $4E2D) and (T.At(3, 0)^.Width = 2) and (TuiKind(T.At(0, 0)^.Fg) = ckIndex));
   S := U8ToAns(G);
   Check('the .ans has CP437 bytes: DB for the block, 82 for e acute, DA for the corner, no byte above 127 that is UTF-8', (Pos(#$DB, S) > 0) and (Pos(#$82#$DA, S) > 0) and (Pos(#$E2, S) = 0) and (Pos(#27'[0;', S) > 0) and (Pos('38;2', S) = 0));
-  G2 := TU8Grid.Create(10, 3);
+  G2 := TTuiGrid.Create(10, 3);
   FillChar(Info, SizeOf(Info), 0);
   U8Load(G2, AnsToUtf(S), Info);
   Check('AnsToUtf reads it back: the block, e acute, the corner', (G2.At(0, 0)^.Ch = $2588) and (G2.At(1, 0)^.Ch = $E9) and (G2.At(2, 0)^.Ch = $250C));
@@ -364,17 +366,17 @@ begin
   G.Free;
 
   { ---- load }
-  G := TU8Grid.Create(20, 5);
+  G := TTuiGrid.Create(20, 5);
   Info := Load(G, 'ab' + Esc + '[31mc' + Esc + '[0m' + #13#10 + 'de');
-  Check('load: text, CR LF, a red c (index 1)', (Ch(G, 0, 0) = 'a') and (Ch(G, 2, 0) = 'c') and (G.At(2, 0)^.Fg = U8Index(1)) and (G.At(0, 0)^.Fg = 0) and (Ch(G, 0, 1) = 'd') and (Info.RowsUsed = 2) and (Info.Ignored = 0));
+  Check('load: text, CR LF, a red c (index 1)', (Ch(G, 0, 0) = 'a') and (Ch(G, 2, 0) = 'c') and (G.At(2, 0)^.Fg = TuiIndex(1)) and (G.At(0, 0)^.Fg = 0) and (Ch(G, 0, 1) = 'd') and (Info.RowsUsed = 2) and (Info.Ignored = 0));
   G.Clear;
   Load(G, Esc + '[38;2;10;20;30;48;5;200mx' + Esc + '[1;4;5;7mm' + Esc + '[22;24;25;27mn' + Esc + '[39;49mo');
-  Check('load: 38;2 and 48;5', (G.At(0, 0)^.Fg = U8Rgb(10, 20, 30)) and (G.At(0, 0)^.Bg = U8Index(200)));
+  Check('load: 38;2 and 48;5', (G.At(0, 0)^.Fg = TuiRgb(10, 20, 30)) and (G.At(0, 0)^.Bg = TuiIndex(200)));
   Check('load: bold underline blink reverse, and off again; 39 49 give the defaults', (G.At(1, 0)^.Flags = (cfBold or cfUnderline or cfBlink or cfReverse)) and (G.At(2, 0)^.Flags = 0) and (G.At(3, 0)^.Fg = 0) and (G.At(3, 0)^.Bg = 0));
   G.Clear;
   Load(G, Esc + '[38:2:1:2:3mx' + Esc + '[38:2::4:5:6my' + Esc + '[48:5:99mz' + Esc + '[91;102mw' + Esc + '[1;38:5:77;3m!');
-  Check('load: colon forms (38:2:r:g:b, with an empty colour space id, 48:5:n)', (G.At(0, 0)^.Fg = U8Rgb(1, 2, 3)) and (G.At(1, 0)^.Fg = U8Rgb(4, 5, 6)) and (G.At(2, 0)^.Bg = U8Index(99)));
-  Check('load: 91 is the bright red index 9, 102 the bright green background 10; a colon colour next to other codes', (G.At(3, 0)^.Fg = U8Index(9)) and (G.At(3, 0)^.Bg = U8Index(10)) and (G.At(4, 0)^.Fg = U8Index(77)) and (G.At(4, 0)^.Flags = (cfBold or cfItalic)));
+  Check('load: colon forms (38:2:r:g:b, with an empty colour space id, 48:5:n)', (G.At(0, 0)^.Fg = TuiRgb(1, 2, 3)) and (G.At(1, 0)^.Fg = TuiRgb(4, 5, 6)) and (G.At(2, 0)^.Bg = TuiIndex(99)));
+  Check('load: 91 is the bright red index 9, 102 the bright green background 10; a colon colour next to other codes', (G.At(3, 0)^.Fg = TuiIndex(9)) and (G.At(3, 0)^.Bg = TuiIndex(10)) and (G.At(4, 0)^.Fg = TuiIndex(77)) and (G.At(4, 0)^.Flags = (cfBold or cfItalic)));
   G.Clear;
   Info := Load(G, Esc + '[3;5H*' + Esc + '[2A' + Esc + '[3C+' + Esc + '[10G-' + Esc + '[1;3H' + 'x' + Esc + '[2;1H' + Esc + '[2K#');
   Check('load: cursor position, up, forward, column, erase line', (Ch(G, 4, 2) = '*') and (Ch(G, 8, 0) = '+') and (Ch(G, 9, 0) = '-') and (Ch(G, 2, 0) = 'x') and (Ch(G, 0, 1) = '#') and (Info.Ignored = 0));
@@ -383,34 +385,34 @@ begin
   Check('load: ED 2 clears; unknown sequences are counted (private mode, OSC, DSR) and do not draw', (Ch(G, 0, 0) = ' ') and (Info.Ignored = 3) and (Ch(G, 3, 0) = 'z'));
   G.Clear;
   Load(G, Esc + '[?33h' + 'a');
-  Check('load: ESC[?33h sets the iCE flag', G.Ice);
-  G.Clear; G.Ice := False;
+  Check('load: ESC[?33h sets the iCE flag', GridIce(G));
+  G.Clear; SetGridIce(G, False);
   Load(G, StringOfChar('x', 20) + 'y');
   Check('load: text past the width wraps to the next row', (Ch(G, 19, 0) = 'x') and (Ch(G, 0, 1) = 'y'));
   G.Clear;
-  Load(G, StringOfChar('x', 19) + U8Encode($6F22) + 'y');
-  Check('load: a wide character that does not fit wraps whole', (Ch(G, 19, 0) = ' ') and (Ch(G, 0, 1) = U8Encode($6F22)) and (Ch(G, 2, 1) = 'y'));
+  Load(G, StringOfChar('x', 19) + TuiEncode($6F22) + 'y');
+  Check('load: a wide character that does not fit wraps whole', (Ch(G, 19, 0) = ' ') and (Ch(G, 0, 1) = TuiEncode($6F22)) and (Ch(G, 2, 1) = 'y'));
   G.Clear;
   Info := Load(G, #13#10#13#10#13#10#13#10#13#10 + 'ab');
   Check('load: text below the last row is cut and counted', (Info.Cut = 2));
   G.Clear;
   Info := Load(G, #$EF#$BB#$BF + 'a' + #$E9 + 'b' + #$C3 + 'c' + #$80 + 'd' + #$F8);
-  Check('load: a BOM is skipped; invalid UTF-8 is counted and shown as U+FFFD', (Ch(G, 0, 0) = 'a') and (Ch(G, 1, 0) = U8Encode($FFFD)) and (Ch(G, 2, 0) = 'b') and (Info.BadUtf8 = 4));
+  Check('load: a BOM is skipped; invalid UTF-8 is counted and shown as U+FFFD', (Ch(G, 0, 0) = 'a') and (Ch(G, 1, 0) = TuiEncode($FFFD)) and (Ch(G, 2, 0) = 'b') and (Info.BadUtf8 = 4));
   G.Clear;
-  Load(G, 'e' + U8Encode($301) + 'x' + U8Encode($1F600) + U8Encode($200D));
-  Check('load: a combining mark joins the cell before it; a mark after a wide character joins that', (Ch(G, 0, 0) = 'e' + U8Encode($301)) and (Ch(G, 2, 0) = U8Encode($1F600) + U8Encode($200D)) and (Ch(G, 3, 0) = ''));
+  Load(G, 'e' + TuiEncode($301) + 'x' + TuiEncode($1F600) + TuiEncode($200D));
+  Check('load: a combining mark joins the cell before it; a mark after a wide character joins that', (Ch(G, 0, 0) = 'e' + TuiEncode($301)) and (Ch(G, 2, 0) = TuiEncode($1F600) + TuiEncode($200D)) and (Ch(G, 3, 0) = ''));
   G.Clear;
   Load(G, 'a' + Esc + '[1;1H' + Esc + '[44m' + Esc + '[K');
-  Check('load: erase to end of line uses the background of the pen', (G.At(0, 0)^.Bg = U8Index(4)) and (Ch(G, 0, 0) = ' '));
+  Check('load: erase to end of line uses the background of the pen', (G.At(0, 0)^.Bg = TuiIndex(4)) and (Ch(G, 0, 0) = ' '));
   G.Free;
 
   { ---- save }
-  G := TU8Grid.Create(20, 5);
+  G := TTuiGrid.Create(20, 5);
   S := U8Save(G);
   Check('save: an empty grid is an empty file', S = '');
-  G.Put(0, 0, 65, U8Index(1), 0, 0);
-  G.Put(1, 0, 66, U8Index(1), 0, 0);
-  G.Put(2, 0, 67, U8Rgb(1, 2, 3), U8Index(200), cfBold);
+  G.Put(0, 0, 65, TuiIndex(1), 0, 0);
+  G.Put(1, 0, 66, TuiIndex(1), 0, 0);
+  G.Put(2, 0, 67, TuiRgb(1, 2, 3), TuiIndex(200), cfBold);
   G.Put(0, 2, 68, 0, 0, 0);
   S := U8Save(G);
   Check('save: one SGR where the look changes, ESC[0m before the line end, CR LF, empty rows kept, no trailing rows',
@@ -421,13 +423,13 @@ begin
   Ok := True;
   for N := 1 to 40 do
   begin
-    G := TU8Grid.Create(30, 8);
-    G.Ice := Rnd(2) = 0;
+    G := TTuiGrid.Create(30, 8);
+    SetGridIce(G, Rnd(2) = 0);
     Scribble(G, 60 + Rnd(200));
     S := U8Save(G);
-    G2 := TU8Grid.Create(30, 8);
+    G2 := TTuiGrid.Create(30, 8);
     Info := Load(G2, S);
-    if not (GridEq(G, G2) and (G2.Ice = G.Ice) and (U8Save(G2) = S) and (Info.Ignored = 0) and (Info.BadUtf8 = 0) and (Info.Cut = 0)) then
+    if not (GridEq(G, G2) and (GridIce(G2) = GridIce(G)) and (U8Save(G2) = S) and (Info.Ignored = 0) and (Info.BadUtf8 = 0) and (Info.Cut = 0)) then
     begin
       Ok := False;
       writeln('  round trip failed for grid ', N);
@@ -437,9 +439,9 @@ begin
   Check('40 random grids (wide characters, marks, 16 / 256 / 24 bit colours, flags): save, load gives the same grid and the same file again', Ok);
 
   { ---- the renderer, with the load as the model of a terminal }
-  Scr := TU8Screen.Create(30, 8, 2);
-  M := TU8Grid.Create(30, 8);
-  G := TU8Grid.Create(30, 8);
+  Scr := TTuiScreen.Create(30, 8, 2);
+  M := TTuiGrid.Create(30, 8);
+  G := TTuiGrid.Create(30, 8);
   Scribble(G, 120);
   Scr.ShowGrid(G, 0, 0, 0, 0, 30, 8);
   R := Scr.Render;
@@ -478,33 +480,33 @@ begin
   Scr.Free; M.Free; G.Free;
 
   { ---- colour depth }
-  Scr := TU8Screen.Create(10, 2, 0);
-  Scr.Next.Put(0, 0, 65, U8Rgb(255, 0, 0), U8Index(200), 0);
+  Scr := TTuiScreen.Create(10, 2, 0);
+  Scr.Next.Put(0, 0, 65, TuiRgb(255, 0, 0), TuiIndex(200), 0);
   R := Scr.Render;
   Check('render, 16 colours: pure red becomes the bright red (91), index 200 a colour from the 16', (Pos('91', R) > 0) and (Pos('38;2', R) = 0) and (Pos('48;5', R) = 0));
   Scr.Free;
-  Scr := TU8Screen.Create(10, 2, 1);
-  Scr.Next.Put(0, 0, 65, U8Rgb(255, 0, 0), U8Index(200), 0);
+  Scr := TTuiScreen.Create(10, 2, 1);
+  Scr.Next.Put(0, 0, 65, TuiRgb(255, 0, 0), TuiIndex(200), 0);
   R := Scr.Render;
   Check('render, 256 colours: RGB becomes a 38;5 index, the index stays', (Pos('38;5;196', R) > 0) and (Pos('48;5;200', R) > 0) and (Pos('38;2', R) = 0));
   Scr.Free;
-  Scr := TU8Screen.Create(10, 2, 2);
-  Scr.Next.Put(0, 0, 65, U8Rgb(255, 0, 0), U8Index(200), 0);
+  Scr := TTuiScreen.Create(10, 2, 2);
+  Scr.Next.Put(0, 0, 65, TuiRgb(255, 0, 0), TuiIndex(200), 0);
   R := Scr.Render;
   Check('render, 24 bit: RGB stays', (Pos('38;2;255;0;0', R) > 0) and (Pos('48;5;200', R) > 0));
   Scr.Free;
 
   { ---- wide characters in the renderer }
-  Scr := TU8Screen.Create(10, 2, 2);
+  Scr := TTuiScreen.Create(10, 2, 2);
   Scr.Next.Put(0, 0, $6F22, 0, 0, 0);
   Scr.Next.Put(2, 0, 65, 0, 0, 0);
   R := Scr.Render;
   Check('render: after a wide character the cursor is positioned again (a terminal that measures it differently cannot shift the row)', Pos(Esc + '[1;3H', R) > 0);
   Scr.Free;
-  Scr := TU8Screen.Create(10, 2, 2);
+  Scr := TTuiScreen.Create(10, 2, 2);
   Scr.Next.Put(0, 0, $6F22, 0, 0, 0);
   Scr.Render;
-  M := TU8Grid.Create(10, 2);
+  M := TTuiGrid.Create(10, 2);
   Load(M, Scr.Render);
   Scr.Next.Put(0, 0, 65, 0, 0, 0);
   Load(M, Scr.Render);

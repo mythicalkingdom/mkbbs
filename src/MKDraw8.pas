@@ -16,16 +16,16 @@ Program MKDraw8;
      The settings (pen colours, recent characters) are kept in ~/.config/mkdraw8 (MKU8Conf).
 }
 
-Uses SysUtils, MKFile, MKU8Cell, MKU8File, MKU8Scr, MKU8Key, MKU8Edit, MKU8Conf;
+Uses SysUtils, MKFile, TuiCell, MKU8File, TuiScreen, TuiKeys, TuiTerm, MKU8Edit, MKU8Conf;
 
 Const
-  ScrW = U8DefW;
-  ScrH = U8DefH;
+  ScrW = 80;
+  ScrH = 23;
   Usage = 'usage: mkdraw8 [-c 16|256|24] [-f] [-v] [file.utf]   or   mkdraw8 -o out.utf file.utf';
 
 Var
-  G: TU8Grid;
-  S: TU8Screen;
+  G: TTuiGrid;
+  S: TTuiScreen;
   Ed: TU8Editor;
   Info: TU8LoadInfo;
   Name, OutName, Msg: String;
@@ -94,7 +94,7 @@ Begin
     End;
   If ((OutName <> '') Or View) And (Name = '') Then
     Fail(Usage, 2);
-  G := TU8Grid.Create(ScrW, ScrH);
+  G := TTuiGrid.Create(ScrW, ScrH);
   FillChar(Info, SizeOf(Info), 0);
   If OutName <> '' Then
     Begin
@@ -114,20 +114,20 @@ Begin
   Else If (Name <> '') And (Not mfFileExists(Name)) And (Pos('.', ExtractFileName(Name)) = 0) And mfFileExists(Name + '.utf') Then
     Name := Name + '.utf';
 
-  If (Not TerminalUtf8) And (Not Force) And TerminalLocaleSet Then
+  If (Not TuiTermUtf8) And (Not Force) And TuiTermLocaleSet Then
     Fail('this terminal does not say UTF-8 (LANG, LC_ALL); use mkdraw for CP437 screens, or -f to go on', 1);
-  If Not TerminalSize(TC, TR) Then
+  If Not TuiTermSize(TC, TR) Then
     Fail('not a terminal', 1);
   If (TC < ScrW) Or (TR < ScrH + 2) Then
     Fail('the terminal is ' + IntToStr(TC) + ' x ' + IntToStr(TR) + ' and must be at least ' + IntToStr(ScrW) + ' x ' + IntToStr(ScrH + 2), 1);
   If Depth = 255 Then
-    Depth := TerminalDepth;
-  S := TU8Screen.Create(TC, TR, Depth);
+    Depth := TuiTermDepth;
+  S := TTuiScreen.Create(TC, TR, Depth);
   S.Mouse := Not View;
   If Not S.Open Then
     Fail('cannot use the terminal', 1);
-  If (Not TerminalUtf8) And (Not Force) Then
-    Case ProbeUtf8 Of                                {the locale says nothing: ask the terminal}
+  If (Not TuiTermUtf8) And (Not Force) Then
+    Case TuiProbeUtf8 Of                                {the locale says nothing: ask the terminal}
       2: ;
       1: NotUtf8('this terminal shows CP437, not UTF-8');
     Else
@@ -138,10 +138,10 @@ Begin
     Begin
     S.ShowGrid(G, 0, 0, 0, 0, G.W, G.H);
     Msg := ' ' + ExtractFileName(Name) + '   ' + IntToStr(G.W) + ' x ' + IntToStr(G.H) + '   ' + IntToStr(Info.RowsUsed) + ' rows' + Report + '   (any key ends)';
-    S.PutText(0, G.H + 1, StringOfChar(' ', TC), 0, U8Index(7), 0);
-    S.PutText(0, G.H + 1, Msg, U8Index(0), U8Index(7), 0);
+    S.PutText(0, G.H + 1, StringOfChar(' ', TC), 0, TuiIndex(7), 0);
+    S.PutText(0, G.H + 1, Msg, TuiIndex(0), TuiIndex(7), 0);
     S.Flush;
-    S.ReadByte(-1);
+    TuiReadRaw(-1);
     End
   Else
     Begin

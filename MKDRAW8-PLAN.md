@@ -1,5 +1,9 @@
 # UTF-8 drawing program: `mkdraw8` (plan, 2026-12-09)
 
+> **2026-12-10, mktui:** the general units of this plan moved to the project **mktui** (`../mktui`, units `Tui*`): `MKU8Cell` is `TuiCell` (`TU8Grid` is `TTuiGrid`, `U8Encode` is `TuiEncode` ...), `MKU8Width.Inc` is `TuiWidth.Inc` (made by mktui's `tools/gen-tui-width.py`), `MKU8Scr` is `TuiScreen`, `MKU8Key` is `TuiKeys` (the parser) and `TuiTerm` (the terminal), `MKU8Ui` is `TuiUi`,
+> `MKU8Files` is `TuiFiles`, `MKU8Chars` is `TuiChars`; the colour sequences (`ColCode`, `U8Sgr`) are `TuiSgr`.  The text below keeps the old names, as it was written.  What stayed here is mkdraw8's own: `MKU8Edit`, `MKU8File` (the `.utf` format, with the iCE flag in the grid's `UserFlags`), `MKU8Sub`, `MKU8Line`, `MKU8Ans`, `MKU8Conf` (on mktui's `TTuiConf`), `MKDraw8`.  See mktui's `PLAN.md`.
+
+
 `mkdraw` draws the screens of the DOS days: one CP437 character and one 16 colour attribute per cell, saved as `.ans` / `.avt`.  `mkdraw8` draws the
 other kind: `name.utf` screens (`MKBBS.md`, "Screens" and "Making .utf screens") with any Unicode character, 24 bit colour and the sub-cell blocks
 (half blocks, sextants, octants, Braille) that make a terminal cell hold several "pixels".  It is a **separate program** (see `MAINTENANCE-PLAN.md`,

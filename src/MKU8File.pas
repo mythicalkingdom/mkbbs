@@ -1,5 +1,5 @@
 { SPDX-License-Identifier: GPL-3.0-or-later }
-Unit MKU8File;   {mkdraw8: .utf files (UTF-8 text with ANSI colour sequences) to and from a TU8Grid, and the colour sequences of the screen}
+Unit MKU8File;   {mkdraw8: .utf files (UTF-8 text with ANSI colour sequences) to and from a TTuiGrid, and the colour sequences of the screen}
 
 {$MODE OBJFPC}
 {$H+}
@@ -13,12 +13,11 @@ Unit MKU8File;   {mkdraw8: .utf files (UTF-8 text with ANSI colour sequences) to
      Save writes one fixed form: per row the SGR where the look changes (ESC[0;...m), ESC[0m before the line end, CR LF; trailing blank cells and rows are left out; no BOM,
      no SAUCE.  A grid that is saved, loaded and saved again gives the same file.
 
-     U8Sgr also makes the colour sequences of the screen of mkdraw8 (MKU8Scr), for the colour depth of the terminal.
 }
 
 Interface
 
-Uses MKU8Cell;
+Uses TuiCell;
 
 Type
   TU8LoadInfo = Record
@@ -28,109 +27,52 @@ Type
     Cut: Integer;                       {characters that did not fit below the last row}
     End;
 
-Procedure U8Load(G: TU8Grid; Const Data: String; Var Info: TU8LoadInfo);      {draws onto G from the top left (G is not cleared; its iCE flag is set by ESC[?33h)}
-Function  U8LoadFile(G: TU8Grid; Const Name: String; Var Info: TU8LoadInfo): Boolean;   {clears G first}
-Function  U8Save(G: TU8Grid): String;
-Function  U8SaveAs(G: TU8Grid; Depth: Byte): String;                              {Depth 0: the colours cut to 16, 1: 256, 2: as they are}
+Procedure U8Load(G: TTuiGrid; Const Data: String; Var Info: TU8LoadInfo);      {draws onto G from the top left (G is not cleared; its iCE flag is set by ESC[?33h)}
+Function  U8LoadFile(G: TTuiGrid; Const Name: String; Var Info: TU8LoadInfo): Boolean;   {clears G first}
+Function  U8Save(G: TTuiGrid): String;
+Function  U8SaveAs(G: TTuiGrid; Depth: Byte): String;                              {Depth 0: the colours cut to 16, 1: 256, 2: as they are}
 Function  U8ReadBytes(Const Name: String; Var S: String): Boolean;                {a whole file (up to 4 MB)}
 Function  U8WriteBytes(Const Name, S: String; Backup: Boolean): Boolean;
-Function  U8SaveFile(G: TU8Grid; Const Name: String; Backup: Boolean): Boolean;   {Backup: the old file is kept as Name.bak}
-Function  U8Sgr(Fg, Bg: TU8Colour; Flags: Byte; Depth: Byte): String;          {ESC[0;...m for a look; Depth 0: 16 colours, 1: 256, 2: 24 bit}
+Function  U8SaveFile(G: TTuiGrid; Const Name: String; Backup: Boolean): Boolean;   {Backup: the old file is kept as Name.bak}
+Function  GridIce(G: TTuiGrid): Boolean;                                          {the file switches iCE colours on (ESC[?33h): kept as loaded; the editor does not offer it yet}
+Procedure SetGridIce(G: TTuiGrid; On: Boolean);                                  {(kept in the UserFlags of the grid, so TakeFrom copies it)}
 
 
 Implementation
 
-Uses Classes, SysUtils, MKFile, MKExtColor;
+Uses Classes, SysUtils, MKFile, MKExtColor, TuiSgr;
 
 Const
   Esc = #27;
+  IceBit = 1;
   MaxFile = 4 * 1024 * 1024;
 
 
-Function ColCode(C: TU8Colour; Back: Boolean; Depth: Byte): String;
-  Var
-    K: Byte;
-    N, R, G, B: Byte;
-    Base: Integer;
+Function GridIce(G: TTuiGrid): Boolean;
   Begin
-  ColCode := '';
-  K := U8Kind(C);
-  If K = ckDefault Then
-    Exit;
-  If K = ckRgb Then
-    Begin
-    R := (C Shr 16) And $FF;
-    G := (C Shr 8) And $FF;
-    B := C And $FF;
-    Case Depth Of
-      0: N := Nearest16(R, G, B);
-      1: N := RgbTo256(R, G, B);
-    Else
-      Begin
-      If Back Then
-        ColCode := '48;2;' + IntToStr(R) + ';' + IntToStr(G) + ';' + IntToStr(B)
-      Else
-        ColCode := '38;2;' + IntToStr(R) + ';' + IntToStr(G) + ';' + IntToStr(B);
-      Exit;
-      End;
-    End;
-    End
-  Else
-    Begin
-    N := C And $FF;
-    If (Depth = 0) And (N >= 16) Then
-      Begin
-      Index256Rgb(N, R, G, B);
-      N := Nearest16(R, G, B);
-      End;
-    End;
-  If Back Then
-    Base := 40
-  Else
-    Base := 30;
-  If N < 8 Then
-    ColCode := IntToStr(Base + N)
-  Else If N < 16 Then
-    ColCode := IntToStr(Base + 60 + N - 8)
-  Else If Back Then
-    ColCode := '48;5;' + IntToStr(N)
-  Else
-    ColCode := '38;5;' + IntToStr(N);
+  GridIce := G.UserFlags And IceBit <> 0;
   End;
 
 
-Function U8Sgr(Fg, Bg: TU8Colour; Flags: Byte; Depth: Byte): String;
-  Var
-    S, T: String;
+Procedure SetGridIce(G: TTuiGrid; On: Boolean);
   Begin
-  S := '0';
-  If Flags And cfBold <> 0 Then S := S + ';1';
-  If Flags And cfDim <> 0 Then S := S + ';2';
-  If Flags And cfItalic <> 0 Then S := S + ';3';
-  If Flags And cfUnderline <> 0 Then S := S + ';4';
-  If Flags And cfBlink <> 0 Then S := S + ';5';
-  If Flags And cfReverse <> 0 Then S := S + ';7';
-  T := ColCode(Fg, False, Depth);
-  If T <> '' Then S := S + ';' + T;
-  T := ColCode(Bg, True, Depth);
-  If T <> '' Then S := S + ';' + T;
-  If S = '0' Then
-    U8Sgr := Esc + '[0m'
+  If On Then
+    G.UserFlags := G.UserFlags Or IceBit
   Else
-    U8Sgr := Esc + '[' + S + 'm';
+    G.UserFlags := G.UserFlags And Not LongWord(IceBit);
   End;
 
 
 { ------------------------------------------------------------------ load }
 
-Procedure U8Load(G: TU8Grid; Const Data: String; Var Info: TU8LoadInfo);
+Procedure U8Load(G: TTuiGrid; Const Data: String; Var Info: TU8LoadInfo);
   Const
     MaxPar = 32;
   Var
     I: Integer;
     B: Byte;
     X, Y, SaveX, SaveY: Integer;
-    Fg, Bg: TU8Colour;
+    Fg, Bg: TTuiColour;
     Flags: Byte;
     State: Byte;                        {0 text, 1 after ESC, 2 in ESC [, 3 in ESC ] (skipped to BEL or ESC \), 4 after ESC and an intermediate byte, 5 in ESC ] after an ESC}
     Need: Integer;                      {UTF-8 continuation bytes to come}
@@ -153,7 +95,7 @@ Procedure U8Load(G: TU8Grid; Const Data: String; Var Info: TU8LoadInfo);
     Var
       Wd: Integer;
     Begin
-    Wd := CharWidth(U);
+    Wd := TuiCharWidth(U);
     If Wd = 0 Then
       Begin
       If (X > 0) And (Y < G.H) Then
@@ -208,7 +150,7 @@ Procedure U8Load(G: TU8Grid; Const Data: String; Var Info: TU8LoadInfo);
     Var
       J, K, M: Integer;
       Back: Boolean;
-      C: TU8Colour;
+      C: TTuiColour;
       Ok: Boolean;
     Begin
     If NP = 0 Then
@@ -235,12 +177,12 @@ Procedure U8Load(G: TU8Grid; Const Data: String; Var Info: TU8LoadInfo);
         24: Flags := Flags And Not cfUnderline;
         25: Flags := Flags And Not cfBlink;
         27: Flags := Flags And Not cfReverse;
-        30..37: Fg := U8Index(M - 30);
+        30..37: Fg := TuiIndex(M - 30);
         39: Fg := 0;
-        40..47: Bg := U8Index(M - 40);
+        40..47: Bg := TuiIndex(M - 40);
         49: Bg := 0;
-        90..97: Fg := U8Index(M - 90 + 8);
-        100..107: Bg := U8Index(M - 100 + 8);
+        90..97: Fg := TuiIndex(M - 90 + 8);
+        100..107: Bg := TuiIndex(M - 100 + 8);
         38, 48:
           Begin
           Back := M = 48;
@@ -253,12 +195,12 @@ Procedure U8Load(G: TU8Grid; Const Data: String; Var Info: TU8LoadInfo);
               Inc(K);                                            {K: the last parameter of the colon chain}
             If (P(J + 1, -1) = 5) And (K >= J + 2) Then
               Begin
-              C := U8Index(Byte255(P(J + 2, 0)));
+              C := TuiIndex(Byte255(P(J + 2, 0)));
               Ok := True;
               End
             Else If (P(J + 1, -1) = 2) And (K >= J + 4) Then
               Begin
-              C := U8Rgb(Byte255(P(K - 2, 0)), Byte255(P(K - 1, 0)), Byte255(P(K, 0)));
+              C := TuiRgb(Byte255(P(K - 2, 0)), Byte255(P(K - 1, 0)), Byte255(P(K, 0)));
               Ok := True;
               End;
             J := K;
@@ -267,7 +209,7 @@ Procedure U8Load(G: TU8Grid; Const Data: String; Var Info: TU8LoadInfo);
             Begin
             If J + 2 < NP Then
               Begin
-              C := U8Index(Byte255(P(J + 2, 0)));
+              C := TuiIndex(Byte255(P(J + 2, 0)));
               Ok := True;
               End;
             J := J + 2;
@@ -276,7 +218,7 @@ Procedure U8Load(G: TU8Grid; Const Data: String; Var Info: TU8LoadInfo);
             Begin
             If J + 4 < NP Then
               Begin
-              C := U8Rgb(Byte255(P(J + 2, 0)), Byte255(P(J + 3, 0)), Byte255(P(J + 4, 0)));
+              C := TuiRgb(Byte255(P(J + 2, 0)), Byte255(P(J + 3, 0)), Byte255(P(J + 4, 0)));
               Ok := True;
               End;
             J := J + 4;
@@ -348,7 +290,7 @@ Procedure U8Load(G: TU8Grid; Const Data: String; Var Info: TU8LoadInfo);
     If (Priv <> #0) Then
       Begin
       If (Priv = '?') And (NP = 1) And (V[0] = 33) And (Final In ['h', 'l']) Then
-        G.Ice := Final = 'h'
+        SetGridIce(G, Final = 'h')
       Else
         Ignore;
       Exit;
@@ -548,7 +490,7 @@ Procedure U8Load(G: TU8Grid; Const Data: String; Var Info: TU8LoadInfo);
   End;
 
 
-Function U8LoadFile(G: TU8Grid; Const Name: String; Var Info: TU8LoadInfo): Boolean;
+Function U8LoadFile(G: TTuiGrid; Const Name: String; Var Info: TU8LoadInfo): Boolean;
   Var
     F: TFileStream;
     S: String;
@@ -570,7 +512,7 @@ Function U8LoadFile(G: TU8Grid; Const Name: String; Var Info: TU8LoadInfo): Bool
     Exit;
   End;
   G.Clear;
-  G.Ice := False;
+  SetGridIce(G, False);
   U8Load(G, S, Info);
   U8LoadFile := True;
   End;
@@ -578,17 +520,17 @@ Function U8LoadFile(G: TU8Grid; Const Name: String; Var Info: TU8LoadInfo): Bool
 
 { ------------------------------------------------------------------ save }
 
-Function U8Save(G: TU8Grid): String;
+Function U8Save(G: TTuiGrid): String;
   Begin
   U8Save := U8SaveAs(G, 2);
   End;
 
 
-Function U8SaveAs(G: TU8Grid; Depth: Byte): String;
+Function U8SaveAs(G: TTuiGrid; Depth: Byte): String;
   Var
     X, Y, LastRow, LastX: Integer;
-    C: PU8Cell;
-    PenFg, PenBg: TU8Colour;
+    C: PTuiCell;
+    PenFg, PenBg: TTuiColour;
     PenFl: Byte;
     R: String;
 
@@ -601,7 +543,7 @@ Function U8SaveAs(G: TU8Grid; Depth: Byte): String;
 
   Begin
   R := '';
-  If G.Ice Then
+  If GridIce(G) Then
     R := Esc + '[?33h';
   LastRow := -1;
   For Y := 0 To G.H - 1 Do
@@ -622,10 +564,10 @@ Function U8SaveAs(G: TU8Grid; Depth: Byte): String;
       C := G.At(X, Y);
       If C^.Width = 0 Then
         Continue;
-      If Not (G.IsBlank(C^) And (U8Kind(PenBg) = ckDefault) And (PenFl And (cfUnderline Or cfReverse) = 0)) Then
+      If Not (G.IsBlank(C^) And (TuiKind(PenBg) = ckDefault) And (PenFl And (cfUnderline Or cfReverse) = 0)) Then
         If (C^.Fg <> PenFg) Or (C^.Bg <> PenBg) Or (C^.Flags <> PenFl) Then
           Begin                                  {(an empty cell on a pen that shows nothing of its foreground is written as it is)}
-          R := R + U8Sgr(C^.Fg, C^.Bg, C^.Flags, Depth);
+          R := R + TuiSgrOf(C^.Fg, C^.Bg, C^.Flags, Depth);
           PenFg := C^.Fg;
           PenBg := C^.Bg;
           PenFl := C^.Flags;
@@ -673,7 +615,7 @@ Function U8WriteBytes(Const Name, S: String; Backup: Boolean): Boolean;
   End;
 
 
-Function U8SaveFile(G: TU8Grid; Const Name: String; Backup: Boolean): Boolean;
+Function U8SaveFile(G: TTuiGrid; Const Name: String; Backup: Boolean): Boolean;
   Begin
   U8SaveFile := U8WriteBytes(Name, U8Save(G), Backup);
   End;

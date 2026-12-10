@@ -17,7 +17,7 @@ Unit MKU8Sub;   {mkdraw8: drawing in the pixels of a cell: half blocks, quadrant
 
 Interface
 
-Uses MKU8Cell;
+Uses TuiCell;
 
 Const
   smHalf = 1;
@@ -35,15 +35,15 @@ Type
 Function SubCols(Mode: Integer): Integer;
 Function SubRows(Mode: Integer): Integer;
 Function SubChar(Mode, Mask: Integer): LongWord;                     {the character for the mask (0: none, an empty cell)}
-Function CellMask(G: TU8Grid; CX, CY, Mode: Integer): Integer;       {the pixels that are set in the cell, as read in this mode}
-Function PixelColour(G: TU8Grid; PX, PY, Mode: Integer): TU8Colour;  {the colour a pixel shows}
-Function PaintPixel(G: TU8Grid; PX, PY, Mode: Integer; Colour: TU8Colour): Boolean;   {True: the cell had a third colour (see above)}
-Function ErasePixel(G: TU8Grid; PX, PY, Mode: Integer): Boolean;     {the pixel shows the background of its cell}
-Procedure PaintCell(G: TU8Grid; CX, CY, Mode: Integer; Colour: TU8Colour; Erase: Boolean);   {all the pixels of a cell}
+Function CellMask(G: TTuiGrid; CX, CY, Mode: Integer): Integer;       {the pixels that are set in the cell, as read in this mode}
+Function PixelColour(G: TTuiGrid; PX, PY, Mode: Integer): TTuiColour;  {the colour a pixel shows}
+Function PaintPixel(G: TTuiGrid; PX, PY, Mode: Integer; Colour: TTuiColour): Boolean;   {True: the cell had a third colour (see above)}
+Function ErasePixel(G: TTuiGrid; PX, PY, Mode: Integer): Boolean;     {the pixel shows the background of its cell}
+Procedure PaintCell(G: TTuiGrid; CX, CY, Mode: Integer; Colour: TTuiColour; Erase: Boolean);   {all the pixels of a cell}
 Procedure LinePixels(X0, Y0, X1, Y1: Integer; Var P: TPixels);
 Procedure RectPixels(X0, Y0, X1, Y1: Integer; Filled: Boolean; Var P: TPixels);
 Procedure EllipsePixels(X0, Y0, X1, Y1: Integer; Filled: Boolean; Var P: TPixels);
-Procedure FloodPixels(G: TU8Grid; PX, PY, Mode: Integer; Var P: TPixels);   {the connected pixels that show the colour of PX, PY}
+Procedure FloodPixels(G: TTuiGrid; PX, PY, Mode: Integer; Var P: TPixels);   {the connected pixels that show the colour of PX, PY}
 
 
 Implementation
@@ -132,9 +132,9 @@ Function MaskOfBitmap(Mode: Integer; Bm: LongWord): Integer;
   End;
 
 
-Function CellMask(G: TU8Grid; CX, CY, Mode: Integer): Integer;
+Function CellMask(G: TTuiGrid; CX, CY, Mode: Integer): Integer;
   Var
-    C: PU8Cell;
+    C: PTuiCell;
     Bm: LongWord;
     I: Integer;
   Begin
@@ -157,10 +157,10 @@ Function CellMask(G: TU8Grid; CX, CY, Mode: Integer): Integer;
   End;
 
 
-Function PixelColour(G: TU8Grid; PX, PY, Mode: Integer): TU8Colour;
+Function PixelColour(G: TTuiGrid; PX, PY, Mode: Integer): TTuiColour;
   Var
     Cols, Rows, CX, CY: Integer;
-    C: PU8Cell;
+    C: PTuiCell;
   Begin
   Cols := SubCols(Mode);
   Rows := SubRows(Mode);
@@ -179,9 +179,9 @@ Function PixelColour(G: TU8Grid; PX, PY, Mode: Integer): TU8Colour;
   End;
 
 
-Procedure Store(G: TU8Grid; CX, CY, Mode, M: Integer; Fg, Bg: TU8Colour);   {the cell shows the mask in these colours}
+Procedure Store(G: TTuiGrid; CX, CY, Mode, M: Integer; Fg, Bg: TTuiColour);   {the cell shows the mask in these colours}
   Var
-    C: PU8Cell;
+    C: PTuiCell;
     U: LongWord;
   Begin
   C := G.At(CX, CY);
@@ -197,11 +197,11 @@ Procedure Store(G: TU8Grid; CX, CY, Mode, M: Integer; Fg, Bg: TU8Colour);   {the
   End;
 
 
-Function PaintPixel(G: TU8Grid; PX, PY, Mode: Integer; Colour: TU8Colour): Boolean;
+Function PaintPixel(G: TTuiGrid; PX, PY, Mode: Integer; Colour: TTuiColour): Boolean;
   Var
     Cols, Rows, CX, CY, M, Bit: Integer;
-    C: PU8Cell;
-    Cf, Cb: TU8Colour;
+    C: PTuiCell;
+    Cf, Cb: TTuiColour;
     Clash: Boolean;
   Begin
   PaintPixel := False;
@@ -247,9 +247,9 @@ Function PaintPixel(G: TU8Grid; PX, PY, Mode: Integer; Colour: TU8Colour): Boole
   End;
 
 
-Function ErasePixel(G: TU8Grid; PX, PY, Mode: Integer): Boolean;
+Function ErasePixel(G: TTuiGrid; PX, PY, Mode: Integer): Boolean;
   Var
-    C: PU8Cell;
+    C: PTuiCell;
   Begin
   ErasePixel := False;
   C := G.At(PX Div SubCols(Mode), PY Div SubRows(Mode));
@@ -258,9 +258,9 @@ Function ErasePixel(G: TU8Grid; PX, PY, Mode: Integer): Boolean;
   End;
 
 
-Procedure PaintCell(G: TU8Grid; CX, CY, Mode: Integer; Colour: TU8Colour; Erase: Boolean);
+Procedure PaintCell(G: TTuiGrid; CX, CY, Mode: Integer; Colour: TTuiColour; Erase: Boolean);
   Var
-    C: PU8Cell;
+    C: PTuiCell;
     N: Integer;
   Begin
   C := G.At(CX, CY);
@@ -370,13 +370,13 @@ Procedure EllipsePixels(X0, Y0, X1, Y1: Integer; Filled: Boolean; Var P: TPixels
   End;
 
 
-Procedure FloodPixels(G: TU8Grid; PX, PY, Mode: Integer; Var P: TPixels);
+Procedure FloodPixels(G: TTuiGrid; PX, PY, Mode: Integer; Var P: TPixels);
   Var
     W, H, I, N, X, Y: Integer;
     Seen: Array Of Boolean;
     Stack: Array Of Integer;
     Sp: Integer;
-    Target: TU8Colour;
+    Target: TTuiColour;
 
   Procedure Push(AX, AY: Integer);
     Begin

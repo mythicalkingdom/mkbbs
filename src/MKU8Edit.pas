@@ -12,20 +12,20 @@ Unit MKU8Edit;   {mkdraw8: the editor: a grid, a cursor, a pen, undo, files (MKD
 
 Interface
 
-Uses MKU8Cell, MKU8Key, MKU8Scr, MKU8Ui, MKU8Sub, MKU8Line, MKU8Chars, MKU8Files, MKU8Ans;
+Uses TuiCell, TuiKeys, TuiTerm, TuiScreen, TuiUi, MKU8Sub, MKU8Line, TuiChars, TuiFiles, MKU8Ans;
 
 Const
   MaxUndo = 100;
 
 Type
   TU8Editor = Class
-    G: TU8Grid;
-    S: TU8Screen;
-    Ui: TU8Ui;
+    G: TTuiGrid;
+    S: TTuiScreen;
+    Ui: TTuiUi;
     Name: String;
     Modified: Boolean;
     CX, CY: Integer;                                     {the cursor: the left half of a wide character, never its right half}
-    PenFg, PenBg: TU8Colour;
+    PenFg, PenBg: TTuiColour;
     PenFl: Byte;
     Insert: Boolean;
     Done: Boolean;
@@ -35,17 +35,18 @@ Type
     Down: Integer;                                       {the pen follows the cursor: 0 up, 1 ink 1, 2 ink 2, 3 erase}
     SelOn: Boolean;                                      {a selection: from (SelX, SelY) to the cursor}
     SelX, SelY: Integer;
-    Clip: TU8Grid;                                       {copied cells (nil: nothing yet)}
+    Clip: TTuiGrid;                                       {copied cells (nil: nothing yet)}
     LineStyle: Integer;                                  {0: typing; lsLight .. lsRound: the arrows draw lines}
     FillCh: LongWord;                                    {the character the selection is filled with (0: space)}
     PicDir: String;                                      {the folder the last picture came from}
+    Recent: TTuiRecentChars;                             {the characters of the picker, the last used first}
     CursorStyle: Integer;                                {how the cursor cell shows: 0 the terminal's cursor only, 1 reversed, 2 reversed with a cross, 3 yellow with a cross, 4 blinking black and white}
     MenuCat, MenuSel: Integer;                           {where the menu was left}
     BlinkOn: Boolean;                                    {the phase of style 4}
-    Constructor Create(AGrid: TU8Grid; AScreen: TU8Screen);
+    Constructor Create(AGrid: TTuiGrid; AScreen: TTuiScreen);
     Destructor Destroy; Override;
     Procedure Compose;                                   {the base layer: the canvas, the key line and the status line}
-    Procedure HandleKey(Const K: TU8Key);
+    Procedure HandleKey(Const K: TTuiKey);
     Procedure Run;                                       {until the user leaves}
     Function  OpenFile(Const FName: String): Boolean;
     Procedure NewFile;
@@ -57,7 +58,7 @@ Type
     Procedure TypeText(Const T: String);                 {as typed (also a paste without escape sequences)}
     Procedure Command(Cmd: Integer);
     Private
-    Undos, Redos: Array Of TU8Grid;
+    Undos, Redos: Array Of TTuiGrid;
     LastTyping: Boolean;
     Procedure Push(Typing: Boolean);
     Procedure ClearHistory;
@@ -105,10 +106,10 @@ Type
     Procedure ImportPicture;
     Function  OpenAns(Const FName: String): Boolean;
     Procedure ModeMenu;
-    Procedure MouseBlock(Const K: TU8Key);
-    Function  BlockKey(Const K: TU8Key): Boolean;
-    Function  InkColour(Ink: Integer): TU8Colour;
-    Function  PixelPos(Const K: TU8Key; Var X, Y: Integer): Boolean;
+    Procedure MouseBlock(Const K: TTuiKey);
+    Function  BlockKey(Const K: TTuiKey): Boolean;
+    Function  InkColour(Ink: Integer): TTuiColour;
+    Function  PixelPos(Const K: TTuiKey; Var X, Y: Integer): Boolean;
     Public
     PixelMouse: Boolean;                                 {the terminal gives the place inside a cell (mode 1016)}
     Private
@@ -138,12 +139,12 @@ Const
   ModeName: Array[0..5] Of String = ('TEXT', 'HALF', 'QUAD', 'SEXT', 'OCT', 'BRAILLE');
   LineNames: Array[0..4] Of String = ('', 'light', 'heavy', 'double', 'rounded');
 
-Constructor TU8Editor.Create(AGrid: TU8Grid; AScreen: TU8Screen);
+Constructor TU8Editor.Create(AGrid: TTuiGrid; AScreen: TTuiScreen);
   Begin
   Inherited Create;
   G := AGrid;
   S := AScreen;
-  Ui := TU8Ui.Create(S, @Compose);
+  Ui := TTuiUi.Create(S, @Compose);
   Name := '';
   Modified := False;
   CX := 0;
@@ -174,8 +175,9 @@ Constructor TU8Editor.Create(AGrid: TU8Grid; AScreen: TU8Screen);
   LastMY := -1;
   CellW := 0;
   CellH := 0;
+  Recent := TTuiRecentChars.Create;
   If S.Mouse Then
-    QueryPixelMouse;
+    TuiQueryPixelMouse;
   End;
 
 
@@ -183,6 +185,7 @@ Destructor TU8Editor.Destroy;
   Begin
   ClearHistory;
   Clip.Free;
+  Recent.Free;
   Ui.Free;
   Inherited Destroy;
   End;
@@ -208,14 +211,14 @@ Procedure TU8Editor.ClearHistory;
 
 Procedure TU8Editor.Push(Typing: Boolean);
   Var
-    T: TU8Grid;
+    T: TTuiGrid;
     I: Integer;
   Begin
   Modified := True;
   If Typing And LastTyping And (Length(Undos) > 0) Then
     Exit;
   LastTyping := Typing;
-  T := TU8Grid.Create(G.W, G.H);
+  T := TTuiGrid.Create(G.W, G.H);
   T.TakeFrom(G);
   SetLength(Undos, Length(Undos) + 1);
   Undos[High(Undos)] := T;
@@ -234,7 +237,7 @@ Procedure TU8Editor.Push(Typing: Boolean);
 
 Procedure TU8Editor.Undo;
   Var
-    T: TU8Grid;
+    T: TTuiGrid;
   Begin
   LastTyping := False;
   If Length(Undos) = 0 Then
@@ -242,7 +245,7 @@ Procedure TU8Editor.Undo;
     SetMsg('nothing to undo');
     Exit;
     End;
-  T := TU8Grid.Create(G.W, G.H);
+  T := TTuiGrid.Create(G.W, G.H);
   T.TakeFrom(G);
   SetLength(Redos, Length(Redos) + 1);
   Redos[High(Redos)] := T;
@@ -257,7 +260,7 @@ Procedure TU8Editor.Undo;
 
 Procedure TU8Editor.Redo;
   Var
-    T: TU8Grid;
+    T: TTuiGrid;
   Begin
   LastTyping := False;
   If Length(Redos) = 0 Then
@@ -265,7 +268,7 @@ Procedure TU8Editor.Redo;
     SetMsg('nothing to redo');
     Exit;
     End;
-  T := TU8Grid.Create(G.W, G.H);
+  T := TTuiGrid.Create(G.W, G.H);
   T.TakeFrom(G);
   SetLength(Undos, Length(Undos) + 1);
   Undos[High(Undos)] := T;
@@ -310,7 +313,7 @@ Procedure TU8Editor.TypeChar(U: LongWord);
   Var
     Wd: Integer;
   Begin
-  Wd := CharWidth(U);
+  Wd := TuiCharWidth(U);
   If (U < 32) Or ((U >= $7F) And (U < $A0)) Then
     Exit;
   If Wd = 0 Then
@@ -344,7 +347,7 @@ Procedure TU8Editor.TypeText(Const T: String);
   Push(True);
   I := 1;
   While I <= Length(T) Do
-    TypeChar(U8Decode(T, I));
+    TypeChar(TuiDecode(T, I));
   End;
 
 
@@ -364,7 +367,7 @@ Procedure TU8Editor.DeleteAt;
 
 Procedure TU8Editor.DoPaste(Const T: String);
   Var
-    Tmp: TU8Grid;
+    Tmp: TTuiGrid;
     Info: TU8LoadInfo;
     I: Integer;
     U: LongWord;
@@ -373,7 +376,7 @@ Procedure TU8Editor.DoPaste(Const T: String);
   Push(False);
   If Pos(#27, T) > 0 Then
     Begin                                           {coloured text (a .utf): its cells, from the cursor}
-    Tmp := TU8Grid.Create(G.W - CX, G.H - CY);
+    Tmp := TTuiGrid.Create(G.W - CX, G.H - CY);
     FillChar(Info, SizeOf(Info), 0);
     U8Load(Tmp, T, Info);
     G.CopyFrom(Tmp, 0, 0, Tmp.W, Info.RowsUsed, CX, CY);
@@ -387,7 +390,7 @@ Procedure TU8Editor.DoPaste(Const T: String);
   Prev := 0;
   While I <= Length(T) Do
     Begin
-    U := U8Decode(T, I);
+    U := TuiDecode(T, I);
     If (U = 10) And (Prev = 13) Then
       Begin
       Prev := U;
@@ -413,7 +416,7 @@ Procedure TU8Editor.DoPaste(Const T: String);
 
 Procedure TU8Editor.PickPen;
   Var
-    C: PU8Cell;
+    C: PTuiCell;
   Begin
   C := G.At(CX, CY);
   PenFg := C^.Fg;
@@ -430,8 +433,8 @@ Procedure TU8Editor.Compose;
     Hint, St, Code: String;
     PX0, M, M2: Integer;
     U: LongWord;
-    C: PU8Cell;
-    Fg, Bg, GFg: TU8Colour;
+    C: PTuiCell;
+    Fg, Bg, GFg: TTuiColour;
     SX0, SY0, SX1, SY1, SXx, SYy: Integer;
   Begin
   S.Clear;
@@ -452,11 +455,11 @@ Procedure TU8Editor.Compose;
     S.Next.Put(CX, CY, U, GFg, C^.Bg, 0);
     End;
   ShowCursor;
-  Fg := U8Index(0);
-  Bg := U8Index(7);
+  Fg := TuiIndex(0);
+  Bg := TuiIndex(7);
   S.PutText(0, G.H, StringOfChar(' ', S.Cols), Fg, Bg, 0);
   If Msg <> '' Then
-    S.PutText(1, G.H, Msg, U8Index(1), Bg, cfBold)
+    S.PutText(1, G.H, Msg, TuiIndex(1), Bg, cfBold)
   Else
     Begin
     If BMode <> 0 Then
@@ -465,7 +468,7 @@ Procedure TU8Editor.Compose;
       Hint := 'F1 help  F2 fg  F3 bg  F4 swap  F5 bold  F6 under  F8 mode  Alt-C chars  Alt-L lines  Esc menu';
     S.PutText(1, G.H, Hint, Fg, Bg, 0);
     End;
-  S.PutText(0, G.H + 1, StringOfChar(' ', S.Cols), U8Index(15), U8Index(0), 0);
+  S.PutText(0, G.H + 1, StringOfChar(' ', S.Cols), TuiIndex(15), TuiIndex(0), 0);
   C := G.At(CX, CY);
   If C^.Ch = 0 Then
     Code := '0020'
@@ -493,11 +496,11 @@ Procedure TU8Editor.Compose;
     St := St + '   INS'
   Else
     St := St + '   OVR';
-  S.PutText(0, G.H + 1, St, U8Index(15), U8Index(0), 0);
+  S.PutText(0, G.H + 1, St, TuiIndex(15), TuiIndex(0), 0);
   PX0 := S.Cols - 12;
   If PX0 > Length(St) + 2 Then
     Begin
-    S.PutText(PX0, G.H + 1, 'pen ', U8Index(15), U8Index(0), 0);
+    S.PutText(PX0, G.H + 1, 'pen ', TuiIndex(15), TuiIndex(0), 0);
     S.PutText(PX0 + 4, G.H + 1, ' Aa ', PenFg, PenBg, PenFl);
     End;
   S.SetCursor(CX, CY, BMode = 0);
@@ -593,7 +596,7 @@ Procedure TU8Editor.MenuKey;
 
 Procedure TU8Editor.Command(Cmd: Integer);
   Var
-    C: TU8Colour;
+    C: TTuiColour;
     X: Integer;
     FN: String;
   Begin
@@ -689,10 +692,10 @@ Procedure TU8Editor.Command(Cmd: Integer);
   End;
 
 
-Procedure TU8Editor.HandleKey(Const K: TU8Key);
+Procedure TU8Editor.HandleKey(Const K: TTuiKey);
   Var
     X: Integer;
-    C: PU8Cell;
+    C: PTuiCell;
   Begin
   If K.Kind <> kkResize Then
     Msg := '';
@@ -708,7 +711,7 @@ Procedure TU8Editor.HandleKey(Const K: TU8Key);
     If CanPixel And (CellW > 0) And (CellH > 0) And Not PixelMouse Then
       Begin
       PixelMouse := True;
-      SetPixelMouse(CellW, CellH);
+      TuiSetPixelMouse(CellW, CellH);
       End;
     Exit;
     End;
@@ -873,7 +876,7 @@ Procedure TU8Editor.HandleKey(Const K: TU8Key);
 
 Procedure TU8Editor.Run;
   Var
-    K: TU8Key;
+    K: TTuiKey;
   Begin
   While Not Done Do
     Begin
@@ -943,13 +946,13 @@ Procedure TU8Editor.SetBMode(M: Integer);
     BMode := M;
     SyncCursor;
     If PenFg = PenBg Then
-      PenFg := U8Index(7);                            {the same colour on both: nothing would show}
+      PenFg := TuiIndex(7);                            {the same colour on both: nothing would show}
     End;
   SetMsg('mode ' + ModeName[BMode]);
   End;
 
 
-Function TU8Editor.InkColour(Ink: Integer): TU8Colour;
+Function TU8Editor.InkColour(Ink: Integer): TTuiColour;
   Begin
   If Ink = 2 Then
     InkColour := PenBg
@@ -1052,7 +1055,7 @@ Procedure TU8Editor.Fill(Ink: Integer);
   End;
 
 
-Function TU8Editor.PixelPos(Const K: TU8Key; Var X, Y: Integer): Boolean;
+Function TU8Editor.PixelPos(Const K: TTuiKey; Var X, Y: Integer): Boolean;
   Begin
   PixelPos := False;
   If (K.MX < 0) Or (K.MX >= G.W) Or (K.MY < 0) Or (K.MY >= G.H) Then
@@ -1063,7 +1066,7 @@ Function TU8Editor.PixelPos(Const K: TU8Key; Var X, Y: Integer): Boolean;
   End;
 
 
-Procedure TU8Editor.MouseBlock(Const K: TU8Key);
+Procedure TU8Editor.MouseBlock(Const K: TTuiKey);
   Var
     Ink, X, Y, I, CellsX, CellsY: Integer;
     P: TPixels;
@@ -1115,7 +1118,7 @@ Procedure TU8Editor.MouseBlock(Const K: TU8Key);
   End;
 
 
-Function TU8Editor.BlockKey(Const K: TU8Key): Boolean;
+Function TU8Editor.BlockKey(Const K: TTuiKey): Boolean;
   Var
     Step: Integer;
   Begin
@@ -1244,10 +1247,10 @@ Procedure TU8Editor.TestPattern;
   Ui.ShowText('what this terminal draws', [
     'half blocks   ' + #$E2#$96#$80#$E2#$96#$84#$E2#$96#$88#$E2#$96#$8C#$E2#$96#$90,
     'quadrants     ' + #$E2#$96#$98#$E2#$96#$9D#$E2#$96#$96#$E2#$96#$97#$E2#$96#$9A#$E2#$96#$9E#$E2#$96#$9B#$E2#$96#$9C#$E2#$96#$99#$E2#$96#$9F,
-    'sextants      ' + U8Encode($1FB00) + U8Encode($1FB01) + U8Encode($1FB02) + U8Encode($1FB0F) + U8Encode($1FB1E) + U8Encode($1FB2D) + U8Encode($1FB3B),
-    'octants       ' + U8Encode($1CD00) + U8Encode($1CD01) + U8Encode($1CD02) + U8Encode($1CD50) + U8Encode($1CD80) + U8Encode($1CDE5),
-    'corners, quarters  ' + U8Encode($1CEA8) + U8Encode($1CEAB) + U8Encode($1CEA3) + U8Encode($1CEA0) + U8Encode($1FBE6) + U8Encode($1FBE7) + U8Encode($1FB82),
-    'Braille       ' + U8Encode($2801) + U8Encode($2803) + U8Encode($2807) + U8Encode($28FF) + U8Encode($2840) + U8Encode($2880),
+    'sextants      ' + TuiEncode($1FB00) + TuiEncode($1FB01) + TuiEncode($1FB02) + TuiEncode($1FB0F) + TuiEncode($1FB1E) + TuiEncode($1FB2D) + TuiEncode($1FB3B),
+    'octants       ' + TuiEncode($1CD00) + TuiEncode($1CD01) + TuiEncode($1CD02) + TuiEncode($1CD50) + TuiEncode($1CD80) + TuiEncode($1CDE5),
+    'corners, quarters  ' + TuiEncode($1CEA8) + TuiEncode($1CEAB) + TuiEncode($1CEA3) + TuiEncode($1CEA0) + TuiEncode($1FBE6) + TuiEncode($1FBE7) + TuiEncode($1FB82),
+    'Braille       ' + TuiEncode($2801) + TuiEncode($2803) + TuiEncode($2807) + TuiEncode($28FF) + TuiEncode($2840) + TuiEncode($2880),
     '',
     'A box in place of a character: the font of the terminal lacks it',
     '(sextants need Unicode 13, octants Unicode 16).']);
@@ -1284,7 +1287,7 @@ Procedure TU8Editor.SelCopy(Cut: Boolean);
     Exit;
     End;
   Clip.Free;
-  Clip := TU8Grid.Create(X1 - X0 + 1, Y1 - Y0 + 1);
+  Clip := TTuiGrid.Create(X1 - X0 + 1, Y1 - Y0 + 1);
   Clip.CopyFrom(G, X0, Y0, X1 - X0 + 1, Y1 - Y0 + 1, 0, 0);
   If Cut Then
     Begin
@@ -1340,7 +1343,7 @@ Procedure TU8Editor.SelFill;
     SetMsg('select first (Shift and the arrows, or drag the mouse)');
     Exit;
     End;
-  If (FillCh <> 0) And (CharWidth(FillCh) <> 1) Then
+  If (FillCh <> 0) And (TuiCharWidth(FillCh) <> 1) Then
     Begin
     SetMsg('only a character one column wide fills');
     Exit;
@@ -1359,7 +1362,7 @@ Procedure TU8Editor.SelFill;
 Procedure TU8Editor.SelFlip(Horizontal: Boolean);
   Var
     X0, Y0, X1, Y1, X, Y: Integer;
-    T: TU8Cell;
+    T: TTuiCell;
   Begin
   If Not SelRect(X0, Y0, X1, Y1) Then
     Begin
@@ -1398,7 +1401,7 @@ Procedure TU8Editor.SelFlip(Horizontal: Boolean);
 
 Procedure TU8Editor.AddArms(X, Y: Integer; U, D, L, R: Boolean);
   Var
-    C: PU8Cell;
+    C: PTuiCell;
     A: TArms;
     St: Integer;
   Begin
@@ -1436,7 +1439,7 @@ Procedure TU8Editor.FrameBox(X0, Y0, X1, Y1: Integer);          {the border of t
 
 Function TU8Editor.NbChar(X, Y: Integer): LongWord;
   Var
-    C: PU8Cell;
+    C: PTuiCell;
   Begin
   NbChar := 0;
   C := G.At(X, Y);
@@ -1496,24 +1499,24 @@ Procedure TU8Editor.CycleCursor;
   End;
 
 
-Function Shade(C: TU8Colour): TU8Colour;           {a little lighter on a dark colour, darker on a light one (the default counts as black)}
+Function Shade(C: TTuiColour): TTuiColour;           {a little lighter on a dark colour, darker on a light one (the default counts as black)}
   Var
     R, G, B: Byte;
     Lum: Integer;
   Begin
-  U8ToRgb(C, 0, 0, 0, R, G, B);
+  TuiToRgb(C, 0, 0, 0, R, G, B);
   Lum := (R * 30 + G * 59 + B * 11) Div 100;
   If Lum < 110 Then
-    Shade := U8Rgb(R + (255 - R) * 22 Div 100, G + (255 - G) * 22 Div 100, B + (255 - B) * 30 Div 100)
+    Shade := TuiRgb(R + (255 - R) * 22 Div 100, G + (255 - G) * 22 Div 100, B + (255 - B) * 30 Div 100)
   Else
-    Shade := U8Rgb(R * 70 Div 100, G * 70 Div 100, B * 70 Div 100);
+    Shade := TuiRgb(R * 70 Div 100, G * 70 Div 100, B * 70 Div 100);
   End;
 
 
 Procedure TU8Editor.ShowCursor;                    {over the composed screen: so that the cursor is easy to find on any picture}
   Var
     X, Y: Integer;
-    C: PU8Cell;
+    C: PTuiCell;
   Begin
   If CursorStyle = 0 Then
     Exit;
@@ -1539,16 +1542,16 @@ Procedure TU8Editor.ShowCursor;                    {over the composed screen: so
     If CursorStyle = 4 Then
       Begin
       If BlinkOn Then
-        Begin C^.Bg := U8Index(15); C^.Fg := U8Index(0); End
+        Begin C^.Bg := TuiIndex(15); C^.Fg := TuiIndex(0); End
       Else
-        Begin C^.Bg := U8Index(0); C^.Fg := U8Index(15); End;
+        Begin C^.Bg := TuiIndex(0); C^.Fg := TuiIndex(15); End;
       C^.Flags := C^.Flags And Not cfReverse;
       End
     Else If CursorStyle = 3 Then
       Begin
-      C^.Bg := U8Index(11);
-      If (C^.Ch <> 0) And (C^.Fg = U8Index(11)) Then C^.Fg := U8Index(0);
-      If U8Kind(C^.Fg) = ckDefault Then C^.Fg := U8Index(0);
+      C^.Bg := TuiIndex(11);
+      If (C^.Ch <> 0) And (C^.Fg = TuiIndex(11)) Then C^.Fg := TuiIndex(0);
+      If TuiKind(C^.Fg) = ckDefault Then C^.Fg := TuiIndex(0);
       C^.Flags := C^.Flags And Not cfReverse;
       End
     Else
@@ -1560,7 +1563,7 @@ Procedure TU8Editor.ShowCursor;                    {over the composed screen: so
 Procedure TU8Editor.Centre;
   Var
     X, First, Last, N: Integer;
-    T: TU8Grid;
+    T: TTuiGrid;
   Begin
   First := -1;
   Last := -1;
@@ -1575,7 +1578,7 @@ Procedure TU8Editor.Centre;
   If G.At(Last, CY)^.Width = 2 Then
     Inc(Last);
   N := Last - First + 1;
-  T := TU8Grid.Create(G.W, 1);
+  T := TTuiGrid.Create(G.W, 1);
   T.CopyFrom(G, 0, CY, G.W, 1, 0, 0);
   Push(False);
   For X := 0 To G.W - 1 Do
@@ -1614,8 +1617,8 @@ Procedure TU8Editor.TextBox;
   I := 1;
   While I <= Length(T) Do
     Begin
-    U := U8Decode(T, I);
-    Inc(N, CharWidth(U));
+    U := TuiDecode(T, I);
+    Inc(N, TuiCharWidth(U));
     End;
   W := N + 2;
   If (CX + W > G.W) Or (CY + 2 >= G.H) Then
@@ -1632,13 +1635,13 @@ Procedure TU8Editor.TextBox;
   I := 1;
   While I <= Length(T) Do
     Begin
-    U := U8Decode(T, I);
-    If CharWidth(U) = 0 Then
+    U := TuiDecode(T, I);
+    If TuiCharWidth(U) = 0 Then
       G.AddMark(X - 1, CY + 1, U)
     Else
       Begin
       G.Put(X, CY + 1, U, PenFg, PenBg, PenFl);
-      Inc(X, CharWidth(U));
+      Inc(X, TuiCharWidth(U));
       End;
     End;
   End;
@@ -1652,7 +1655,7 @@ Procedure TU8Editor.Browse;
     If Ui.Ask('Throw away the changes? (Y/N)', 'YN') <> 'Y' Then
       Exit;
   If Name = '' Then D := '.' Else D := ExtractFileDir(mfExpand(Name));
-  If ChooseFile(Ui, 'Open', D, '.utf,.ans,.avt', FN) Then
+  If TuiChooseFile(Ui, 'Open', D, '.utf,.ans,.avt', FN) Then
     OpenFile(FN);
   End;
 
@@ -1677,12 +1680,12 @@ Procedure TU8Editor.ExportAns;
 
 Procedure TU8Editor.Preview;
   Var
-    T: TU8Grid;
-    K: TU8Key;
+    T: TTuiGrid;
+    K: TTuiKey;
     View: Integer;
     Cap: String;
   Begin
-  T := TU8Grid.Create(G.W, G.H);
+  T := TTuiGrid.Create(G.W, G.H);
   View := 1;
   Try
     While True Do
@@ -1694,9 +1697,9 @@ Procedure TU8Editor.Preview;
       End;
       S.Clear;
       S.ShowGrid(T, 0, 0, 0, 0, G.W, G.H);
-      S.PutText(0, G.H, StringOfChar(' ', S.Cols), U8Index(0), U8Index(7), 0);
-      S.PutText(1, G.H, 'Preview: ' + Cap + '   (1 2 3 change, any other key ends)', U8Index(0), U8Index(7), 0);
-      S.PutText(0, G.H + 1, StringOfChar(' ', S.Cols), U8Index(15), U8Index(0), 0);
+      S.PutText(0, G.H, StringOfChar(' ', S.Cols), TuiIndex(0), TuiIndex(7), 0);
+      S.PutText(1, G.H, 'Preview: ' + Cap + '   (1 2 3 change, any other key ends)', TuiIndex(0), TuiIndex(7), 0);
+      S.PutText(0, G.H + 1, StringOfChar(' ', S.Cols), TuiIndex(15), TuiIndex(0), 0);
       S.SetCursor(0, 0, False);
       S.Flush;
       If Not Ui.GetKey(K) Then
@@ -1723,7 +1726,7 @@ Procedure TU8Editor.ImportPicture;
     Begin
     If Name = '' Then D := '.' Else D := ExtractFileDir(mfExpand(Name));
     End;
-  If Not ChooseFile(Ui, 'Picture (chafa)', D, '.png,.jpg,.jpeg,.gif,.webp,.bmp,.tif,.tiff,.svg,.avif,.heic,.jxl,.qoi,.ico', P) Or (P = '') Then
+  If Not TuiChooseFile(Ui, 'Picture (chafa)', D, '.png,.jpg,.jpeg,.gif,.webp,.bmp,.tif,.tiff,.svg,.avif,.heic,.jxl,.qoi,.ico', P) Or (P = '') Then
     Exit;
   If mfDirExists(P) Then
     Begin
@@ -1759,7 +1762,7 @@ Procedure TU8Editor.ImportPicture;
 Function TU8Editor.OpenAns(Const FName: String): Boolean;
   Var
     Raw: String;
-    T: TU8Grid;
+    T: TTuiGrid;
     Info: TU8LoadInfo;
   Begin
   OpenAns := False;
@@ -1768,7 +1771,7 @@ Function TU8Editor.OpenAns(Const FName: String): Boolean;
     SetMsg('cannot read ' + FName);
     Exit;
     End;
-  T := TU8Grid.Create(G.W, G.H);
+  T := TTuiGrid.Create(G.W, G.H);
   FillChar(Info, SizeOf(Info), 0);
   U8Load(T, AnsToUtf(Raw), Info);
   G.TakeFrom(T);
@@ -1818,12 +1821,12 @@ Procedure TU8Editor.CharPick;
     U: LongWord;
   Begin
   U := FillCh;
-  If PickChar(Ui, U) Then
+  If TuiPickChar(Ui, Recent, U) Then
     Begin
     FillCh := U;
     If SelOn Then
       SetMsg('Alt-F fills the selection with it')
-    Else If CharWidth(U) = 0 Then
+    Else If TuiCharWidth(U) = 0 Then
       Begin
       Push(True);
       TypeChar(U);
@@ -1841,7 +1844,7 @@ Procedure TU8Editor.CharPick;
 
 Function TU8Editor.OpenFile(Const FName: String): Boolean;
   Var
-    T: TU8Grid;
+    T: TTuiGrid;
     Info: TU8LoadInfo;
     M: String;
   Begin
@@ -1851,7 +1854,7 @@ Function TU8Editor.OpenFile(Const FName: String): Boolean;
     OpenFile := OpenAns(FName);
     Exit;
     End;
-  T := TU8Grid.Create(G.W, G.H);
+  T := TTuiGrid.Create(G.W, G.H);
   If Not U8LoadFile(T, FName, Info) Then
     Begin
     T.Free;
@@ -1880,7 +1883,7 @@ Procedure TU8Editor.NewFile;
     If Ui.Ask('Throw away the changes? (Y/N)', 'YN') <> 'Y' Then
       Exit;
   G.Clear;
-  G.Ice := False;
+  SetGridIce(G, False);
   Name := '';
   Modified := False;
   CX := 0;

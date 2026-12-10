@@ -6,12 +6,12 @@ Unit MKU8Ans;   {mkdraw8: the CP437 side: what a caller without UTF-8 sees, the 
 
 Interface
 
-Uses MKU8Cell;
+Uses TuiCell;
 
-Procedure U8Preview(Src, Dst: TU8Grid; Fold: Boolean; Depth: Byte);
+Procedure U8Preview(Src, Dst: TTuiGrid; Fold: Boolean; Depth: Byte);
 { Dst (the size of Src) shows what a terminal of this Depth (0: 16 colours, 1: 256, 2: as it is) shows of Src; Fold: the characters are those of CP437 (MKFold), a wide one takes two cells,
   one without an equivalent is a space, the combining marks go. }
-Function U8ToAns(G: TU8Grid): String;                         {the bytes of a CP437 .ans: folded, 16 colours, CR LF}
+Function U8ToAns(G: TTuiGrid): String;                         {the bytes of a CP437 .ans: folded, 16 colours, CR LF}
 Function AnsToUtf(Const Data: String): String;               {the text of a CP437 .ans as UTF-8 (the bytes above 127 are the CP437 characters; the SAUCE record after Ctrl-Z is dropped)}
 Function ChafaPicture(Const Pic, Symbols: String; Cols, Rows: Integer; Var Utf: String): Boolean;   {a picture as a .utf text through chafa; False: chafa is not there or failed}
 
@@ -19,14 +19,14 @@ Implementation
 
 Uses SysUtils, Process, MKU8File, MKFold, MKCp437, MKExtColor;
 
-Function Quantise(C: TU8Colour; Depth: Byte): TU8Colour;
+Function Quantise(C: TTuiColour; Depth: Byte): TTuiColour;
   Var
     R, G, B, N: Byte;
   Begin
   Quantise := C;
-  If (Depth >= 2) Or (U8Kind(C) = ckDefault) Then
+  If (Depth >= 2) Or (TuiKind(C) = ckDefault) Then
     Exit;
-  If U8Kind(C) = ckRgb Then
+  If TuiKind(C) = ckRgb Then
     Begin
     R := (C Shr 16) And $FF;
     G := (C Shr 8) And $FF;
@@ -40,21 +40,21 @@ Function Quantise(C: TU8Colour; Depth: Byte): TU8Colour;
     Index256Rgb(N, R, G, B);
     End;
   If Depth = 0 Then
-    Quantise := U8Index(Nearest16(R, G, B))
+    Quantise := TuiIndex(Nearest16(R, G, B))
   Else
-    Quantise := U8Index(RgbTo256(R, G, B));
+    Quantise := TuiIndex(RgbTo256(R, G, B));
   End;
 
 
-Procedure U8Preview(Src, Dst: TU8Grid; Fold: Boolean; Depth: Byte);
+Procedure U8Preview(Src, Dst: TTuiGrid; Fold: Boolean; Depth: Byte);
   Var
     X, Y, K, I: Integer;
-    C: PU8Cell;
+    C: PTuiCell;
     F, B: String;
-    Fg, Bg: TU8Colour;
+    Fg, Bg: TTuiColour;
   Begin
   Dst.Clear;
-  Dst.Ice := Src.Ice;
+  SetGridIce(Dst, GridIce(Src));
   For Y := 0 To Src.H - 1 Do
     Begin
     For X := 0 To Src.W - 1 Do
@@ -75,7 +75,7 @@ Procedure U8Preview(Src, Dst: TU8Grid; Fold: Boolean; Depth: Byte);
             B := Src.MarkText(C^);
             I := 1;
             While I <= Length(B) Do
-              Dst.AddMark(X, Y, U8Decode(B, I));
+              Dst.AddMark(X, Y, TuiDecode(B, I));
             End;
           End;
         Continue;
@@ -94,22 +94,22 @@ Procedure U8Preview(Src, Dst: TU8Grid; Fold: Boolean; Depth: Byte);
           Begin
           I := 1;
           B := Cp437ToUtf8(Ord(F[K]));
-          Dst.Put(X + K - 1, Y, U8Decode(B, I), Fg, Bg, C^.Flags);
+          Dst.Put(X + K - 1, Y, TuiDecode(B, I), Fg, Bg, C^.Flags);
           End;
       End;
     End;
   End;
 
 
-Function U8ToAns(G: TU8Grid): String;
+Function U8ToAns(G: TTuiGrid): String;
   Var
-    T: TU8Grid;
+    T: TTuiGrid;
     U, R: String;
     I: Integer;
     Cp: LongWord;
     B: Byte;
   Begin
-  T := TU8Grid.Create(G.W, G.H);
+  T := TTuiGrid.Create(G.W, G.H);
   U8Preview(G, T, True, 0);
   U := U8SaveAs(T, 0);
   T.Free;
@@ -124,7 +124,7 @@ Function U8ToAns(G: TU8Grid): String;
       End
     Else
       Begin
-      Cp := U8Decode(U, I);
+      Cp := TuiDecode(U, I);
       B := Utf8ToCp437(Cp);
       If B = 0 Then
         B := 32;

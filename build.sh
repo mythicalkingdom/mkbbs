@@ -8,6 +8,7 @@ cd "$(dirname "$0")"
 mkdir -p build
 # the registry of host commands that mkbasic, mkpascal and mk -x share (a separate project, next to this one or named by MKHOSTREG)
 . tools/mkrtl.sh || exit 1   # MKRTL: the base units (sibling ../mkrtl, the submodule mkrtl, or $MKRTL)
+. tools/mktui.sh || exit 1   # MKTUI: the text user interface (sibling ../mktui, the submodule mktui, or $MKTUI); it builds on mkrtl
 HOSTREG="${MKHOSTREG:-../mkhostreg-fpc/src}"
 if [ ! -f "$HOSTREG/HostReg.pas" ]; then
   echo "HostReg.pas not found in $HOSTREG (the project mkhostreg-fpc: put it next to this one or set MKHOSTREG)" >&2
@@ -23,6 +24,7 @@ tools/wincheck.sh || exit 1   # the units that are ported to Windows still compi
 python3 "$MKRTL/tests/filecalls.py" src | tail -5
 python3 "$MKRTL/tests/filecalls.py" src > /dev/null || exit 1
 python3 tools/depmap.py --check || exit 1     # mkrtl uses nothing outside itself (MKRTL-PLAN.md)
+python3 "$MKTUI/tools/layercheck.py" || exit 1   # mktui uses only itself, mkrtl and the run-time library
 # menu command 169 runs BASIC programs with the mkbasic interpreter (a separate project): found next to this
 # one or named by MKBASIC; without it the command only says that BASIC is not available
 BASIC_SRC="${MKBASIC:-../mkbasic-fpc/src}"
@@ -102,14 +104,14 @@ fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkqwk src
 fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkqwkcfg src/MKQwkCfg.pas
 fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkcat src/MKCat.pas
 fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkdraw src/MKDraw.pas
-fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkdraw8 src/MKDraw8.pas
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -Fu"$MKTUI/src" -Fi"$MKTUI/src" -FEbuild -FUbuild -vew -omkdraw8 src/MKDraw8.pas
 fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkconnect src/MKConnect.pas
 # tosstest needs it (a clean build directory has none yet)
 fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -obuild/pkttest tests/pkttest.pas 2>&1 | grep -E "Error|Fatal" || true
 for t in tosssetup tossdump tossmake tosscfg qwkmsgtest netsetup prottest clienttest clientxfer scripttest postmsg useradd setlr pwdtest pwusertest pwstate eventtest hubexectest hubreplayunit; do fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -o$t tests/$t.pas 2>&1 | grep -E "Error|Fatal" || true; done
 if [ "$1" = "--build-only" ]; then touch build/.built; exit 0; fi   # make / make install
 for t in smoke mertest merstress comtest dupetest doortest stdtest opentest fdtest proctest spawntest syntest wctest wc2test teltest wstest fakemk listentest charsettest pipetest extcolortest mkdraw8test; do
-  fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew tests/$t.pas
+  fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -Fu"$MKTUI/src" -Fi"$MKTUI/src" -FEbuild -FUbuild -vew tests/$t.pas
 done
 mkdir -p build/work
 # the tests copy a snapshot of the sample BBS (build/fixture), not the sample that a running BBS may use; at the end it says if anything changed meanwhile
