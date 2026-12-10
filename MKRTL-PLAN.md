@@ -49,6 +49,9 @@ copies that drift; this plan is the way not to have them.  `MKRTL-MAP.md` (made 
 * **The build helpers go with it:** `tools/winfpc.sh`, `tools/wincheck.sh`, `tools/cross-arm64.sh` and the toolchain notes of `WINDOWS.md`, since every project needs them.
 * `MKComAbs` stays an open question for after wave 1.
 
-## Not done
+## Status (2026-12-10): wave 1 is moved, on the branch `mkrtl` of mk-fpc (not merged)
 
-Nothing has been moved.  No `mkrtl` directory exists yet; `MKRTL-MAP.md` and `tools/depmap.py` are new, and `build.sh` has one new line (the `--check`).
+* `/home/mmay/mkrtl` exists (own git repository, 27 commits of history kept with `git filter-branch`, no remote yet): the 12 seed units, `MKB.Def`, `MKFoldTab.Inc`, the tests `foldtest`, `locktest`, `winfiletest`, `tests/filecalls.py` (+ `tools/mfconv.py` it uses), `tools/winfpc.sh` (now generic: runs in the project that is built), `tests/run.sh`, `tools/check-consumers.sh`, README.
+* mk-fpc (branch `mkrtl`): the moved files are deleted; `build.sh`, `tools/wincheck.sh`, `tools/cross-arm64.sh` take `MKRTL` (default `../mkrtl`; the build stops with a message when it is not there); `tools/winfpc.sh` is a shim to the one in mkrtl; `tools/depmap.py` reads both and its `--check` now tests that mkrtl uses nothing outside itself.
+* Stayed in mk-fpc: `tools/gen-fold-table.py` (reads `web/mkterm`; writes into mkrtl), `tools/cross-arm64.sh` and `tools/wincheck.sh` (their program and unit lists are mk-fpc's; the toolchain set-up inside cross-arm64.sh is the part to split out next), the HTTP / TLS units (MKTls, MKHttp, MKNet: wave 2, they sit on layer 3 and have to be checked first).
+* **Still to do:** a GitHub repository for mkrtl and the submodule (`git submodule add <url> mkrtl`, then `MKRTL` defaults to it); `mklua` has **copies** of MKFile, MKFileWin, MKPlat, MKString, MKB.Def (its Makefile `refresh`): switch it to mkrtl and delete them; `mkbink` takes the MKMsg units from `../mk-fpc/src` and needs `-Fu` of mkrtl too (its Makefile); `mkedit` / `mkconnect` TUI copies (MKTuiCp, MKTuiKeys, MKTuiScr) go with mktui.

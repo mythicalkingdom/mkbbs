@@ -15,10 +15,19 @@ src = os.path.join(here, '..', 'src')
 SEED = ['MKString', 'MKPlat', 'MKDos', 'MKFile', 'MKFileWin', 'MKFFile', 'MKSock', 'MKJsonSafe', 'MKCp437', 'MKFold', 'MKSgr', 'MKExtColor']
 PLATFORM = {'baseunix', 'unix', 'windows', 'winsock2', 'sockets', 'termio', 'linux', 'libc', 'ctypes', 'dos', 'crt', 'video', 'keyboard', 'mouse'}
 
+# since the move the seed units are in mkrtl (a project of its own: ../mkrtl or $MKRTL); then the seed list is whatever is in its src/
+rtl = os.environ.get('MKRTL') or os.path.join(here, '..', '..', 'mkrtl')
+rtlsrc = os.path.join(rtl, 'src')
+if os.path.isdir(rtlsrc):
+    SEED = sorted(f[:-4] for f in os.listdir(rtlsrc) if f.lower().endswith('.pas'))
+dirs = {}
 units = {}
-for f in sorted(os.listdir(src)):
-    if f.lower().endswith('.pas'):
-        units[f[:-4].lower()] = f[:-4]
+for d in (src, rtlsrc):
+    if os.path.isdir(d):
+        for f in sorted(os.listdir(d)):
+            if f.lower().endswith('.pas'):
+                units[f[:-4].lower()] = f[:-4]
+                dirs[f[:-4]] = d
 
 
 def strip(t):
@@ -51,7 +60,7 @@ def strip(t):
 
 deps, ext, incs, lines = {}, {}, {}, {}
 for key, name in units.items():
-    raw = open(os.path.join(src, name + '.pas'), encoding='latin-1').read()
+    raw = open(os.path.join(dirs[name], name + '.pas'), encoding='latin-1').read()
     lines[name] = raw.count('\n') + 1
     t = strip(raw)
     used = set()

@@ -16,6 +16,8 @@ PFX=aarch64-linux-gnu-
 [ -x "$PPC" ] || { echo "no cross compiler at $PPC (set FPCUP)" >&2; exit 1; }
 command -v ${PFX}ld > /dev/null || { echo "apt install binutils-aarch64-linux-gnu" >&2; exit 1; }
 [ -f /usr/aarch64-linux-gnu/lib/libc.so ] || [ -f /usr/aarch64-linux-gnu/lib/libc.so.6 ] || { echo "apt install libc6-dev-arm64-cross" >&2; exit 1; }
+MKRTL="${MKRTL:-../mkrtl}"   # the base units (a separate project: next to this one, a git submodule in a release, or named by MKRTL)
+if [ ! -f "$MKRTL/src/MKFile.pas" ]; then echo "MKFile.pas not found in $MKRTL/src (the project mkrtl: put it next to this one, run git submodule update --init, or set MKRTL)" >&2; exit 1; fi
 HOSTREG="${MKHOSTREG:-../mkhostreg-fpc/src}"
 [ -f "$HOSTREG/HostReg.pas" ] || { echo "HostReg.pas not found in $HOSTREG (set MKHOSTREG)" >&2; exit 1; }
 if [ ! -d "$A64/fpcsrc/packages/regexpr/units/aarch64-linux" ]; then
@@ -54,7 +56,7 @@ LUA_SRC="${MKLUA:-../mklua/src}"
 if [ -f "$LUA_SRC/mklua.pas" ]; then
   mkdir -p build/arm64-lua
   # the units of src/ that mklua uses are compiled for arm64 first (into build/arm64-units, as for the other programs)
-  $CROSS -B -Fusrc -Fu"$HOSTREG" -FUbuild/arm64-units -FEbuild/arm64-units src/MKString.pas > /dev/null 2>&1 || true
+  $CROSS -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -Fu"$HOSTREG" -FUbuild/arm64-units -FEbuild/arm64-units src/MKString.pas > /dev/null 2>&1 || true
   $PPC -Tlinux -Paarch64 -XX -Xs -Mobjfpc -Sh -O2 -Cr -Ct -vewn -dMKLUA_NOTHREADS -Fubuild/arm64-units -Fu"$LUA_SRC" -Fu"$HOSTREG" -FUbuild/arm64-lua -FEbuild/arm64-lua "$LUA_SRC/mklua.pas" > build/arm64-lua/compile.log 2>&1 \
     || { cat build/arm64-lua/compile.log; exit 1; }
   FLAGS="$FLAGS -dMKLUA -dMKLUA_NOTHREADS -Fubuild/arm64-lua"; echo "Lua interpreter: $LUA_SRC"
@@ -74,9 +76,9 @@ n=0
 for e in $LIST; do
   p=${e%%:*}; s=${e##*:}
   if [ $p = mk ]; then   # mk has the interpreters' flags: its own unit directory, so the other programs are not compiled with them
-    $CROSS -B -Fusrc -Fisrc -Fu"$HOSTREG" $FLAGS -FUbuild/arm64-mk -FE$OUT -o$p src/$s.pas > $OUT/$p.log 2>&1 || { tail -8 $OUT/$p.log; echo "$p failed" >&2; exit 1; }
+    $CROSS -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -Fisrc -Fu"$HOSTREG" $FLAGS -FUbuild/arm64-mk -FE$OUT -o$p src/$s.pas > $OUT/$p.log 2>&1 || { tail -8 $OUT/$p.log; echo "$p failed" >&2; exit 1; }
   else
-    $CROSS -Fusrc -Fisrc -Fu"$HOSTREG" -FUbuild/arm64-units -FE$OUT -o$p src/$s.pas > $OUT/$p.log 2>&1 || { tail -8 $OUT/$p.log; echo "$p failed" >&2; exit 1; }
+    $CROSS -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -Fisrc -Fu"$HOSTREG" -FUbuild/arm64-units -FE$OUT -o$p src/$s.pas > $OUT/$p.log 2>&1 || { tail -8 $OUT/$p.log; echo "$p failed" >&2; exit 1; }
   fi
   rm -f $OUT/$p.log
   n=$((n + 1))

@@ -7,6 +7,8 @@ set -e
 cd "$(dirname "$0")"
 mkdir -p build
 # the registry of host commands that mkbasic, mkpascal and mk -x share (a separate project, next to this one or named by MKHOSTREG)
+MKRTL="${MKRTL:-../mkrtl}"   # the base units (a separate project: next to this one, a git submodule in a release, or named by MKRTL)
+if [ ! -f "$MKRTL/src/MKFile.pas" ]; then echo "MKFile.pas not found in $MKRTL/src (the project mkrtl: put it next to this one, run git submodule update --init, or set MKRTL)" >&2; exit 1; fi
 HOSTREG="${MKHOSTREG:-../mkhostreg-fpc/src}"
 if [ ! -f "$HOSTREG/HostReg.pas" ]; then
   echo "HostReg.pas not found in $HOSTREG (the project mkhostreg-fpc: put it next to this one or set MKHOSTREG)" >&2
@@ -14,13 +16,14 @@ if [ ! -f "$HOSTREG/HostReg.pas" ]; then
 fi
 HOSTFLAGS="-Fu$HOSTREG"
 for u in MKString Crc32 MKMisc Crc16 MKPlat MKDos MKFile MKGlobT MKFFile MKMsgAbs MKMsgEzy MKMsgFid MKMsgHud MKMsgJam MKMsgPkt MKMsgSqu MKMsgMer MKMsgSyn MKBTF MKMsgWC MKMsgW2 MKComAbs MKStr MKDupe MKCfgAbs MKLogEnt MKCfgMK MKCfgQB MKCfgSB MKRCfgMK MKRCfgRA MKCfgRA CfgGlob Default CfgForm CfgPal CfgColor CfgSec2 CfgPath CfgGen CfgNuser CfgSec CfgPage CfgResp CfgEl CfgXfer CfgEopt CfgAddr CfgFile CfgLang CfgPack CfgList CfgPLan CfgPAddr CfgPPack CfgFArea CfgOff CfgFast CfgEPack CfgNet CfgESys CfgPSys CfgMail CfgOrig CfgDoor CfgOffp CfgEvent CfgMsg CfgMArea CfgMenu CfgBox MKNSrch MKCfgTxt MKRBan QuoteCvt MkTagLn MKReadO MKReadCf HdrEnt MKVCrt MKScrn MKMusic MKAvatar MKDoor MKComFd MKComStd MKComTelnet MKComWS MKProxy MKSess MKSnoop; do
-  fpc -B -Fusrc -FEbuild -FUbuild -vew $HOSTFLAGS src/$u.pas
+  f=src/$u.pas; [ -f "$f" ] || f="$MKRTL/src/$u.pas"
+  fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew $HOSTFLAGS $f
 done
 # every call that names a file or a folder goes through MKFile (the mf... routines): none of the run-time library's own may be left in src/
 tools/wincheck.sh || exit 1   # the units that are ported to Windows still compile for it (skipped without a win64 library)
-python3 tests/filecalls.py | tail -5
-python3 tests/filecalls.py > /dev/null || exit 1
-python3 tools/depmap.py --check || exit 1     # the MKRTL seed units use nothing outside the seed list (MKRTL-PLAN.md)
+python3 "$MKRTL/tests/filecalls.py" src | tail -5
+python3 "$MKRTL/tests/filecalls.py" src > /dev/null || exit 1
+python3 tools/depmap.py --check || exit 1     # mkrtl uses nothing outside itself (MKRTL-PLAN.md)
 # menu command 169 runs BASIC programs with the mkbasic interpreter (a separate project): found next to this
 # one or named by MKBASIC; without it the command only says that BASIC is not available
 BASIC_SRC="${MKBASIC:-../mkbasic-fpc/src}"
@@ -58,62 +61,63 @@ if [ -f "$LUA_SRC/mklua.pas" ]; then
 else
   echo "Lua interpreter not found in $LUA_SRC (set MKLUA): menu command 177 will be a stub"
 fi
-fpc -B -Fusrc -FEbuild -FUbuild -vew $BASICFLAGS $PASCALFLAGS $LUAFLAGS $HOSTFLAGS -omk src/MK.pas
-fpc -B -Fusrc -FEbuild -FUbuild -vew -omklisten src/MKListen.pas
-fpc -B -Fusrc -FEbuild -FUbuild -vew -omkmon src/MKMon.pas
-fpc -B -Fusrc -FEbuild -FUbuild -vew -omkconfig src/MKConfig.pas
-fpc -B -Fusrc -FEbuild -FUbuild -vew -omkread src/MKRead.pas
-fpc -B -Fusrc -FEbuild -FUbuild -vew -omkmenu src/MKMenu.pas
-fpc -B -Fusrc -FEbuild -FUbuild -vew -omkusered src/MKUserEd.pas
-fpc -B -Fusrc -FEbuild -FUbuild -vew -omkpwconv src/MKPwConv.pas
-fpc -B -Fusrc -FEbuild -FUbuild -vew -omkfreq src/MKFreq.pas
-fpc -B -Fusrc -FEbuild -FUbuild -vew -omkevents src/MKEvents.pas
-fpc -B -Fusrc -FEbuild -FUbuild -vew -omkbackup src/MKBackup.pas
-fpc -B -Fusrc -FEbuild -FUbuild -vew -omkmaint src/MKMaint.pas
-fpc -B -Fusrc -FEbuild -FUbuild -vew -omkstats src/MKStatsRep.pas
-fpc -B -Fusrc -FEbuild -FUbuild -vew -omkuserpurge src/MKUserPurge.pas
-fpc -B -Fusrc -FEbuild -FUbuild -vew -omkfilecheck src/MKFileCheck.pas
-fpc -B -Fusrc -FEbuild -FUbuild -vew -omkfilelist src/MKAllFiles.pas
-fpc -B -Fusrc -FEbuild -FUbuild -vew -omkban src/MKBan.pas
-fpc -B -Fusrc -FEbuild -FUbuild -vew -omkmcp src/MKMcp.pas
-fpc -B -Fusrc -FEbuild -FUbuild -vew -omkuserpack src/MKUserPack.pas
-fpc -B -Fusrc -FEbuild -FUbuild -vew -omkapi src/MKApi.pas
-fpc -B -Fusrc -FEbuild -FUbuild -vew -omkapitoken src/MKApiTokTool.pas
-fpc -B -Fusrc -FEbuild -FUbuild -vew -omsgput tests/msgput.pas
-fpc -B -Fusrc -FEbuild -FUbuild -vew -omksetup src/MKSetup.pas
-fpc -B -Fusrc -FEbuild -FUbuild -vew -omkcheck src/MKCheck.pas
-fpc -B -Fusrc -FEbuild -FUbuild -vew -omkmsgconv src/MKMsgConv.pas
-fpc -B -Fusrc -FEbuild -FUbuild -vew -omkchatctl src/MKChatCtl.pas
-for t in convfill convdump convtext lrtool; do fpc -B -Fusrc -FEbuild -FUbuild -vew -o$t tests/$t.pas 2>&1 | grep -E "Error|Fatal" || true; done
-fpc -B -Fusrc -FEbuild -FUbuild -vew -omerlr tests/merlr.pas
-fpc -B -Fusrc -FEbuild -FUbuild -vew -omklc src/MKLC.pas
-fpc -B -Fusrc -FEbuild -FUbuild -vew -omklistmsgarea src/MKListMsgArea.pas
-fpc -B -Fusrc -FEbuild -FUbuild -vew -omknodelist src/MKNodeList.pas
-fpc -B -Fusrc -FEbuild -FUbuild -vew -omknodeidx src/MKNodeIdx.pas
-fpc -B -Fusrc -FEbuild -FUbuild -vew -omkcfgcvt src/MKCfgCvt.pas
-fpc -B -Fusrc -FEbuild -FUbuild -vew -omkbinkcfg src/MKBinkCfg.pas
-fpc -B -Fusrc -FEbuild -FUbuild -vew -omklower src/MKLower.pas
-fpc -B -Fusrc -FEbuild -FUbuild -vew -omktoss src/MKToss.pas
-fpc -B -Fusrc -FEbuild -FUbuild -vew -omkhatch src/MKHatch.pas
-fpc -B -Fusrc -FEbuild -FUbuild -vew -omkbbsssh src/MKBbsSsh.pas
-fpc -B -Fusrc -FEbuild -FUbuild -vew -omkqwk src/MKQwk.pas
-fpc -B -Fusrc -FEbuild -FUbuild -vew -omkqwkcfg src/MKQwkCfg.pas
-fpc -B -Fusrc -FEbuild -FUbuild -vew -omkcat src/MKCat.pas
-fpc -B -Fusrc -FEbuild -FUbuild -vew -omkdraw src/MKDraw.pas
-fpc -B -Fusrc -FEbuild -FUbuild -vew -omkdraw8 src/MKDraw8.pas
-fpc -B -Fusrc -FEbuild -FUbuild -vew -omkconnect src/MKConnect.pas
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew $BASICFLAGS $PASCALFLAGS $LUAFLAGS $HOSTFLAGS -omk src/MK.pas
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omklisten src/MKListen.pas
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkmon src/MKMon.pas
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkconfig src/MKConfig.pas
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkread src/MKRead.pas
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkmenu src/MKMenu.pas
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkusered src/MKUserEd.pas
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkpwconv src/MKPwConv.pas
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkfreq src/MKFreq.pas
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkevents src/MKEvents.pas
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkbackup src/MKBackup.pas
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkmaint src/MKMaint.pas
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkstats src/MKStatsRep.pas
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkuserpurge src/MKUserPurge.pas
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkfilecheck src/MKFileCheck.pas
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkfilelist src/MKAllFiles.pas
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkban src/MKBan.pas
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkmcp src/MKMcp.pas
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkuserpack src/MKUserPack.pas
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkapi src/MKApi.pas
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkapitoken src/MKApiTokTool.pas
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omsgput tests/msgput.pas
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omksetup src/MKSetup.pas
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkcheck src/MKCheck.pas
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkmsgconv src/MKMsgConv.pas
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkchatctl src/MKChatCtl.pas
+for t in convfill convdump convtext lrtool; do fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -o$t tests/$t.pas 2>&1 | grep -E "Error|Fatal" || true; done
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omerlr tests/merlr.pas
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omklc src/MKLC.pas
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omklistmsgarea src/MKListMsgArea.pas
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omknodelist src/MKNodeList.pas
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omknodeidx src/MKNodeIdx.pas
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkcfgcvt src/MKCfgCvt.pas
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkbinkcfg src/MKBinkCfg.pas
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omklower src/MKLower.pas
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omktoss src/MKToss.pas
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkhatch src/MKHatch.pas
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkbbsssh src/MKBbsSsh.pas
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkqwk src/MKQwk.pas
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkqwkcfg src/MKQwkCfg.pas
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkcat src/MKCat.pas
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkdraw src/MKDraw.pas
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkdraw8 src/MKDraw8.pas
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkconnect src/MKConnect.pas
 # tosstest needs it (a clean build directory has none yet)
-fpc -B -Fusrc -FEbuild -FUbuild -vew -obuild/pkttest tests/pkttest.pas 2>&1 | grep -E "Error|Fatal" || true
-for t in tosssetup tossdump tossmake tosscfg qwkmsgtest netsetup prottest clienttest clientxfer scripttest postmsg useradd setlr pwdtest pwusertest pwstate eventtest hubexectest hubreplayunit nettest; do fpc -B -Fusrc -FEbuild -FUbuild -vew -o$t tests/$t.pas 2>&1 | grep -E "Error|Fatal" || true; done
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -obuild/pkttest tests/pkttest.pas 2>&1 | grep -E "Error|Fatal" || true
+for t in tosssetup tossdump tossmake tosscfg qwkmsgtest netsetup prottest clienttest clientxfer scripttest postmsg useradd setlr pwdtest pwusertest pwstate eventtest hubexectest hubreplayunit nettest; do fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -o$t tests/$t.pas 2>&1 | grep -E "Error|Fatal" || true; done
 if [ "$1" = "--build-only" ]; then touch build/.built; exit 0; fi   # make / make install
-for t in smoke mertest merstress comtest dupetest doortest stdtest opentest winfiletest socktest fdtest proctest spawntest syntest wctest wc2test teltest wstest fakemk listentest charsettest pipetest extcolortest foldtest mkdraw8test; do
-  fpc -B -Fusrc -FEbuild -FUbuild -vew tests/$t.pas
+for t in smoke mertest merstress comtest dupetest doortest stdtest opentest socktest fdtest proctest spawntest syntest wctest wc2test teltest wstest fakemk listentest charsettest pipetest extcolortest mkdraw8test; do
+  fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew tests/$t.pas
 done
 mkdir -p build/work
 # the tests copy a snapshot of the sample BBS (build/fixture), not the sample that a running BBS may use; at the end it says if anything changed meanwhile
 if [ -f bbs/bbsc/ra/config.mk ]; then python3 tests/fixture.py make > /dev/null; fi
 build/smoke build/work
-mkdir -p build/work/winfile; build/winfiletest build/work/winfile | grep -E "^(FAIL|failures)"
+# the tests of the base units (foldtest, locktest, winfiletest, filecalls) are in mkrtl
+sh "$MKRTL/tests/run.sh" 2>&1 | grep -E "FAIL|failures|mkrtl:"
 mkdir -p build/work/sock; build/socktest build/work/sock | grep -E "^(FAIL|skip|failures)"
 build/fdtest | grep -E "^(FAIL|failures)"
 build/proctest | grep -E "^(FAIL|skip|failures)"
@@ -165,7 +169,6 @@ build/teltest | grep -E "FAIL|failures"
 (cd build/work && ../charsettest) | grep -E "FAIL|failures"
 (cd build/work && ../pipetest) | grep -E "FAIL|failures"
 (cd build/work && ../extcolortest) | grep -E "FAIL|failures"
-build/foldtest | grep -E "FAIL|failures"
 build/mkdraw8test | grep -E "FAIL|failures"
 build/wstest | grep -E "FAIL|failures"
 build/listentest build/mklisten build/fakemk build/work 2>&1 | grep -E "^(FAIL|failures)"
@@ -219,30 +222,30 @@ fi
 }
 lane D par_4
 # TIC files (file echoes): MKTic reads and writes them, the CRC of a file, the Path and Seenby lines, dates, Replaces
-fpc -B -Fusrc -FEbuild -FUbuild -vew -obuild/tictest tests/tictest.pas 2>&1 | grep -E "Error|Fatal" || true
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -obuild/tictest tests/tictest.pas 2>&1 | grep -E "Error|Fatal" || true
 mkdir -p build/work/tic
 build/tictest build/work/tic | grep -E "^(ok|FAIL|failures)" | tee build/ticresult.txt
 if grep -q FAIL build/ticresult.txt; then exit 1; fi
 # hold in the abstract message object (False where a base has no such flag)
-fpc -B -Fusrc -FEbuild -FUbuild -vew -obuild/holdabstest tests/holdabstest.pas 2>&1 | grep -E "Error|Fatal" || true
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -obuild/holdabstest tests/holdabstest.pas 2>&1 | grep -E "Error|Fatal" || true
 build/holdabstest | grep -E "^(ok|FAIL|failures)" | tee build/holdabsresult.txt
 if grep -q FAIL build/holdabsresult.txt; then exit 1; fi
 # hold in JAM, Squish and Merlin (written, read back, changed)
-fpc -B -Fusrc -FEbuild -FUbuild -vew -obuild/holdbasetest tests/holdbasetest.pas 2>&1 | grep -E "Error|Fatal" || true
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -obuild/holdbasetest tests/holdbasetest.pas 2>&1 | grep -E "Error|Fatal" || true
 mkdir -p build/holdwork
 build/holdbasetest build/holdwork | grep -E "^(ok|FAIL|failures)" | tee build/holdbaseresult.txt
 if grep -q FAIL build/holdbaseresult.txt; then exit 1; fi
 # what the scanner of mktoss reads from a message (local, echo, sent) in JAM, Squish and Merlin
-fpc -B -Fusrc -FEbuild -FUbuild -vew -obuild/scanflagstest tests/scanflagstest.pas 2>&1 | grep -E "Error|Fatal" || true
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -obuild/scanflagstest tests/scanflagstest.pas 2>&1 | grep -E "Error|Fatal" || true
 mkdir -p build/scanflagswork
 build/scanflagstest build/scanflagswork | grep -E "^(ok|FAIL|failures)" | tee build/scanflagsresult.txt
 if grep -q FAIL build/scanflagsresult.txt; then exit 1; fi
 # the defaults of a new configuration
-fpc -B -Fusrc -FEbuild -FUbuild -vew -obuild/defaultstest tests/defaultstest.pas 2>&1 | grep -E "Error|Fatal" || true
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -obuild/defaultstest tests/defaultstest.pas 2>&1 | grep -E "Error|Fatal" || true
 build/defaultstest | tee build/defaultsresult.txt
 if grep -q FAIL build/defaultsresult.txt; then exit 1; fi
 # Fido *.msg: the hold flag
-fpc -B -Fusrc -FEbuild -FUbuild -vew -obuild/fidtest tests/fidtest.pas 2>&1 | grep -E "Error|Fatal" || true
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -obuild/fidtest tests/fidtest.pas 2>&1 | grep -E "Error|Fatal" || true
 mkdir -p build/fidwork
 build/fidtest build/fidwork | grep -E "^(ok|FAIL|failures)" | tee build/fidresult.txt
 if grep -q FAIL build/fidresult.txt; then exit 1; fi
@@ -261,8 +264,8 @@ python3 tests/mkdraw8test.py build build/work/draw8 | grep -E "^(FAIL|failures)"
 }
 lane D par_6
 # mkconnect: the sealed phone book (ChaCha20 / RFC 8439 vectors), its file, the call and the dialer on a pty against a small Telnet BBS (MKCONNECT-PLAN.md)
-fpc -B -Fusrc -FEbuild -FUbuild -vew -obuild/conncrypttest tests/conncrypttest.pas && build/conncrypttest | grep -E "^(FAIL|failures)"
-fpc -B -Fusrc -FEbuild -FUbuild -vew -obuild/connbooktest tests/connbooktest.pas && build/connbooktest | grep -E "^(FAIL|failures)"
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -obuild/conncrypttest tests/conncrypttest.pas && build/conncrypttest | grep -E "^(FAIL|failures)"
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -obuild/connbooktest tests/connbooktest.pas && build/connbooktest | grep -E "^(FAIL|failures)"
 python3 tests/connecttest.py build build/work/connect | grep -E "^(FAIL|failures)"
 # mkcat: CP437 text to the terminal
 python3 tests/cattest.py build build/work/cat | grep -E "^(FAIL|failures)"
@@ -385,7 +388,7 @@ if [ -f bbs/bbsc/ra/config.mk ]; then
   if grep -q "^FAIL" build/mchatresult.txt; then exit 1; fi
 fi
 # PCBoard DIR files: the lines (MKFileList) and menu command 31 over telnet
-fpc -B -Fusrc -FEbuild -FUbuild -vew -opcbdirtest tests/pcbdirtest.pas 2>&1 | grep -E "Error|Fatal" || true
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -opcbdirtest tests/pcbdirtest.pas 2>&1 | grep -E "Error|Fatal" || true
 build/pcbdirtest | grep -E "^(FAIL|failures)" | tee build/pcbdirresult.txt
 if grep -q "^FAIL" build/pcbdirresult.txt; then exit 1; fi
 if [ -f bbs/bbsc/ra/config.mk ]; then
@@ -524,15 +527,15 @@ if [ -f bbs/bbsc/ra/config.mk ]; then
   if grep -q FAIL build/freqresult.txt; then exit 1; fi
 fi
 # message packets: the unit's own tests and a comparison with javascript/MessagePacket.js (node)
-fpc -B -Fusrc -FEbuild -FUbuild -vew -obuild/pkttest tests/pkttest.pas 2>&1 | grep -E "Error|Fatal" || true
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -obuild/pkttest tests/pkttest.pas 2>&1 | grep -E "Error|Fatal" || true
 python3 tests/pkttest.py build build/pktwork | grep -E "^(ok|FAIL|skip)" | tee build/pktresult.txt
 if grep -q FAIL build/pktresult.txt; then exit 1; fi
 # QWK message files (MESSAGES.DAT, REP): the unit's own tests and a comparison with javascript/MessageQWK.js (node)
-fpc -B -Fusrc -FEbuild -FUbuild -vew -obuild/qwkmsgtest tests/qwkmsgtest.pas 2>&1 | grep -E "Error|Fatal" || true
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -obuild/qwkmsgtest tests/qwkmsgtest.pas 2>&1 | grep -E "Error|Fatal" || true
 python3 tests/qwkmsgtest.py build build/qwkwork | grep -E "^(ok|FAIL|skip|failures)" | tee build/qwkmsgresult.txt
 if grep -q FAIL build/qwkmsgresult.txt; then exit 1; fi
 # the reply / packet import (MKQwkImp): a REP into message areas
-fpc -B -Fusrc -FEbuild -FUbuild -vew -obuild/qwkimptest tests/qwkimptest.pas 2>&1 | grep -E "Error|Fatal" || true
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -obuild/qwkimptest tests/qwkimptest.pas 2>&1 | grep -E "Error|Fatal" || true
 rm -rf build/qwkimpwork; mkdir -p build/qwkimpwork
 build/qwkimptest build/qwkimpwork | grep -E "^(ok|FAIL|failures)" | tee build/qwkimpresult.txt
 if grep -q FAIL build/qwkimpresult.txt; then exit 1; fi
@@ -588,7 +591,7 @@ fi
 # menu command 169 (BASIC programs): unit test on a scripted session, then the real mk over telnet
 if [ -n "$BASICFLAGS" ]; then
   mkdir -p build/work/basic
-  fpc -B -Fusrc -FEbuild -FUbuild -vew $BASICFLAGS tests/basictest.pas
+  fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew $BASICFLAGS tests/basictest.pas
   MK=$PWD/build/work/basic build/basictest build/work/basic original/PROMPTS.LC | grep -E "^(FAIL|failures)"
   if [ -f bbs/bbsc/ra/config.mk ]; then
     python3 tests/basicmenutest.py build/work/basicmenu | grep -E "^(FAIL|failures)"
@@ -597,7 +600,7 @@ fi
 # menu command 170 (Pascal programs): unit test on a scripted session, then the real mk over telnet
 if [ -n "$PASCALFLAGS" ]; then
   mkdir -p build/work/pascal
-  fpc -B -Fusrc -FEbuild -FUbuild -vew $PASCALFLAGS tests/pascaltest.pas
+  fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew $PASCALFLAGS tests/pascaltest.pas
   MK=$PWD/build/work/pascal build/pascaltest build/work/pascal original/PROMPTS.LC | grep -E "^(FAIL|failures)"
   if [ -f bbs/bbsc/ra/config.mk ]; then
     python3 tests/pascalmenutest.py build/work/pascalmenu | grep -E "^(FAIL|failures)"

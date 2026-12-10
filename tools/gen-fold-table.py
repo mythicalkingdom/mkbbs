@@ -3,7 +3,7 @@
 """Makes src/MKFoldTab.Inc: for a character that CP437 has not, the CP437 character that comes nearest (a .utf screen shown to a caller whose terminal is CP437).
 Box drawing: by the arms of the character (heavy and rounded become light, a mix becomes single or double); blocks, sextants, octants and Braille: by how much of
 each quarter of the cell is filled (a space, a shade, a half block or the full block); accented letters: the letter without its accent; punctuation and a few symbols
-by hand.  A character that is not in the table is shown as ?  (MKFold.pas).   usage: gen-fold-table.py > src/MKFoldTab.Inc
+by hand.  A character that is not in the table is shown as ?  (MKFold.pas).   usage: gen-fold-table.py > ../mkrtl/src/MKFoldTab.Inc   (the table is a unit of mkrtl, the generator stays here: it reads web/mkterm)
 Needs the glyph tables of MKTerm (web/mkterm/js/glyph-tables.js: sextants and octants, Unicode 16) and Python's unicodedata (Unicode 15.1 or later)."""
 import os, re, sys, unicodedata
 
