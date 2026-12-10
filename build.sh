@@ -53,7 +53,7 @@ LUA_SRC="${MKLUA:-../mklua/src}"
 LUAFLAGS=""
 if [ -f "$LUA_SRC/mklua.pas" ]; then
   mkdir -p build/lua
-  fpc -Mobjfpc -Sh -O2 -Cr -Ct -vewn -dMKLUA_NOTHREADS -Fubuild -Fu"$LUA_SRC" $HOSTFLAGS -FUbuild/lua -FEbuild/lua "$LUA_SRC/mklua.pas" > build/lua/compile.log 2>&1 \
+  fpc -Mobjfpc -Sh -O2 -Cr -Ct -vewn -dMKLUA_NOTHREADS -Fubuild -Fu"$LUA_SRC" -Fu"$MKRTL/src" -Fi"$MKRTL/src" $HOSTFLAGS -FUbuild/lua -FEbuild/lua "$LUA_SRC/mklua.pas" > build/lua/compile.log 2>&1 \
     || { cat build/lua/compile.log; exit 1; }
   LUAFLAGS="-dMKLUA -dMKLUA_NOTHREADS -Fubuild/lua"
   echo "Lua interpreter: $LUA_SRC"
