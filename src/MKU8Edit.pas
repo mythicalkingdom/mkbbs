@@ -12,7 +12,7 @@ Unit MKU8Edit;   {mkdraw8: the editor: a grid, a cursor, a pen, undo, files (MKD
 
 Interface
 
-Uses MKU8Cell, MKU8Key, MKU8Scr, MKU8Ui, MKU8Sub, MKU8Line, MKU8Chars;
+Uses MKU8Cell, MKU8Key, MKU8Scr, MKU8Ui, MKU8Sub, MKU8Line, MKU8Chars, MKU8Files;
 
 Const
   MaxUndo = 100;
@@ -87,6 +87,10 @@ Type
     Procedure CycleLine;
     Procedure AddArm(X, Y, Dir: Integer);
     Procedure LineMove(Dir: Integer);
+    Procedure Centre;
+    Procedure ShiftColumn(Ins: Boolean);
+    Procedure TextBox;
+    Procedure Browse;
     Procedure ModeMenu;
     Procedure MouseBlock(Const K: TU8Key);
     Function  BlockKey(Const K: TU8Key): Boolean;
@@ -109,6 +113,7 @@ Const
   cmFg = 8; cmBg = 9; cmSwap = 10; cmBold = 11; cmUnder = 12; cmPick = 13; cmInsert = 14; cmHelp = 15;
   cmInsRow = 16; cmDelRow = 17; cmRedraw = 18; cmClearRow = 19; cmMode = 20; cmTest = 21;
   cmChars = 22; cmLine = 23; cmCopy = 24; cmCut = 25; cmPaste = 26; cmFrame = 27; cmFillSel = 28; cmFlipH = 29; cmFlipV = 30; cmSelAll = 31;
+  cmBrowse = 32; cmMove = 33; cmCentre = 34; cmInsCol = 35; cmDelCol = 36; cmTextBox = 37;
 
 
 Implementation
@@ -504,6 +509,7 @@ Procedure TU8Editor.Help;
     'Alt-C                               character picker (groups, U = a code point); Alt-F fills the selection with it',
     'Alt-L                               lines: the arrows draw box characters that join (light, heavy, double, rounded); Esc ends',
     'Alt-E                               frame the selection;  Alt-H / Alt-J flip it horizontally / vertically',
+    'Alt-M move selection, Alt-K centre row, Alt-I / Alt-D insert / delete a column, Alt-T text in a box, Alt-O browse files',
     'F9                                   what this terminal draws (is a glyph missing?)',
     'Ctrl-L                               draw the screen again',
     'Esc                                  the menu of all of them',
@@ -544,6 +550,12 @@ Procedure TU8Editor.MenuKey;
     'Fill the selection    Alt-F',
     'Flip horizontally     Alt-H',
     'Flip vertically       Alt-J',
+    'Move the selection    Alt-M',
+    'Centre the row        Alt-K',
+    'Insert a column       Alt-I',
+    'Delete a column       Alt-D',
+    'Text in a box         Alt-T',
+    'Browse files          Alt-O',
     'Help                  F1',
     'Quit                  Ctrl-Q'], 0);
   Case N Of
@@ -574,8 +586,14 @@ Procedure TU8Editor.MenuKey;
     24: Command(cmFillSel);
     25: Command(cmFlipH);
     26: Command(cmFlipV);
-    27: Command(cmHelp);
-    28: Command(cmQuit);
+    27: Command(cmMove);
+    28: Command(cmCentre);
+    29: Command(cmInsCol);
+    30: Command(cmDelCol);
+    31: Command(cmTextBox);
+    32: Command(cmBrowse);
+    33: Command(cmHelp);
+    34: Command(cmQuit);
   End;
   End;
 
@@ -652,6 +670,16 @@ Procedure TU8Editor.Command(Cmd: Integer);
     cmFillSel: SelFill;
     cmFlipH: SelFlip(True);
     cmFlipV: SelFlip(False);
+    cmBrowse: Browse;
+    cmMove:
+      Begin
+      SelCopy(True);
+      If Clip <> Nil Then SetMsg('moving: put the cursor where it goes and press Ctrl-V');
+      End;
+    cmCentre: Centre;
+    cmInsCol: ShiftColumn(True);
+    cmDelCol: ShiftColumn(False);
+    cmTextBox: TextBox;
     cmSelAll:
       Begin
       SelOn := True;
@@ -723,6 +751,12 @@ Procedure TU8Editor.HandleKey(Const K: TU8Key);
           Ord('f'): Command(cmFillSel);
           Ord('h'): Command(cmFlipH);
           Ord('j'): Command(cmFlipV);
+          Ord('m'): Command(cmMove);
+          Ord('k'): Command(cmCentre);
+          Ord('i'): Command(cmInsCol);
+          Ord('d'): Command(cmDelCol);
+          Ord('t'): Command(cmTextBox);
+          Ord('o'): Command(cmBrowse);
         End;
         End
       Else
@@ -1377,6 +1411,120 @@ Procedure TU8Editor.LineMove(Dir: Integer);
   CX := NX;
   CY := NY;
   Norm;
+  End;
+
+
+Procedure TU8Editor.Centre;
+  Var
+    X, First, Last, N: Integer;
+    T: TU8Grid;
+  Begin
+  First := -1;
+  Last := -1;
+  For X := 0 To G.W - 1 Do
+    If Not G.IsBlank(G.At(X, CY)^) Then
+      Begin
+      If First < 0 Then First := X;
+      Last := X;
+      End;
+  If First < 0 Then
+    Exit;
+  If G.At(Last, CY)^.Width = 2 Then
+    Inc(Last);
+  N := Last - First + 1;
+  T := TU8Grid.Create(G.W, 1);
+  T.CopyFrom(G, 0, CY, G.W, 1, 0, 0);
+  Push(False);
+  For X := 0 To G.W - 1 Do
+    G.Blank(X, CY, 0, 0, 0);
+  G.CopyFrom(T, First, 0, N, 1, (G.W - N) Div 2, CY);
+  T.Free;
+  End;
+
+
+Procedure TU8Editor.ShiftColumn(Ins: Boolean);
+  Var
+    Y: Integer;
+  Begin
+  Push(False);
+  For Y := 0 To G.H - 1 Do
+    Begin
+    If Ins Then
+      G.ShiftRow(Y, CX, 1)
+    Else
+      G.ShiftRow(Y, CX, -1);
+    G.Repair(Y);
+    End;
+  End;
+
+
+Procedure TU8Editor.TextBox;
+  Var
+    T: String;
+    I, N, X, W, B: Integer;
+    U: LongWord;
+  Begin
+  T := '';
+  If Not Ui.Input('Text in a box', T, 70) Or (T = '') Then
+    Exit;
+  N := 0;
+  I := 1;
+  While I <= Length(T) Do
+    Begin
+    U := U8Decode(T, I);
+    Inc(N, CharWidth(U));
+    End;
+  W := N + 2;
+  If (CX + W > G.W) Or (CY + 2 >= G.H) Then
+    Begin
+    SetMsg('the box does not fit here');
+    Exit;
+    End;
+  Push(False);
+  For B := 0 To 2 Do
+    For X := 0 To W - 1 Do
+      G.Blank(CX + X, CY + B, PenFg, PenBg, PenFl);
+  For X := 0 To W - 2 Do
+    Begin
+    AddArm(CX + X, CY, dirRight);
+    AddArm(CX + X + 1, CY, dirLeft);
+    AddArm(CX + X, CY + 2, dirRight);
+    AddArm(CX + X + 1, CY + 2, dirLeft);
+    End;
+  AddArm(CX, CY, dirDown);
+  AddArm(CX, CY + 1, dirUp);
+  AddArm(CX, CY + 1, dirDown);
+  AddArm(CX, CY + 2, dirUp);
+  AddArm(CX + W - 1, CY, dirDown);
+  AddArm(CX + W - 1, CY + 1, dirUp);
+  AddArm(CX + W - 1, CY + 1, dirDown);
+  AddArm(CX + W - 1, CY + 2, dirUp);
+  X := CX + 1;
+  I := 1;
+  While I <= Length(T) Do
+    Begin
+    U := U8Decode(T, I);
+    If CharWidth(U) = 0 Then
+      G.AddMark(X - 1, CY + 1, U)
+    Else
+      Begin
+      G.Put(X, CY + 1, U, PenFg, PenBg, PenFl);
+      Inc(X, CharWidth(U));
+      End;
+    End;
+  End;
+
+
+Procedure TU8Editor.Browse;
+  Var
+    FN, D: String;
+  Begin
+  If Modified Then
+    If Ui.Ask('Throw away the changes? (Y/N)', 'YN') <> 'Y' Then
+      Exit;
+  If Name = '' Then D := '.' Else D := ExtractFileDir(mfExpand(Name));
+  If ChooseFile(Ui, 'Open', D, FN) Then
+    OpenFile(FN);
   End;
 
 

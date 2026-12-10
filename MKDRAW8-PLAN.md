@@ -229,13 +229,13 @@ block mode sets the pen foreground to grey when both colours are equal.  Not tes
 * The tools must give the same characters as `MKFold`'s table reads in reverse (a test: every mask gives a character whose fold is the nearest block).
 * Tests: a pixel pattern drawn by script gives the expected characters and colours; the two-colour limit.
 
-## Phase 4: characters, and the usual tools (first part done, uncommitted)
+## Phase 4: characters, and the usual tools (done)
 
 Done: `src/MKU8Chars.pas` (picker: 17 groups, recent list, U = code point; no search by name: the program carries no Unicode names), `tools/gen-u8-line.py` ->
 `src/MKU8Line.Inc` and `src/MKU8Line.pas` (109 box characters by arms; light / heavy / double / rounded; joins follow the neighbours), editor: selection (Shift-arrows, drag),
 copy / cut / paste (internal clipboard, wide characters kept whole), clear, fill with the picked character, flip, frame, Alt-L line mode.  Known limits: a double line that starts
 with one arm gets both (U+2550), so a turn at its first cell is a tee; flip does not mirror characters and refuses wide ones; the recent list is not kept between runs (settings file: phase 6);
-not done yet: move a selection, text boxes, centre a line, shifting columns, the file chooser.
+Second part: Alt-M move (cut, then Ctrl-V), Alt-K centre the row, Alt-I / Alt-D insert / delete a column, Alt-T text in a box (frame in the line style), Alt-O file chooser (`MKU8Files`: folders and .utf files in a menu; Open and Save as with typed names stay).  Not done: a chooser for Save as, a text tool that types in a colour apart from the pen (the pen is that).
 
 
 * The **character picker**: a window with groups (box drawing, block elements, shades, sextants, octants, Braille, arrows, geometric shapes,
