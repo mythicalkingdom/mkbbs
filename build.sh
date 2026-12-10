@@ -20,6 +20,7 @@ done
 tools/wincheck.sh || exit 1   # the units that are ported to Windows still compile for it (skipped without a win64 library)
 python3 tests/filecalls.py | tail -5
 python3 tests/filecalls.py > /dev/null || exit 1
+python3 tools/depmap.py --check || exit 1     # the MKRTL seed units use nothing outside the seed list (MKRTL-PLAN.md)
 # menu command 169 runs BASIC programs with the mkbasic interpreter (a separate project): found next to this
 # one or named by MKBASIC; without it the command only says that BASIC is not available
 BASIC_SRC="${MKBASIC:-../mkbasic-fpc/src}"

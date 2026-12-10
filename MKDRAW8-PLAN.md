@@ -287,8 +287,7 @@ SyncTERM, MKTerm), the arm64 build of `mkdraw8` (only the list entry is checked)
 to code page 65001, virtual terminal output (`ENABLE_VIRTUAL_TERMINAL_PROCESSING`) and virtual terminal input (`ENABLE_VIRTUAL_TERMINAL_INPUT`, with window and mouse input and no QuickEdit), so the
 keys, mouse and paste arrive as the same escape sequences and `TU8KeyParser` is used unchanged.  The input is read as console input records (UTF-16, turned to UTF-8); a window size event
 sets the resize flag.  The size is the window rectangle of the screen buffer; the colour depth is 24 bit when TERM is not set.  The program is in the Windows installer again.  Checked: it
-cross-compiles with `tools/winfpc.sh`, converts files with `-o` under wine identically to Linux, and under wine a viewer starts, shows and ends on a key.  Not checked: a real Windows 10 / 11
-machine (keys, mouse, resize, Windows Terminal and the old console host's refusal), `chafa` there.
+cross-compiles with `tools/winfpc.sh`, converts files with `-o` under wine identically to Linux, and under wine a viewer starts, shows and ends on a key.  Real Windows: the author ran it on a real Windows machine and it worked (2026-12-10, no details recorded).  Not checked: the old console host's refusal, `chafa` there, the details of keys, mouse and resize per terminal.
 
 ## What this does not do
 

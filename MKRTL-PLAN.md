@@ -1,0 +1,54 @@
+# MKRTL: the base units as a project of their own
+
+Decided 2026-12-10: the base units (strings, files, platform, sockets, JSON helpers, terminal charset and colour) move out of `mk-fpc/src` into a project `mkrtl` (`/home/mmay/mkrtl`) that `mk-fpc`,
+`mkbink`, `mklua`, `mkedit` and the new `mktui` all build against, so that there is one source and no copies to keep in sync.  The user said copying between projects is allowed, but the worry is
+copies that drift; this plan is the way not to have them.  `MKRTL-MAP.md` (made by `tools/depmap.py`) is the data behind it.
+
+## What the map shows
+
+* 270 units, 175 000 lines.  The seed list below uses **nothing outside itself** (`tools/depmap.py --check` passes; `build.sh` now runs it, so the layering cannot regress while the move is prepared):
+
+  | wave 1 (seed) | lines | note |
+  |---|---|---|
+  | MKString 794, MKPlat 330, MKDos 98, MKFileWin 231 | leaves | used by 150 / 51 / 27 / 1 units |
+  | MKFile 1744 | uses MKFileWin, MKPlat, MKString | used by 155 units; the `mf...` calls, the Windows port, `tests/filecalls.py` |
+  | MKFFile 335, MKSock 506 | use MKFile | sockets (Unix and Winsock) |
+  | MKJsonSafe 143 | leaf | the only JSON helper unit; the other JSON code is in `MKCfgJs` (the bbsconfig.json format: BBS-specific, stays) and in the API units that use `fpjson` directly |
+  | MKCp437 131, MKFold 126 (+ `MKFoldTab.Inc`, `tools/gen-fold-table.py`), MKSgr 162, MKExtColor 344 | use MKString / MKCp437 | terminal charset and colour: used by the BBS side and by the UI |
+  | `MKB.Def` | | the compiler switches every unit includes |
+
+* **Wave 2 candidates** (leaves or near leaves, small, general): `Crc16`, `Crc32`, `MKFdIO` (870, fd and pipe I/O, used by 28), `MKSignal`, `MKSdNotify`, `MKTlsLib` (loads OpenSSL on demand), `MKLogHook` (lets low
+  level units log without using the log unit: it belongs next to the units that need it).  `MKComAbs` (the comm session object, used by 40) is general too but is the BBS's
+  line to the caller: decide when wave 1 is done.  `MKEvent`, `MKPipe`, `MKPromptEsc`, `MKReadO` are BBS features: they stay.
+* **Not movable** (they sit above the config and message layers): everything from layer 3 up in the map; the cycles in the map (MKCmd, MKCodes, MKLogOn, MKMiscB, MKOffExt, MKOfflin, MKQuest) are all in the BBS part.
+* **There are three text user interfaces in the tree**, and one more idea: Free Vision (mkconfig, mkmenu, mkusered, mkdraw, mkqwkcfg: `MKKbd`, `CfgForm`, `MKDrawCf` ...), the one copied from mkedit for
+  mkconnect (`MKTuiCp`, `MKTuiKeys`, `MKTuiScr`, over the `Video` unit with CP437 cells) and the new `MKU8*` of mkdraw8.  `mktui` is meant to replace all three; `MKTuiKeys` / `MKTuiScr` are exactly the kind of
+  copy this plan is meant to stop (mkedit has the master).
+* The Pascal tests that use only wave 1 units: `foldtest`, `locktest`, `winfiletest` (and `tests/filecalls.py`): they move with it.
+
+## How the others find it
+
+1. Development: `mkrtl` is a sibling checkout, `-Fu../mkrtl/src` (the convention the siblings already use: `mkbink` and `mklua` use `../mk-fpc/src`, `mk-fpc` uses `../mkhostreg-fpc/src`).
+2. Releases: a git submodule at a pinned commit (or a pinned tag in a `MKRTL.VERSION` file the build checks), so a clone of `mk-fpc` builds.  mkrtl exports a constant `MKRtlLevel`; a consumer's build fails with a clear message when it is older than it needs.
+3. No vendored copies.
+
+## Steps
+
+1. (done) The map and the check.
+2. Make `mkrtl` (a repository with `src/`, `tests/`, `tools/` of the wave 1 units, their include files and tests); keep the history with `git subtree split` / `git filter-repo`.
+3. In `mk-fpc`, **one commit** that deletes the moved units and adds `-Fu../mkrtl/src` everywhere: `build.sh`, `Makefile`, `tools/winfpc.sh`, `tools/wincheck.sh`, `tools/cross-arm64.sh`, `tools/mkwininstall.sh`,
+   `packaging/*` (the Debian packages need only the binaries, but a source build needs the path).  Delete the stale `.ppu` / `.o` of the moved units from `build/` and `src/` (the compiler takes the first copy it finds).
+4. A script `tools/check-consumers.sh` (in mkrtl) that builds mk-fpc, mkbink, mklua and mktui against the working copy of mkrtl; run it before every change to a wave 1 unit.
+5. Run the full `build.sh` (about 11 minutes) on the branch before merging; the arm64 and Windows cross builds too.
+6. Wave 2, then mktui on top.
+
+## Decided (2026-12-10)
+
+* **Releases pin mkrtl with a git submodule** (development still uses the sibling checkout path; the submodule is at `mk-fpc/mkrtl` or the sibling, to be settled when it is made: the build takes `MKRTL` from the environment, default `../mkrtl`, and the submodule makes that path exist).
+* **The HTTP / TLS side goes into mkrtl too** (`MKTls`, `MKHttp`, `MKNet` with `MKSock` and `MKTlsLib`); they are layer 3 and up in the map, so their dependencies (check with `tools/depmap.py`) come along or are cut first.
+* **The build helpers go with it:** `tools/winfpc.sh`, `tools/wincheck.sh`, `tools/cross-arm64.sh` and the toolchain notes of `WINDOWS.md`, since every project needs them.
+* `MKComAbs` stays an open question for after wave 1.
+
+## Not done
+
+Nothing has been moved.  No `mkrtl` directory exists yet; `MKRTL-MAP.md` and `tools/depmap.py` are new, and `build.sh` has one new line (the `--check`).
