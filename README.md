@@ -89,6 +89,10 @@ The DOS versions were numbered 0.01; **0.2 is the first version of the Free Pasc
 
 You need Free Pascal 3.2.2 (`fpc`), `make`, and for TLS a system OpenSSL.
 
+The base units (strings, files, sockets, TLS, HTTP, terminal colour ...) are a project of their own, [mkrtl](https://github.com/mythicalkingdom/mkrtl), and the host command registry is another
+([mkhostreg-fpc](https://github.com/mythicalkingdom/mkhostreg-fpc), a sibling folder or `MKHOSTREG=`).  Clone with the submodule: `git clone --recurse-submodules <url>` (or `git submodule update --init` in a clone you have);
+a sibling checkout `../mkrtl` is used first when it is there (development), `MKRTL=dir` overrides.  The build stops with a message that says so when it cannot find them.
+
 ```sh
 make && sudo make install          # programs in /usr/local/bin, the mkbbs user, a systemd unit
 make deb                           # or a Debian package: build/mkbbs_<version>_<arch>.deb
