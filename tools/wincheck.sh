@@ -6,7 +6,7 @@
 U=${1:-$MK_WIN64_UNITS}
 if [ -z "$U" ] || [ ! -f "$U/sysutils.ppu" ]; then echo "wincheck: skipped (no win64 units; set MK_WIN64_UNITS)"; exit 0; fi
 cd "$(dirname "$0")/.." || exit 1
-MKRTL="${MKRTL:-../mkrtl}"
+. tools/mkrtl.sh || exit 1
 # the packages of the FPC source tree that the ported units use (Sockets for Windows, ...): the source tree is three folders above the units
 SRC=$(cd "$U/../../.." 2>/dev/null && pwd)
 PK="-Fu$SRC/packages/rtl-extra/src/win -Fu$SRC/packages/rtl-extra/src/inc -Fi$SRC/packages/rtl-extra/src/win -Fi$SRC/packages/rtl-extra/src/inc -Fu$SRC/packages/winunits-base/src -Fu$SRC/packages/hash/src -Fu$SRC/packages/fcl-base/src -Fu$SRC/packages/openssl/src -Fu$SRC/packages/fcl-process/src -Fu$SRC/packages/fcl-process/src/win -Fi$SRC/packages/fcl-process/src -Fi$SRC/packages/fcl-process/src/win"

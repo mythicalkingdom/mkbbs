@@ -16,7 +16,7 @@ SEED = ['MKString', 'MKPlat', 'MKDos', 'MKFile', 'MKFileWin', 'MKFFile', 'MKSock
 PLATFORM = {'baseunix', 'unix', 'windows', 'winsock2', 'sockets', 'termio', 'linux', 'libc', 'ctypes', 'dos', 'crt', 'video', 'keyboard', 'mouse'}
 
 # since the move the seed units are in mkrtl (a project of its own: ../mkrtl or $MKRTL); then the seed list is whatever is in its src/
-rtl = os.environ.get('MKRTL') or os.path.join(here, '..', '..', 'mkrtl')
+rtl = os.environ.get('MKRTL') or next((d for d in (os.path.join(here, '..', '..', 'mkrtl'), os.path.join(here, '..', 'mkrtl')) if os.path.isdir(os.path.join(d, 'src'))), os.path.join(here, '..', 'mkrtl'))
 rtlsrc = os.path.join(rtl, 'src')
 if os.path.isdir(rtlsrc):
     SEED = sorted(f[:-4] for f in os.listdir(rtlsrc) if f.lower().endswith('.pas'))

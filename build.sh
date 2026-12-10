@@ -7,8 +7,7 @@ set -e
 cd "$(dirname "$0")"
 mkdir -p build
 # the registry of host commands that mkbasic, mkpascal and mk -x share (a separate project, next to this one or named by MKHOSTREG)
-MKRTL="${MKRTL:-../mkrtl}"   # the base units (a separate project: next to this one, a git submodule in a release, or named by MKRTL)
-if [ ! -f "$MKRTL/src/MKFile.pas" ]; then echo "MKFile.pas not found in $MKRTL/src (the project mkrtl: put it next to this one, run git submodule update --init, or set MKRTL)" >&2; exit 1; fi
+. tools/mkrtl.sh || exit 1   # MKRTL: the base units (sibling ../mkrtl, the submodule mkrtl, or $MKRTL)
 HOSTREG="${MKHOSTREG:-../mkhostreg-fpc/src}"
 if [ ! -f "$HOSTREG/HostReg.pas" ]; then
   echo "HostReg.pas not found in $HOSTREG (the project mkhostreg-fpc: put it next to this one or set MKHOSTREG)" >&2

@@ -16,8 +16,7 @@ PFX=aarch64-linux-gnu-
 [ -x "$PPC" ] || { echo "no cross compiler at $PPC (set FPCUP)" >&2; exit 1; }
 command -v ${PFX}ld > /dev/null || { echo "apt install binutils-aarch64-linux-gnu" >&2; exit 1; }
 [ -f /usr/aarch64-linux-gnu/lib/libc.so ] || [ -f /usr/aarch64-linux-gnu/lib/libc.so.6 ] || { echo "apt install libc6-dev-arm64-cross" >&2; exit 1; }
-MKRTL="${MKRTL:-../mkrtl}"   # the base units (a separate project: next to this one, a git submodule in a release, or named by MKRTL)
-if [ ! -f "$MKRTL/src/MKFile.pas" ]; then echo "MKFile.pas not found in $MKRTL/src (the project mkrtl: put it next to this one, run git submodule update --init, or set MKRTL)" >&2; exit 1; fi
+. tools/mkrtl.sh || exit 1   # MKRTL: the base units (sibling ../mkrtl, the submodule mkrtl, or $MKRTL)
 HOSTREG="${MKHOSTREG:-../mkhostreg-fpc/src}"
 [ -f "$HOSTREG/HostReg.pas" ] || { echo "HostReg.pas not found in $HOSTREG (set MKHOSTREG)" >&2; exit 1; }
 if [ ! -d "$A64/fpcsrc/packages/regexpr/units/aarch64-linux" ]; then
