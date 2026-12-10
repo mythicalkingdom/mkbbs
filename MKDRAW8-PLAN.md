@@ -170,7 +170,7 @@ Phase 0 is done; phase 1 is next.
   `Invalidate`; the terminal body for Unix: raw mode, alternate screen, autowrap off, restore on exit and on SIGTERM / SIGHUP, size, colour depth, locale check).  The renderer is tested
   against the loader as the model of a terminal (60 random frames in a row) and against a separate terminal written in Python (`tests/u8term.py`).
 * `MKDraw8.pas`, the viewer: `mkdraw8 [-c 16|256|24] [-f] [-o out.utf] file.utf`.  `-o` loads and saves without a terminal (the form mkdraw8 writes).
-* `build.sh` compiles `mkdraw8` and runs both tests.  **Not yet in** `PROGRAMS` of the `Makefile`, the packages, `tools/cross-arm64.sh` or the Windows installer (phase 6).
+* `build.sh` compiles `mkdraw8` and runs both tests.  **Not yet in (at the end of phase 1; all done in phase 6)** `PROGRAMS` of the `Makefile`, the packages, `tools/cross-arm64.sh` or the Windows installer (phase 6).
 
 Findings and deviations:
 * **The saved form is one full SGR per change** (`ESC[0;1;31;40m`), not the smallest change: about 13 % bigger than chafa's own output for a picture, 2.6 x for an old ANSI.SYS-style
@@ -269,9 +269,9 @@ sequences of old `.ans` files (ESC[nC and the like) are ignored by the loader, s
 
 Done: `src/MKU8Conf.pas` (settings file `~/.config/mkdraw8`, `MKDRAW8_CONFIG`: pen colours and flags, fill character, recent characters; the picker starts in the recent group), `man/mkdraw8.1`,
 `MKDRAW8.md`, notes in `MKBBS.md` / `MKDRAW.md`; `mkdraw8` is in `PROGRAMS`, `install-draw`, uninstall, `tools/cross-arm64.sh`, the `mkdraw` package (`make deb-mkdraw` checked: binary, man page and
-`MKDRAW8.md` are in it) and so in `mkbbs` (`packaging/mkdeb.sh` ships `MKDRAW8.md`).  Left out on purpose: `tools/mkwininstall.sh` skips `mkdraw8` (the terminal and keyboard units are stubs on
-Windows; a Windows console body: written 2026-12-10, see below).  Not done: the full `build.sh`, the hand tests on real terminals (kitty / WezTerm / foot, 256 colour,
-SyncTERM, MKTerm), the arm64 build of `mkdraw8` (only the list entry is checked).
+`MKDRAW8.md` are in it) and so in `mkbbs` (`packaging/mkdeb.sh` ships `MKDRAW8.md`).  The Windows installer first skipped `mkdraw8` (the terminal and keyboard units were stubs on Windows); the Windows console body was written 2026-12-10 (see below) and the program is in the installer again.
+Status 2026-12-10: the full `build.sh` passes (`mkdraw8test` and the pty test included), `tools/cross-arm64.sh` builds `mkdraw8` for aarch64 (linked, not run on an ARM machine).  Still not done: the hand tests
+on real terminals (kitty / WezTerm / foot, 256 colour, SyncTERM, MKTerm), the `?1016` pixel mouse on a real terminal, real `.ans` art, the real `chafa` inside the editor.
 
 
 * The settings file (`~/.config/mkdraw8`: pen colours, recent colours, favourite characters, the key set) read with `MKFile`.

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Builds build/mkbbs_<version>_<arch>.deb from the programs in build/ (make deb builds them first).
 #
-#   packaging/mkdeb.sh                      version 0.3+git<date>.<commit>, maintainer from git
+#   packaging/mkdeb.sh                      version 0.4+git<date>.<commit>, maintainer from git
 #   VERSION=1.0 packaging/mkdeb.sh          another version
 #   DEB_MAINTAINER="Name <mail>" ...        another maintainer line
 #   MKBINK=../mkbink                        the binkp mailer project: its program goes in the package when it is built there
@@ -19,7 +19,7 @@ MKBINK=${MKBINK:-../mkbink}
 ARCH=${ARCH:-$(dpkg --print-architecture)}     # arm64: the programs of tools/cross-arm64.sh (make arm64) in build/arm64
 if [ "$ARCH" = arm64 ]; then BUILD=build/arm64; STRIP=aarch64-linux-gnu-strip; DEBDIR=build/deb-arm64; else BUILD=build; STRIP=strip; DEBDIR=build/deb; fi
 COMMIT=$(git rev-parse --short HEAD 2>/dev/null || echo unknown)
-VERSION=${VERSION:-0.3+git$(date +%Y%m%d).$COMMIT}
+VERSION=${VERSION:-0.4+git$(date +%Y%m%d).$COMMIT}
 NAME=$(git config user.name 2>/dev/null || echo "MK BBS")
 MAINTAINER=${DEB_MAINTAINER:-"$NAME <$NAME@users.noreply.github.com>"}
 STAGE=$DEBDIR/stage

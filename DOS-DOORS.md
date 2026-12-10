@@ -77,7 +77,7 @@ Native doors that are written for `DOOR32.SYS` get it with `door32.sys` in `drop
 |---|---|
 | 1 | comm type: **2** when the program has the caller's connection as its standard input and output *and that is a socket* (`raw = yes` / `*S`, behind `mklisten`'s telnet, raw and web socket ports), else **0** (local: a pseudo terminal, or a pipe behind SSH or a front end) |
 | 2 | the handle: **0**, the descriptor of standard input / output (a Linux door has no Windows socket handle; a door that wants one reads and writes descriptor 0) |
-| 3, 4 | the baud rate of the caller, the BBS software (`Mythical Kingdom Bbs - Version 0.3 Alpha`) |
+| 3, 4 | the baud rate of the caller, the BBS software (`Mythical Kingdom Bbs - Version 0.4 Alpha`) |
 | 5, 6, 7 | the user's record number, real name, handle (the name when there is none) |
 | 8, 9 | security level, minutes left |
 | 10, 11 | emulation (0 ASCII, 1 ANSI), the node |

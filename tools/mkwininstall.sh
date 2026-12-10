@@ -9,12 +9,12 @@
 #     INNO_PREFIX the wine prefix of Inno Setup           (default: $HOME/.wine-inno)
 #   (install it:  WINEPREFIX=$HOME/.wine-inno wine innosetup-6.x.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART '/DIR=C:\InnoSetup'
 #    the installer is on https://github.com/jrsoftware/issrc/releases)
-#   VERSION     the version of the setup (default: 0.3+git<date>.<commit>)
+#   VERSION     the version of the setup (default: 0.4+git<date>.<commit>)
 #   output:     build/win/bin/*.exe  and  build/mkbbs-setup-<version>.exe
 cd "$(dirname "$0")/.." || exit 1
 BUILD=1; SETUP=1
 for a in "$@"; do case "$a" in --no-build) BUILD=0;; --no-setup) SETUP=0;; esac; done
-VERSION=${VERSION:-0.3+git$(date +%Y%m%d).$(git rev-parse --short HEAD 2>/dev/null || echo x)}
+VERSION=${VERSION:-0.4+git$(date +%Y%m%d).$(git rev-parse --short HEAD 2>/dev/null || echo x)}
 BIN=build/win/bin
 # the programs of the Makefile, except mkbink (its own project) and mkdosdoor (DOS doors do not exist on Windows)
 PROGRAMS=$(sed -n 's/^PROGRAMS = //p' Makefile)
