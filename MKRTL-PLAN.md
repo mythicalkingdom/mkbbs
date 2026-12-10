@@ -64,3 +64,9 @@ copies that drift; this plan is the way not to have them.  `MKRTL-MAP.md` (made 
 * The submodule pin of mk-fpc has not moved (the new mkrtl commit is not on GitHub yet; the sibling `../mkrtl` is used while it is there).
 * Still wave 2 candidates (clean leaves): `MKFdIO`, `MKSignal`, `MKSdNotify`, `Crc16`, `Crc32`, `MKLogHook`; `MKComAbs` is open.
 
+## The arm64 toolchain (2026-12-10, branch `arm64-toolchain` in mk-fpc and in mkrtl, not pushed)
+
+* The toolchain part of `tools/cross-arm64.sh` (checks, the one-time RTL and package build into `A64`, `fpc.cfg`, `$CROSS`) is `mkrtl/tools/arm64-toolchain.sh` (sourced), and `mkrtl/tools/arm64-fpc.sh` runs the cross compiler for one command line (the arm64 counterpart of `winfpc.sh`).  `cross-arm64.sh` keeps mk-fpc's program list and the interpreters.
+* `make arm64` of `mkbink` uses the `mkrtl` path (it had the same gap as its native build; the Makefile change there is not committed: it needs the mkrtl branch pushed first).
+* Found on the way: the list check of `cross-arm64.sh` mangled `mkdraw8` (digits); fixed.  All 41 programs, `mkdraw8` for the first time, build for aarch64 (only linked, not run).
+
