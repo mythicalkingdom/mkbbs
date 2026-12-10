@@ -799,7 +799,7 @@ Function ImpMap(Conf: LongInt; Var T: QwkImpTarget; Var Moved: Boolean): Boolean
   T.ReDate := ImpO.ReDate;
   If (T.Kind <> mmtNormal) And Config^.MsgAddFido(Area) Then
     Begin
-    T.TearLine := '--- MK Bbs v0.4';
+    T.TearLine := BbsTear;
     T.OriginLine := Config^.GetDefaultOrigStr(Area);
     End;
   ImpMap := True;

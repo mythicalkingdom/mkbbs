@@ -1,0 +1,62 @@
+name: Build and test
+
+# The full ./build.sh (the programs and the whole test suite: Telnet sessions, pseudo terminals, fake network peers) on Ubuntu.
+#   - every push to main and every pull request: a check that it still builds and passes
+#   - Actions, "Build and test", Run workflow: the same by hand
+# Releases are not made here: tools/release.sh builds the packages and the Windows installer on the maintainer's machine and publishes them.
+# NOTE: this workflow has never been run (written 2026-12-10, no way to try a runner from the maintainer's machine).  Tests that need something the runner has not
+# (a DOS emulator, wine, chafa, an SSH server ...) are meant to skip, but the first run may show some that do not: the log is kept as an artifact (14 days).
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Check out (with the mkrtl submodule)
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Free Pascal and the tools the tests use
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends fpc fp-units-rtl fp-units-base fp-units-fcl fp-units-fv fp-units-misc fp-units-net \
+            python3 make rsync openssl libssl-dev nodejs dpkg-dev fakeroot lintian xz-utils
+          fpc -iV
+
+      - name: The sibling projects the build uses (all public)
+        run: |
+          # build.sh looks for them next to this folder: ../mkhostreg-fpc is required, the others add the BASIC / Pascal / Lua commands and the mailer
+          cd ..
+          for p in mkhostreg-fpc mkbasic-fpc mkpascal-fpc mklua mkbink; do
+            git clone --depth 1 https://github.com/mythicalkingdom/$p.git $p
+            git -C $p submodule update --init --depth 1 2>/dev/null || true
+          done
+
+      - name: Build and test
+        run: ./build.sh 2>&1 | tee build-output.log
+        # build.sh can end with status 0 although a test failed: the next step reads the output
+
+      - name: Look for failures in the output
+        run: |
+          if grep -nE "^FAIL|failures: [1-9]|Fatal:|Error:" build-output.log; then
+            echo "::error::the build or a test failed (see above and the log artifact)"; exit 1
+          fi
+          echo "ok lines: $(grep -c '^ok' build-output.log)"
+
+      - name: Keep the log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-output
+          path: build-output.log
+          retention-days: 14

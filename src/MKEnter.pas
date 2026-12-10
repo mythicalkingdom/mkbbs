@@ -649,7 +649,7 @@ Procedure MsgEntObj.GetText;
                If ((Config^.GetMsgType(ME^.Area) <> Normal) And
                (Config^.MsgAddFido(ME^.Area))) Then
                  Begin
-                 TMsg^.DoStringLn('--- MK Bbs v0.4');
+                 TMsg^.DoStringLn(BbsTear);
                  TMsg^.DoStringLn(Config^.GetDefaultOrigStr(ME^.Area));
                  End;
                MsgWriteError := TMsg^.WriteMsg;

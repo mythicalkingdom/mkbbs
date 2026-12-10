@@ -1374,7 +1374,7 @@ Procedure ForwardMsg(Var MsgOut: AbsMsgPtr);
         If ((Config^.GetMsgType(NewArea) = Normal) or
           (Not Config^.MsgAddFido(NewArea))) Then
           Begin
-          TMsg^.DoStringLn('--- MK Bbs v0.0');
+          TMsg^.DoStringLn(BbsTear);
           TMsg^.DoStringLn(Config^.GetDefaultOrigStr(NewArea));
           End;
         End;

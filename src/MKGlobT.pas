@@ -49,7 +49,9 @@ Type MKDateTime = Record
   End;
 
 Const
-  BbsVersion = 'Mythical Kingdom Bbs - Version 0.4 Alpha';
+  BbsVersionNum = '0.4';                 {the version: the one place (tools/release.sh reads it; the packages and the installer get it from the release)}
+  BbsVersion = 'Mythical Kingdom Bbs - Version ' + BbsVersionNum + ' Alpha';
+  BbsTear    = '--- MK Bbs v' + BbsVersionNum;    {the tear line of the messages the BBS writes}
   Copyright  = 'Copyright 1992, 1993 by Mark May';
   Contact    = 'Contact 1:110/290  (513)237-7737 v34/vFC/v32';
 
