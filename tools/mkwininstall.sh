@@ -5,8 +5,8 @@
 #   MK_WIN64_UNITS=.../rtl/units/x86_64-win64 tools/mkwininstall.sh [--no-build] [--no-setup]
 #
 #   needs: the win64 cross compiler (see WINDOWS.md), wine, and Inno Setup 6 installed in a wine prefix:
-#     INNO_ISCC   the path of ISCC.exe as a Linux path   (default: $INNO_PREFIX/drive_c/InnoSetup/ISCC.exe)
-#     INNO_PREFIX the wine prefix of Inno Setup           (default: $HOME/.wine-inno)
+#     INNO_ISCC   the path of ISCC.exe as a Linux path   (default: the Inno Setup 6 or 7 in C:\Program Files of ~/.wine, else $INNO_PREFIX/drive_c/InnoSetup/ISCC.exe)
+#     INNO_PREFIX the wine prefix of Inno Setup           (default: ~/.wine when it has Inno Setup, else $HOME/.wine-inno)
 #   (install it:  WINEPREFIX=$HOME/.wine-inno wine innosetup-6.x.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART '/DIR=C:\InnoSetup'
 #    the installer is on https://github.com/jrsoftware/issrc/releases)
 #   VERSION     the version of the setup (default: 0.4+git<date>.<commit>)
@@ -36,8 +36,15 @@ if [ $BUILD = 1 ]; then
   echo "mkwininstall: $(ls $BIN/*.exe | wc -l) programs built in $BIN"
 fi
 [ $SETUP = 1 ] || exit 0
-PREFIX=${INNO_PREFIX:-$HOME/.wine-inno}
-ISCC=${INNO_ISCC:-$PREFIX/drive_c/InnoSetup/ISCC.exe}
+# Inno Setup: INNO_ISCC / INNO_PREFIX when given; else the one installed in the default wine prefix (C:\Program Files\Inno Setup 6 or 7, as the other projects find it); else the old private prefix
+PREFIX=${INNO_PREFIX:-}
+ISCC=${INNO_ISCC:-}
+if [ -z "$ISCC" ] && [ -z "$PREFIX" ]; then
+  ISCC=$(ls -d "$HOME"/.wine/drive_c/Program\ Files*/Inno\ Setup*/ISCC.exe 2>/dev/null | tail -1)
+  [ -n "$ISCC" ] && PREFIX=$HOME/.wine
+fi
+PREFIX=${PREFIX:-$HOME/.wine-inno}
+ISCC=${ISCC:-$PREFIX/drive_c/InnoSetup/ISCC.exe}
 [ -f "$ISCC" ] || { echo "mkwininstall: ISCC.exe not found at $ISCC (see the top of this script)" >&2; exit 2; }
 mkdir -p build
 export WINEPREFIX=$PREFIX WINEDEBUG=-all
