@@ -3,7 +3,7 @@ Program PwdTest;
 {$MODE TP}
 { MKPwd: SHA-256, HMAC, PBKDF2 against known results, the hash block (set, check, wrong, upper flag, clear), record sizes }
 
-Uses MKPwd, MKRCfgMK;
+Uses MKPwd, MKSha256, MKRCfgMK;
 
 Var
   Fails: Integer;

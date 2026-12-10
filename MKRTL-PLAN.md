@@ -56,3 +56,11 @@ copies that drift; this plan is the way not to have them.  `MKRTL-MAP.md` (made 
 * Stayed in mk-fpc: `tools/gen-fold-table.py` (reads `web/mkterm`; writes into mkrtl), `tools/cross-arm64.sh` and `tools/wincheck.sh` (their program and unit lists are mk-fpc's; the toolchain set-up inside cross-arm64.sh is the part to split out next), the HTTP / TLS units (MKTls, MKHttp, MKNet: wave 2, they sit on layer 3 and have to be checked first).
 * **GitHub and the submodule (done, same day):** https://github.com/mythicalkingdom/mkrtl (public, GPL-3.0); in mk-fpc it is the submodule `mkrtl` (pinned commit; a fresh clone needs `git clone --recurse-submodules` or `git submodule update --init`).  `tools/mkrtl.sh` (sourced by the build scripts) picks the units: `$MKRTL`, else a sibling `../mkrtl` (development: your edits are used), else the submodule `./mkrtl`.  To move the pin after a change in mkrtl: commit and push there, then `git add mkrtl` here.
 * **Still to do:** `mklua` has **copies** of MKFile, MKFileWin, MKPlat, MKString, MKB.Def (its Makefile `refresh`): switch it to mkrtl and delete them; `mkbink` takes the MKMsg units from `../mk-fpc/src` and needs `-Fu` of mkrtl too (its Makefile); `mkedit` / `mkconnect` TUI copies (MKTuiCp, MKTuiKeys, MKTuiScr) go with mktui.
+
+## Wave 2 (2026-12-10, branch `mkrtl-wave2` here and `wave2` in mkrtl, not pushed or merged)
+
+* Moved: `MKTlsLib`, `MKNet`, `MKTls`, `MKFtp`, `MKHttp` and the tests `socktest`, `nettest` (now run by `mkrtl/tests/run.sh`, which `build.sh` calls).
+* **`MKHttp` used `MKPwd`** only for the SHA-256 in it, and `MKPwd` (the BBS password hash block, which needs MKRCfgMK / MKCfgAbs) cannot move.  The hash code (SHA-256, HMAC, PBKDF2: 240 lines, no dependencies) is split out into **`MKSha256`** (mkrtl) with a test of the published vectors (`sha256test`); `MKPwd` keeps `RandomBytes` (it reads /dev/urandom: not Windows-ready, so it is not in mkrtl yet), `SameBytes` and the hash block.  `MKApiDupe`, `MKApiIdem`, `MKApiTok`, `MKConnCrypt`, `MKHttp` and `tests/pwdtest` now use `MKSha256`.
+* The submodule pin of mk-fpc has not moved (the new mkrtl commit is not on GitHub yet; the sibling `../mkrtl` is used while it is there).
+* Still wave 2 candidates (clean leaves): `MKFdIO`, `MKSignal`, `MKSdNotify`, `Crc16`, `Crc32`, `MKLogHook`; `MKComAbs` is open.
+

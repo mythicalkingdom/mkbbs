@@ -106,9 +106,9 @@ fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkdraw8 s
 fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkconnect src/MKConnect.pas
 # tosstest needs it (a clean build directory has none yet)
 fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -obuild/pkttest tests/pkttest.pas 2>&1 | grep -E "Error|Fatal" || true
-for t in tosssetup tossdump tossmake tosscfg qwkmsgtest netsetup prottest clienttest clientxfer scripttest postmsg useradd setlr pwdtest pwusertest pwstate eventtest hubexectest hubreplayunit nettest; do fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -o$t tests/$t.pas 2>&1 | grep -E "Error|Fatal" || true; done
+for t in tosssetup tossdump tossmake tosscfg qwkmsgtest netsetup prottest clienttest clientxfer scripttest postmsg useradd setlr pwdtest pwusertest pwstate eventtest hubexectest hubreplayunit; do fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -o$t tests/$t.pas 2>&1 | grep -E "Error|Fatal" || true; done
 if [ "$1" = "--build-only" ]; then touch build/.built; exit 0; fi   # make / make install
-for t in smoke mertest merstress comtest dupetest doortest stdtest opentest socktest fdtest proctest spawntest syntest wctest wc2test teltest wstest fakemk listentest charsettest pipetest extcolortest mkdraw8test; do
+for t in smoke mertest merstress comtest dupetest doortest stdtest opentest fdtest proctest spawntest syntest wctest wc2test teltest wstest fakemk listentest charsettest pipetest extcolortest mkdraw8test; do
   fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew tests/$t.pas
 done
 mkdir -p build/work
@@ -116,8 +116,8 @@ mkdir -p build/work
 if [ -f bbs/bbsc/ra/config.mk ]; then python3 tests/fixture.py make > /dev/null; fi
 build/smoke build/work
 # the tests of the base units (foldtest, locktest, winfiletest, filecalls) are in mkrtl
-sh "$MKRTL/tests/run.sh" 2>&1 | grep -E "FAIL|failures|mkrtl:"
-mkdir -p build/work/sock; build/socktest build/work/sock | grep -E "^(FAIL|skip|failures)"
+sh "$MKRTL/tests/run.sh" > build/rtlresult.txt 2>&1; grep -E "^(FAIL|skip|failures|mkrtl:)" build/rtlresult.txt
+if grep -qE "^FAIL|mkrtl: FAILED" build/rtlresult.txt; then exit 1; fi
 build/fdtest | grep -E "^(FAIL|failures)"
 build/proctest | grep -E "^(FAIL|skip|failures)"
 build/spawntest 2>/dev/null | grep -E "^(FAIL|skip|failures)"
@@ -373,9 +373,7 @@ if [ -f bbs/bbsc/ra/config.mk ]; then
   python3 tests/pipescreentest.py build/work/pipescreen | grep -E "^(ok|FAIL|skip|failures)" | tee build/pipescreenresult.txt
   if grep -q "^FAIL" build/pipescreenresult.txt; then exit 1; fi
 fi
-# MKNet: addresses, connect and listen over IPv4 and IPv6 on the loopback (IPV6-PLAN.md)
-build/nettest | grep -E "^(ok|FAIL|skip|failures)" | tee build/netresult.txt
-if grep -q "^FAIL" build/netresult.txt; then exit 1; fi
+# MKNet (addresses, connect and listen over IPv4 and IPv6, IPV6-PLAN.md) and MKSock: tested by mkrtl/tests/run.sh above
 # IPv6 in mklisten: dual stack, bind, caller addresses, PROXY, loopback rules, the guard (skipped without IPv6)
 if [ -f bbs/bbsc/ra/config.mk ]; then
   python3 tests/iplistentest.py build/work/iplisten | grep -E "^(ok|FAIL|skip|failures)" | tee build/iplistenresult.txt

@@ -29,7 +29,7 @@ if [ $fail = 0 ] && command -v wine > /dev/null 2>&1; then
   else echo "wincheck: winfiletest did not compile"; fail=1; fi
 fi
 if [ $fail = 0 ] && command -v wine > /dev/null 2>&1; then
-  if fpc -Twin64 -Px86_64 -B -Fu"$U" $PK -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild/win/t -FU$O -XPx86_64-w64-mingw32- -vew tests/socktest.pas > build/win/socktest.log 2>&1; then
+  if fpc -Twin64 -Px86_64 -B -Fu"$U" $PK -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild/win/t -FU$O -XPx86_64-w64-mingw32- -vew "$MKRTL/tests/socktest.pas" > build/win/socktest.log 2>&1; then
     r=$(cd build/win/t && WINEDEBUG=-all timeout 300 wine socktest.exe ../work 2>&1 | tr -d '\r' | grep -E "^FAIL|^skip|^failures")
     echo "wincheck: socktest under wine: $r" | tr '\n' ' '; echo
     case "$r" in *"failures: 0"*) ;; *) fail=1;; esac

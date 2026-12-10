@@ -41,7 +41,7 @@ Procedure ChaCha20Block(Const Key; Const Nonce; Counter: LongWord; Out Block: Ar
 
 Implementation
 
-Uses MKPwd;
+Uses MKPwd, MKSha256;
 
 Const
   Magic = 'MKCB';

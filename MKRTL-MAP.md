@@ -1,6 +1,6 @@
 # MKRTL map: the units of `src/` and who uses whom
 
-Made by `tools/depmap.py` (run it again to refresh; `--check` tests that the seed list uses nothing outside itself).  270 units, 175693 lines of Pascal.
+Made by `tools/depmap.py` (run it again to refresh; `--check` tests that the seed list uses nothing outside itself).  271 units, 175710 lines of Pascal.
 
 ## The seed list of MKRTL
 
@@ -13,23 +13,29 @@ Made by `tools/depmap.py` (run it again to refresh; `--check` tests that the see
 | MKFile | 1744 | MKFileWin, MKPlat, MKString | BaseUnix, Dos | 155 |
 | MKFileWin | 231 | - | Windows | 1 |
 | MKFold | 126 | MKCp437 | - | 2 |
+| MKFtp | 590 | MKFile, MKNet, MKSock, MKTlsLib | ctypes | 1 |
+| MKHttp | 438 | MKFile, MKNet, MKSha256, MKSock, MKTlsLib | ctypes | 2 |
 | MKJsonSafe | 143 | - | - | 3 |
+| MKNet | 597 | MKSock | Sockets, ctypes | 11 |
 | MKPlat | 330 | - | BaseUnix, Unix, Windows | 51 |
 | MKSgr | 162 | - | - | 4 |
+| MKSha256 | 245 | - | - | 6 |
 | MKSock | 506 | MKFile | BaseUnix, Sockets, WinSock2, ctypes | 11 |
 | MKString | 794 | - | Dos | 150 |
+| MKTls | 260 | MKSock, MKTlsLib | ctypes | 3 |
+| MKTlsLib | 103 | - | ctypes | 3 |
 
 **Blockers** (a seed unit that uses a unit outside the list): none
 
-Include files that travel with them: MKB.Def (MKCp437), MKB.Def (MKDos), MKB.Def (MKExtColor), MKB.Def (MKFFile), MKB.Def (MKFile), MKB.Def (MKFold), MKFoldTab.Inc (MKFold), MKB.Def (MKSgr), MKB.Def (MKString); `MKB.Def` (the compiler switches every unit includes), `MKFoldTab.Inc` and `tools/gen-fold-table.py`.
+Include files that travel with them: MKB.Def (MKCp437), MKB.Def (MKDos), MKB.Def (MKExtColor), MKB.Def (MKFFile), MKB.Def (MKFile), MKB.Def (MKFold), MKFoldTab.Inc (MKFold), MKB.Def (MKSgr), MKB.Def (MKSha256), MKB.Def (MKString); `MKB.Def` (the compiler switches every unit includes), `MKFoldTab.Inc` and `tools/gen-fold-table.py`.
 
 ## Units that use the seed list but are small and general (candidates to follow)
 
-CfgForm (938 lines, used by 30), CfgGlob (64 lines, used by 14), MKComAbs (671 lines, used by 40), MKDoorCfg (322 lines, used by 4), MKDupe (253 lines, used by 3), MKExtCfg (284 lines, used by 3), MKFileList (342 lines, used by 8), MKKbd (524 lines, used by 6), MKNet (597 lines, used by 11), MKProc (619 lines, used by 22), MKSandbox (167 lines, used by 4), MKU8Cell (554 lines, used by 10), MKUpCfg (447 lines, used by 4), MKVCrt (498 lines, used by 20), MKWild (76 lines, used by 3)
+CfgForm (938 lines, used by 30), CfgGlob (64 lines, used by 14), MKBanList (447 lines, used by 3), MKComAbs (671 lines, used by 40), MKDoorCfg (322 lines, used by 4), MKDupe (253 lines, used by 3), MKExtCfg (284 lines, used by 3), MKFileList (342 lines, used by 8), MKKbd (524 lines, used by 6), MKProc (619 lines, used by 22), MKSandbox (167 lines, used by 4), MKU8Cell (554 lines, used by 10), MKUpCfg (447 lines, used by 4), MKVCrt (498 lines, used by 20), MKWild (76 lines, used by 3)
 
-## Leaf units (they use no project unit): 23
+## Leaf units (they use no project unit): 24
 
-CfgBox, CfgList, CompDt, Crc16, Crc32, MKApiScope, MKDos*, MKEvent, MKFdIO, MKFileWin*, MKJsonSafe*, MKLogHook, MKPipe, MKPlat*, MKPromptEsc, MKReadO, MKSdNotify, MKSgr*, MKSignal, MKString*, MKTlsLib, MKTuiCp, MKU8Line
+CfgBox, CfgList, CompDt, Crc16, Crc32, MKApiScope, MKDos*, MKEvent, MKFdIO, MKFileWin*, MKJsonSafe*, MKLogHook, MKPipe, MKPlat*, MKPromptEsc, MKReadO, MKSdNotify, MKSgr*, MKSha256*, MKSignal, MKString*, MKTlsLib*, MKTuiCp, MKU8Line
 
 (* = in the seed list)
 
@@ -62,8 +68,8 @@ MKCmd, MKCodes, MKLogOn, MKMiscB, MKOffExt, MKOfflin, MKQuest
 | MKVCrt | 498 | 20 | 2 |
 | MKLogEnt | 152 | 19 | 4 |
 | MKOpen | 137 | 17 | 6 |
-| MKPwd | 502 | 17 | 5 |
 | MKCp437* | 131 | 17 | 1 |
+| MKPwd | 274 | 16 | 5 |
 | CfgGlob | 64 | 14 | 1 |
 | MKMisc | 345 | 14 | 1 |
 
@@ -73,14 +79,14 @@ Layer 0 is a unit that uses no project unit; layer N uses at most layer N-1.  Th
 
 | layer | units |
 |---|---|
-| 0 | 23 units: CfgBox, CfgList, CompDt, Crc16, Crc32, MKApiScope, **MKDos**, MKEvent, MKFdIO, **MKFileWin**, **MKJsonSafe**, MKLogHook, MKPipe, **MKPlat**, MKPromptEsc, MKReadO, MKSdNotify, **MKSgr**, MKSignal, **MKString**, MKTlsLib, MKTuiCp, MKU8Line |
+| 0 | 24 units: CfgBox, CfgList, CompDt, Crc16, Crc32, MKApiScope, **MKDos**, MKEvent, MKFdIO, **MKFileWin**, **MKJsonSafe**, MKLogHook, MKPipe, **MKPlat**, MKPromptEsc, MKReadO, MKSdNotify, **MKSgr**, **MKSha256**, MKSignal, **MKString**, **MKTlsLib**, MKTuiCp, MKU8Line |
 | 1 | 11 units: CfgEPack, CfgForm, CfgGlob, CfgPal, MKComAbs, **MKCp437**, **MKExtColor**, **MKFile**, MKMisc, MKTuiKeys, MKTuiScr |
 | 2 | 33 units: CfgColor, MKApiLimit, MKBTF, MKCat, MKComFd, MKComTelnet, MKComWS, MKDoorCfg, MKDrawCf, MKDupe, MKExtCfg, **MKFFile**, MKFileList, **MKFold**, MKGlobT, MKHubReplay, MKHubScr, MKKbd, MKLC, MKPack, MKProc, MKSandbox, **MKSock**, MKStatsRead, MKStatsRep, MKStr, MKTarGz, MKTic, MKU8Cell, MKUpCfg, MKVCrt, MKWild, MkTagLn |
-| 3 | 17 units: CfgSec2, MKCfgAbs, MKChatCore, MKComStd, MKHubExec, MKHubTalk, MKMsgAbs, MKMusic, MKNet, MKPty, MKScrn, MKSnoop, MKSpawn, MKTls, MKU8File, MKU8Key, MKU8Sub |
-| 4 | 60 units: CCvt, CfgAddr, CfgChat, CfgDoor, CfgEl, CfgEopt, CfgEvent, CfgFEcho, CfgFast, CfgFile, CfgGen, CfgLang ... |
-| 5 | 21 units: CfgESys, CfgFArea, CfgPAddr, CfgPLan, CfgPPack, Default, MKBFile, MKBbsSsh, MKCfgJs, MKDraw, MKListen, MKLower ... |
-| 6 | 15 units: CfgMsg, CfgPSys, MKApiDupe, MKApiTok, MKCfgCvt, MKCfgNew, MKConnCrypt, MKDoor, MKHttp, MKName, MKNodeHost, MKOpen ... |
-| 7 | 40 units: CfgMArea, MKAllFiles, MKApiData, MKApiIdem, MKApiSelf, MKApiTokTool, MKBackup, MKBan, MKBinkCfg, MKCFile, MKCallerIO, MKChat ... |
+| 3 | 17 units: CfgSec2, MKCfgAbs, MKChatCore, MKComStd, MKHubExec, MKHubTalk, MKMsgAbs, MKMusic, **MKNet**, MKPty, MKScrn, MKSnoop, MKSpawn, **MKTls**, MKU8File, MKU8Key, MKU8Sub |
+| 4 | 61 units: CCvt, CfgAddr, CfgChat, CfgDoor, CfgEl, CfgEopt, CfgEvent, CfgFEcho, CfgFast, CfgFile, CfgGen, CfgLang ... |
+| 5 | 22 units: CfgESys, CfgFArea, CfgPAddr, CfgPLan, CfgPPack, Default, MKBFile, MKBbsSsh, MKCfgJs, MKDraw, MKListen, MKLower ... |
+| 6 | 14 units: CfgMsg, CfgPSys, MKApiDupe, MKApiTok, MKCfgCvt, MKCfgNew, MKConnCrypt, MKDoor, MKName, MKNodeHost, MKOpen, MKPwConv ... |
+| 7 | 39 units: CfgMArea, MKAllFiles, MKApiData, MKApiIdem, MKApiSelf, MKApiTokTool, MKBackup, MKBan, MKBinkCfg, MKCFile, MKCallerIO, MKChat ... |
 | 8 | 17 units: CfgMenu, MKApiMetrics, MKBasicRun, MKConnCall, MKDosDoor, MKHostW, MKLuaRun, MKMenu, MKMon, MKOffBwv, MKOffDL, MKOffTxt ... |
 | 9 | 8 units: MKApiAct, MKConfig, MKConnUi, MKDraw8, MKHost, MKOffExt, MKOffQwk, MKQwkG |
 | 10 | 5 units: CfgQwk, MKConnect, MKOfflin, MKQwkO, MKScript |
@@ -102,11 +108,17 @@ Layer 0 is a unit that uses no project unit; layer N uses at most layer N-1.  Th
 * **MKFile**: CfgQwk, HdrEnt, MK, MKAllFiles, MKApi, MKApiAct, MKApiData, MKApiDupe, MKApiIdem, MKApiLimit, MKApiTok, MKApiTokTool, MKBFile, MKBTF, MKBackup, MKBan, MKBanList, MKBbsSsh, MKBinkCfg, MKBinkQ, MKCD, MKCFile, MKCallerIO, MKCat, MKCfgAbs, MKCfgCvt, MKCfgJs, MKCfgMK, MKCfgQB, MKCfgRA, MKCfgSB, MKCfgTxt, MKChat, MKChatCore, MKChatCtl, MKCheck, MKCmd, MKCodes, MKConnBook, MKConnCall ... (115 more)
 * **MKFileWin**: MKFile
 * **MKFold**: MKDoor, MKU8Ans
+* **MKFtp**: MKQwkNet
+* **MKHttp**: MKMcp, MKQwkNet
 * **MKJsonSafe**: MKApi, MKApiAct, MKMcp
+* **MKNet**: MKBan, MKBanList, MKCheck, MKComClient, MKFtp, MKHttp, MKListen, MKMonMail, MKNodeHost, MKProxy, MKQwkNet
 * **MKPlat**: MKAllFiles, MKApi, MKApiAct, MKApiData, MKApiDupe, MKApiIdem, MKApiTok, MKApiTokTool, MKBTF, MKBackup, MKBan, MKBanList, MKChatCore, MKCheck, MKComAbs, MKComFd, MKComTelnet, MKComWS, MKConnCall, MKDosDoor, MKDraw, MKFile, MKFileCheck, MKFileIdx, MKGlobT, MKHubReplay, MKHubScr, MKHubTalk, MKListen, MKMaint, MKMon, MKMonMail, MKMsgConv, MKMsgMer, MKMsgPkt, MKMsgQwk, MKMsgSyn, MKProt, MKProxy, MKPwd ... (11 more)
 * **MKSgr**: MKCat, MKConnCall, MKDoor, MKDraw
+* **MKSha256**: MKApiDupe, MKApiIdem, MKApiTok, MKConnCrypt, MKHttp, MKPwd
 * **MKSock**: MKApiAct, MKApiData, MKFtp, MKHostW, MKHttp, MKListen, MKMon, MKMonMail, MKNet, MKSnoop, MKTls
 * **MKString**: CCvt, CfgAddr, CfgChat, CfgDoor, CfgEPack, CfgESys, CfgEl, CfgEopt, CfgEvent, CfgFArea, CfgFEcho, CfgFast, CfgFile, CfgForm, CfgGen, CfgGlob, CfgLang, CfgMArea, CfgMail, CfgMenu, CfgMsg, CfgNuser, CfgOffp, CfgOrig, CfgPAddr, CfgPLan, CfgPPack, CfgPSys, CfgPack, CfgPage, CfgPath, CfgProt, CfgQwk, CfgResp, CfgSec, CfgXfer, Default, HdrEnt, MK, MKApiAct ... (110 more)
+* **MKTls**: MKComClient, MKListen, MKSess
+* **MKTlsLib**: MKFtp, MKHttp, MKTls
 
 ## Programs (units no other unit uses)
 

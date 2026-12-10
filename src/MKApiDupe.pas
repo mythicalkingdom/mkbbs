@@ -31,7 +31,7 @@ Procedure DupeUnlock(Fd: LongInt);
 
 Implementation
 
-Uses MKFile, SysUtils, MKFdIO, MKPlat, MKPwd;
+Uses MKFile, SysUtils, MKFdIO, MKPlat, MKPwd, MKSha256;
 
 
 Function DupeKey(Area: Integer; Const From_, To_, Subj: String; Priv: Boolean; Body: TStrings): String;

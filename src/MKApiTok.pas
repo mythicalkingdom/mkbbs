@@ -66,7 +66,7 @@ Function LastUse(Const UseFile, Id: String; Var When_, Addr: String): Boolean;
 
 Implementation
 
-Uses MKFile, MKFdIO, MKPlat, DateUtils, fpjson, jsonparser, MKPwd, MKApiScope;
+Uses MKFile, MKFdIO, MKPlat, DateUtils, fpjson, jsonparser, MKPwd, MKSha256, MKApiScope;
 
 Const
   B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';

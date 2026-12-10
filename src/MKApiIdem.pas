@@ -41,7 +41,7 @@ Procedure IdemEnd(Var St: TIdem; Code: Integer; Const Body, ContentType: String)
 
 Implementation
 
-Uses MKFile, SysUtils, Classes, MKFdIO, MKPlat, MKPwd, MKApiTok;
+Uses MKFile, SysUtils, Classes, MKFdIO, MKPlat, MKPwd, MKSha256, MKApiTok;
 
 
 Function IdemKeyValid(Const K: String): Boolean;
