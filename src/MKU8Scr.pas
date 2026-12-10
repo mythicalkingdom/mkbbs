@@ -10,7 +10,7 @@ Unit MKU8Scr;   {mkdraw8: the screen: a frame of cells, written to a UTF-8 termi
      cells a cursor position, the colours where they change, the text.  The cursor is positioned again after a wide character or a character with
      combining marks, so a terminal that measures one of them differently cannot shift the rest of the row.  The terminal is not asked for anything.
 
-     Render does not touch the terminal; Open / Close / Flush / ReadByte do (Unix; on Windows Open fails until its console body is written).  Colours are cut to what the terminal has
+     Render does not touch the terminal; Open / Close / Flush / ReadByte do (Unix, and Windows 10 1809 or later through MKU8Key's console functions).  Colours are cut to what the terminal has
      (Depth: 0 16 colours, 1 256, 2 24 bit; the cells keep their colour).  Open uses the alternate screen with autowrap off; Close and an exit of the program put the terminal back.
 }
 
@@ -257,6 +257,10 @@ Function TerminalDepth: Byte;
   C := LowerCase(GetEnvironmentVariable('COLORTERM'));
   If (Pos('truecolor', C) > 0) Or (Pos('24bit', C) > 0) Then
     TerminalDepth := 2
+  {$IFDEF MSWINDOWS}
+  Else If GetEnvironmentVariable('TERM') = '' Then
+    TerminalDepth := 2                               {Windows Terminal and the console host of Windows 10 have 24 bit colours}
+  {$ENDIF}
   Else
     TerminalDepth := TermColors(GetEnvironmentVariable('TERM'));
   End;
@@ -278,6 +282,9 @@ Function TerminalUtf8: Boolean;
   Begin
   S := LowerCase(LocaleText);
   TerminalUtf8 := (Pos('utf-8', S) > 0) Or (Pos('utf8', S) > 0);
+  {$IFDEF MSWINDOWS}
+  TerminalUtf8 := True;                              {the console is set to code page 65001 by Open}
+  {$ENDIF}
   End;
 
 
@@ -404,34 +411,66 @@ Initialization
   AddExitProc(@RestoreTty);
 
 {$ELSE}
-{ Windows: the console body (the console in UTF-8 and virtual terminal mode, ReadConsoleInput) comes with MKU8Key; until then Open fails. }
+{ Windows: MKU8Key.ConsoleOpen puts the console in UTF-8 with virtual terminal output and input (Windows 10 1809 or later); the output is the same escape sequences as on Unix. }
+Var
+  GOpen: Boolean = False;
+
+
+Procedure RestoreTty;
+  Begin
+  If Not GOpen Then
+    Exit;
+  GOpen := False;
+  KeysOff;
+  WriteTerm(Esc + '[0m' + Esc + '[?25h' + Esc + '[?7h' + Esc + '[?1049l');
+  ConsoleClose;
+  End;
+
 
 Function TerminalSize(Var Cols, Rows: Integer): Boolean;
   Begin
-  TerminalSize := False;
+  TerminalSize := ConsoleSize(Cols, Rows);
   End;
 
 
 Function TU8Screen.Open: Boolean;
   Begin
   Open := False;
+  If GOpen Then
+    Exit;
+  If Not ConsoleOpen Then
+    Exit;
+  GOpen := True;
+  WriteTerm(Esc + '[?1049h' + Esc + '[?7l' + Esc + '[?25l');
+  If Mouse Then
+    KeysOn;
+  Invalidate;
+  Open := True;
   End;
 
 
 Procedure TU8Screen.Close;
   Begin
+  RestoreTty;
+  Invalidate;
   End;
 
 
 Procedure TU8Screen.Flush;
   Begin
+  WriteTerm(Render);
   End;
 
 
 Function TU8Screen.ReadByte(TimeoutMs: Integer): Integer;
   Begin
-  ReadByte := -1;
+  ReadByte := ReadRaw(TimeoutMs);
   End;
+
+
+Initialization
+  AddExitProc(@RestoreTty);
+
 {$ENDIF}
 
 

@@ -265,12 +265,12 @@ sequences of old `.ans` files (ESC[nC and the like) are ignored by the loader, s
 * Open an `.ans` / `.avt` (CP437) and convert it to a `.utf` (the UTF-8 of each CP437 character, colours kept) to continue it with the block tools.
 * Tests: a `.ans` export of a screen of every character group matches `MKFold`; the import with a stub `chafa`.
 
-## Phase 6: finish (done except the Windows body and the hand tests; uncommitted)
+## Phase 6: finish (done except the hand tests)
 
 Done: `src/MKU8Conf.pas` (settings file `~/.config/mkdraw8`, `MKDRAW8_CONFIG`: pen colours and flags, fill character, recent characters; the picker starts in the recent group), `man/mkdraw8.1`,
 `MKDRAW8.md`, notes in `MKBBS.md` / `MKDRAW.md`; `mkdraw8` is in `PROGRAMS`, `install-draw`, uninstall, `tools/cross-arm64.sh`, the `mkdraw` package (`make deb-mkdraw` checked: binary, man page and
 `MKDRAW8.md` are in it) and so in `mkbbs` (`packaging/mkdeb.sh` ships `MKDRAW8.md`).  Left out on purpose: `tools/mkwininstall.sh` skips `mkdraw8` (the terminal and keyboard units are stubs on
-Windows; a Windows console body in `MKU8Scr` / `MKU8Key` is still to write, then the skip goes).  Not done: the full `build.sh`, the hand tests on real terminals (kitty / WezTerm / foot, 256 colour,
+Windows; a Windows console body: written 2026-12-10, see below).  Not done: the full `build.sh`, the hand tests on real terminals (kitty / WezTerm / foot, 256 colour,
 SyncTERM, MKTerm), the arm64 build of `mkdraw8` (only the list entry is checked).
 
 
@@ -282,6 +282,13 @@ SyncTERM, MKTerm), the arm64 build of `mkdraw8` (only the list entry is checked)
   so.  Keyboard and mouse input differ on Windows (the console API instead of the terminal's reports): keep it behind the keyboard unit, as `MKDraw`
   does, so that the Windows port only has to supply that unit.
 * The full `build.sh` and a hand test on a real terminal each of: a truecolour one (kitty / WezTerm / foot), a 256 colour one, SyncTERM, MKTerm (web).
+
+**Windows body (2026-12-10).**  `MKU8Key` keeps one reading loop for both systems; only `WriteOut`, `WaitByte`, `ReadBytes` and the resize hook differ.  On Windows `ConsoleOpen` sets the console
+to code page 65001, virtual terminal output (`ENABLE_VIRTUAL_TERMINAL_PROCESSING`) and virtual terminal input (`ENABLE_VIRTUAL_TERMINAL_INPUT`, with window and mouse input and no QuickEdit), so the
+keys, mouse and paste arrive as the same escape sequences and `TU8KeyParser` is used unchanged.  The input is read as console input records (UTF-16, turned to UTF-8); a window size event
+sets the resize flag.  The size is the window rectangle of the screen buffer; the colour depth is 24 bit when TERM is not set.  The program is in the Windows installer again.  Checked: it
+cross-compiles with `tools/winfpc.sh`, converts files with `-o` under wine identically to Linux, and under wine a viewer starts, shows and ends on a key.  Not checked: a real Windows 10 / 11
+machine (keys, mouse, resize, Windows Terminal and the old console host's refusal), `chafa` there.
 
 ## What this does not do
 

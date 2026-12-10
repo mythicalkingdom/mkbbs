@@ -9,8 +9,9 @@ mkdraw8 [-c 16|256|24] [-f] [-v] [file.utf]
 mkdraw8 -o out.utf file.utf          # read and write again (no terminal)
 ```
 
-The terminal must show UTF-8 and be at least 80 x 25.  Esc opens the menu with every command, in groups (File, Edit, Colours, Draw, Selection, Rows and columns, Help: the groups on the left, their items and keys on the right); F1 shows the keys.  Linux and other Unix systems only: on Windows the
-program is not built (the terminal and keyboard units are stubs there).
+The terminal must show UTF-8 and be at least 80 x 25.  Esc opens the menu with every command, in groups (File, Edit, Colours, Draw, Selection, Rows and columns, Help: the groups on the left, their items and keys on the right); F1 shows the keys.  On Windows it needs Windows 10 version 1809 or later (Windows Terminal or the console
+host): the console is switched to UTF-8 with virtual terminal output and input, and the program says so and ends on an older one.  The Windows body is new and has been
+cross-compiled and run under wine only, not on a real Windows machine yet.
 
 ## What it is for
 

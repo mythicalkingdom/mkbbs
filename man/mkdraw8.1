@@ -18,6 +18,8 @@ which stays the editor for CP437 screens.
 .PP
 The terminal must show UTF-8 (the locale says so, or the program asks the terminal) and be at least 80 columns by 25 rows.
 Colours are cut to what the terminal has: COLORTERM and TERM decide, \fB\-c\fR overrides.
+.PP
+On Windows the program needs Windows 10 version 1809 or later (Windows Terminal or the console host); it switches the console to UTF-8 with virtual terminal input and output, and says so when that is not possible.
 .SH OPTIONS
 .TP
 .B \-c 16|256|24

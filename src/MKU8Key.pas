@@ -9,7 +9,7 @@ Unit MKU8Key;   {mkdraw8: the keyboard and the mouse of a UTF-8 terminal}
      F1..F12, with Shift, Ctrl and Alt), a mouse report (SGR form: press, release, drag, wheel; the cell, 0 based), a paste (bracketed paste: the text as one event) and a
      resize (SIGWINCH).  A lone Esc is told from the start of a key sequence by waiting 40 ms for the next byte.
 
-     TU8KeyParser takes bytes and gives events (no terminal in it: tests/mkdraw8test.pas feeds it); ReadKey reads the terminal (Unix; the Windows console body is to come, as the plan
+     TU8KeyParser takes bytes and gives events (no terminal in it: tests/mkdraw8test.pas feeds it); ReadKey reads the terminal (Unix: poll and read; Windows: console input records, as the plan
      says: the program uses only this interface).  The keys come from the same xterm / VT100 / Linux console / rxvt sequences as MKKbd reads, here with Unicode text and without Free Vision.
 }
 
@@ -65,12 +65,16 @@ Function  PixelMouseOn: Boolean;
 Procedure KeysOff;
 Function  ReadKey(Var K: TU8Key; TimeoutMs: Integer): Boolean;   {False after the time (-1: wait for ever)}
 Function  ReadRaw(TimeoutMs: Integer): Integer;                  {one byte: -1 after the time; for the terminal's answers}
+Procedure WriteTerm(Const S: String);                            {bytes to the terminal (a console on Windows)}
+Function  ConsoleOpen: Boolean;                                  {Windows: the console in UTF-8, virtual terminal output and input, the window events; False when it cannot (an old console host, not a console).  Unix: True}
+Procedure ConsoleClose;                                          {Windows: the modes and code pages as they were}
+Function  ConsoleSize(Var Cols, Rows: Integer): Boolean;         {Windows: the size of the window}
 Function  ProbeUtf8: Integer;                                    {the terminal in raw mode: 2 it shows UTF-8, 1 it shows CP437, 0 no answer (CR, the bytes C3 A9 and ESC[6n; the column of the answer says)}
 
 
 Implementation
 
-Uses SysUtils, {$IFDEF UNIX}BaseUnix, {$ENDIF} MKU8Cell;
+Uses SysUtils, {$IFDEF UNIX}BaseUnix{$ELSE}Windows{$ENDIF}, MKU8Cell;
 
 Const
   Esc = #27;
@@ -440,7 +444,6 @@ Function TU8KeyParser.Next(Var K: TU8Key; AtEnd: Boolean): Boolean;
 
 { ------------------------------------------------------------------ the terminal }
 
-{$IFDEF UNIX}
 Var
   Parser: TU8KeyParser;
   Resized: Boolean = False;
@@ -448,7 +451,7 @@ Var
   PixelW: Integer = 0;
   PixelH: Integer = 0;
 
-
+{$IFDEF UNIX}
 Procedure OnWinch(Sig: LongInt); cdecl;
   Begin
   Resized := True;
@@ -462,12 +465,277 @@ Procedure WriteOut(Const S: String);
   End;
 
 
+Procedure HookResize;
+  Begin
+  FpSignal(SIGWINCH, SignalHandler(@OnWinch));
+  End;
+
+
+Function WaitByte(TimeoutMs: Integer): Boolean;   {a byte is there to read (False after the time or after a signal)}
+  Var
+    P: TPollFD;
+  Begin
+  P.fd := 0;
+  P.events := POLLIN;
+  P.revents := 0;
+  WaitByte := fpPoll(@P, 1, TimeoutMs) > 0;
+  End;
+
+
+Procedure WriteTerm(Const S: String);
+  Begin
+  WriteOut(S);
+  End;
+
+
+Function ConsoleOpen: Boolean;
+  Begin
+  ConsoleOpen := True;
+  End;
+
+
+Procedure ConsoleClose;
+  Begin
+  End;
+
+
+Function ConsoleSize(Var Cols, Rows: Integer): Boolean;
+  Begin
+  ConsoleSize := False;
+  End;
+
+
+Function ReadBytes(Var B; N: Integer): LongInt;   {bytes of the keyboard: > 0 how many, 0 the terminal is gone, -1 interrupted by a signal}
+  Var
+    K: LongInt;
+  Begin
+  K := fpRead(0, B, N);
+  If K < 0 Then
+    Begin
+    If fpGetErrno = ESysEINTR Then
+      ReadBytes := -1
+    Else
+      ReadBytes := 0;
+    End
+  Else
+    ReadBytes := K;
+  End;
+{$ELSE}
+{ Windows 10 1809 or later (Windows Terminal, conhost): the console is switched to virtual terminal input (keys and mouse come as the same escape sequences as on Unix, so TU8KeyParser is used
+  as it is) and window input (a change of the size comes as an event).  The characters are read as console input records (UTF-16) and given on as UTF-8. }
+Var
+  HIn: THandle = 0;
+  HOut: THandle = 0;
+  Pend: String = '';                                {UTF-8 bytes read from the console and not given on yet}
+  HiSur: Word = 0;                                  {the first half of a surrogate pair}
+
+
+Procedure WriteOut(Const S: String);
+  Var
+    N: DWORD;
+    P, L: Integer;
+  Begin
+  P := 1;
+  While P <= Length(S) Do
+    Begin
+    L := Length(S) - P + 1;
+    If L > 16384 Then L := 16384;
+    If Not WriteFile(HOut, S[P], L, N, Nil) Or (N = 0) Then
+      Break;
+    Inc(P, N);
+    End;
+  End;
+
+
+Procedure HookResize;
+  Begin
+  End;
+
+
+Procedure WriteTerm(Const S: String);
+  Begin
+  WriteOut(S);
+  End;
+
+
+Const
+  ModeProcessedOut = $0001;
+  ModeVtOut = $0004;
+  ModeNoAutoReturn = $0008;
+  ModeWindowIn = $0008;
+  ModeMouseIn = $0010;
+  ModeExtended = $0080;                              {with no QuickEdit bit: the console's own selection by mouse is off}
+  ModeVtIn = $0200;
+
+Var
+  OldIn, OldOut: DWORD;
+  OldCpIn, OldCpOut: UINT;
+  IsOpen: Boolean = False;
+
+
+Function ConsoleOpen: Boolean;
+  Begin
+  ConsoleOpen := False;
+  If IsOpen Then
+    Begin
+    ConsoleOpen := True;
+    Exit;
+    End;
+  HIn := GetStdHandle(STD_INPUT_HANDLE);
+  HOut := GetStdHandle(STD_OUTPUT_HANDLE);
+  If (HIn = 0) Or (HIn = INVALID_HANDLE_VALUE) Or (HOut = 0) Or (HOut = INVALID_HANDLE_VALUE) Then
+    Exit;
+  If Not GetConsoleMode(HIn, OldIn) Then
+    Exit;                                           {not a console}
+  If Not GetConsoleMode(HOut, OldOut) Then
+    Exit;
+  OldCpIn := GetConsoleCP;
+  OldCpOut := GetConsoleOutputCP;
+  If Not SetConsoleMode(HOut, ModeProcessedOut Or ModeVtOut Or ModeNoAutoReturn) Then
+    Exit;                                           {a console host without virtual terminal processing (before Windows 10 1511)}
+  If Not SetConsoleMode(HIn, ModeVtIn Or ModeWindowIn Or ModeMouseIn Or ModeExtended) Then
+    Begin
+    SetConsoleMode(HOut, OldOut);
+    Exit;                                           {no virtual terminal input (before Windows 10 1809)}
+    End;
+  SetConsoleOutputCP(65001);
+  SetConsoleCP(65001);
+  Pend := '';
+  HiSur := 0;
+  IsOpen := True;
+  ConsoleOpen := True;
+  End;
+
+
+Procedure ConsoleClose;
+  Begin
+  If Not IsOpen Then
+    Exit;
+  IsOpen := False;
+  SetConsoleMode(HIn, OldIn);
+  SetConsoleMode(HOut, OldOut);
+  SetConsoleOutputCP(OldCpOut);
+  SetConsoleCP(OldCpIn);
+  End;
+
+
+Function ConsoleSize(Var Cols, Rows: Integer): Boolean;
+  Var
+    Info: TConsoleScreenBufferInfo;
+  Begin
+  ConsoleSize := False;
+  HOut := GetStdHandle(STD_OUTPUT_HANDLE);
+  If Not GetConsoleScreenBufferInfo(HOut, Info) Then
+    Exit;
+  Cols := Info.srWindow.Right - Info.srWindow.Left + 1;
+  Rows := Info.srWindow.Bottom - Info.srWindow.Top + 1;
+  ConsoleSize := (Cols > 0) And (Rows > 0);
+  End;
+
+
+Procedure AddUtf8(U: LongWord);
+  Begin
+  Pend := Pend + U8Encode(U);
+  End;
+
+
+Procedure TakeRecords;                              {the console input records that are waiting: characters to Pend, a size change to Resized}
+  Var
+    Rec: Array[0..63] Of TInputRecord;
+    N: DWORD;
+    I: Integer;
+    W: Word;
+  Begin
+  N := 0;
+  If Not ReadConsoleInputW(HIn, Rec[0], 64, N) Then
+    Exit;
+  For I := 0 To N - 1 Do
+    Case Rec[I].EventType Of
+      KEY_EVENT:
+        If Rec[I].Event.KeyEvent.bKeyDown Then
+          Begin
+          W := Word(Rec[I].Event.KeyEvent.UnicodeChar);
+          If W = 0 Then
+            Continue;
+          If (W >= $D800) And (W <= $DBFF) Then
+            HiSur := W
+          Else If (W >= $DC00) And (W <= $DFFF) Then
+            Begin
+            If HiSur <> 0 Then
+              AddUtf8($10000 + ((LongWord(HiSur) - $D800) Shl 10) + (W - $DC00));
+            HiSur := 0;
+            End
+          Else
+            Begin
+            HiSur := 0;
+            AddUtf8(W);
+            End;
+          End;
+      WINDOW_BUFFER_SIZE_EVENT: Resized := True;
+    End;
+  End;
+
+
+Function WaitByte(TimeoutMs: Integer): Boolean;     {a byte is there to read (False after the time or after a change of the size)}
+  Var
+    T0: QWord;
+    Left: Int64;
+    R: DWORD;
+  Begin
+  WaitByte := True;
+  T0 := GetTickCount64;
+  While Pend = '' Do
+    Begin
+    If TimeoutMs < 0 Then
+      Left := INFINITE
+    Else
+      Begin
+      Left := TimeoutMs - Int64(GetTickCount64 - T0);
+      If Left < 0 Then Left := 0;
+      End;
+    R := WaitForSingleObject(HIn, DWORD(Left));
+    If R <> WAIT_OBJECT_0 Then
+      Begin
+      WaitByte := False;
+      Exit;
+      End;
+    TakeRecords;
+    If Resized And (Pend = '') Then
+      Begin
+      WaitByte := False;
+      Exit;
+      End;
+    If (Pend = '') And (TimeoutMs >= 0) And (GetTickCount64 - T0 >= QWord(TimeoutMs)) Then
+      Begin
+      WaitByte := False;
+      Exit;
+      End;
+    End;
+  End;
+
+
+Function ReadBytes(Var B; N: Integer): LongInt;
+  Begin
+  If Pend = '' Then
+    If Not WaitByte(0) Then
+      Begin
+      ReadBytes := -1;
+      Exit;
+      End;
+  If N > Length(Pend) Then N := Length(Pend);
+  Move(Pend[1], B, N);
+  Delete(Pend, 1, N);
+  ReadBytes := N;
+  End;
+{$ENDIF}
+
+
 Procedure KeysOn;
   Begin
   If Not Hooked Then
     Begin
     Parser.Init;
-    FpSignal(SIGWINCH, SignalHandler(@OnWinch));
+    HookResize;
     Hooked := True;
     End;
   WriteOut(Esc + '[?1000h' + Esc + '[?1002h' + Esc + '[?1006h' + Esc + '[?2004h');
@@ -514,17 +782,6 @@ Procedure CellOfPixels(Var K: TU8Key);            {a mouse report in pixels: the
   K.FY := (K.MY Mod PixelH) * 1000 Div PixelH;
   K.MX := K.MX Div PixelW;
   K.MY := K.MY Div PixelH;
-  End;
-
-
-Function WaitByte(TimeoutMs: Integer): Boolean;   {a byte is there to read (False after the time or after a signal)}
-  Var
-    P: TPollFD;
-  Begin
-  P.fd := 0;
-  P.events := POLLIN;
-  P.revents := 0;
-  WaitByte := fpPoll(@P, 1, TimeoutMs) > 0;
   End;
 
 
@@ -579,11 +836,11 @@ Function ReadKey(Var K: TU8Key; TimeoutMs: Integer): Boolean;
         Exit;
         End;
       End;
-    N := fpRead(0, B, SizeOf(B));
-    If N <= 0 Then
+    N := ReadBytes(B, SizeOf(B));
+    If N < 0 Then
+      Continue;                               {interrupted}
+    If N = 0 Then
       Begin
-      If (N < 0) And (fpGetErrno = ESysEINTR) Then
-        Continue;
       KeyGone := True;
       Exit;                                   {the terminal is gone}
       End;
@@ -600,7 +857,7 @@ Function ReadRaw(TimeoutMs: Integer): Integer;
   Begin
   ReadRaw := -1;
   If WaitByte(TimeoutMs) Then
-    If fpRead(0, B, 1) = 1 Then
+    If ReadBytes(B, 1) = 1 Then
       ReadRaw := B;
   End;
 
@@ -634,55 +891,6 @@ Function ProbeUtf8: Integer;
   Else If Col = 3 Then
     ProbeUtf8 := 1;
   End;
-
-{$ELSE}
-{ Windows: the console body (ReadConsoleInput, the console in UTF-8 and virtual terminal mode) is to be written here; the rest of the program uses only this interface. }
-
-Procedure KeysOn;
-  Begin
-  End;
-
-
-Procedure KeysOff;
-  Begin
-  End;
-
-
-Procedure QueryPixelMouse;
-  Begin
-  End;
-
-
-Procedure SetPixelMouse(CellW, CellH: Integer);
-  Begin
-  End;
-
-
-Function PixelMouseOn: Boolean;
-  Begin
-  PixelMouseOn := False;
-  End;
-
-
-Function ReadKey(Var K: TU8Key; TimeoutMs: Integer): Boolean;
-  Begin
-  FillChar(K, SizeOf(K), 0);
-  KeyGone := True;
-  ReadKey := False;
-  End;
-
-
-Function ReadRaw(TimeoutMs: Integer): Integer;
-  Begin
-  ReadRaw := -1;
-  End;
-
-
-Function ProbeUtf8: Integer;
-  Begin
-  ProbeUtf8 := 0;
-  End;
-{$ENDIF}
 
 
 End.
