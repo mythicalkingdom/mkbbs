@@ -12,7 +12,7 @@ Unit MKU8Edit;   {mkdraw8: the editor: a grid, a cursor, a pen, undo, files (MKD
 
 Interface
 
-Uses MKU8Cell, MKU8Key, MKU8Scr, MKU8Ui, MKU8Sub;
+Uses MKU8Cell, MKU8Key, MKU8Scr, MKU8Ui, MKU8Sub, MKU8Line, MKU8Chars;
 
 Const
   MaxUndo = 100;
@@ -33,6 +33,11 @@ Type
     BMode: Integer;                                      {0: text; smHalf .. smBraille: drawing in the pixels of a cell (MKU8Sub)}
     PX, PY: Integer;                                     {the pixel cursor in a block mode}
     Down: Integer;                                       {the pen follows the cursor: 0 up, 1 ink 1, 2 ink 2, 3 erase}
+    SelOn: Boolean;                                      {a selection: from (SelX, SelY) to the cursor}
+    SelX, SelY: Integer;
+    Clip: TU8Grid;                                       {copied cells (nil: nothing yet)}
+    LineStyle: Integer;                                  {0: typing; lsLight .. lsRound: the arrows draw lines}
+    FillCh: LongWord;                                    {the character the selection is filled with (0: space)}
     Constructor Create(AGrid: TU8Grid; AScreen: TU8Screen);
     Destructor Destroy; Override;
     Procedure Compose;                                   {the base layer: the canvas, the key line and the status line}
@@ -71,6 +76,17 @@ Type
     Procedure FinishShape(Ink: Integer);
     Procedure Fill(Ink: Integer);
     Procedure TestPattern;
+    Function  SelRect(Var X0, Y0, X1, Y1: Integer): Boolean;
+    Procedure SelCopy(Cut: Boolean);
+    Procedure SelPaste;
+    Procedure SelClear;
+    Procedure SelFill;
+    Procedure SelFlip(Horizontal: Boolean);
+    Procedure SelFrame;
+    Procedure CharPick;
+    Procedure CycleLine;
+    Procedure AddArm(X, Y, Dir: Integer);
+    Procedure LineMove(Dir: Integer);
     Procedure ModeMenu;
     Procedure MouseBlock(Const K: TU8Key);
     Function  BlockKey(Const K: TU8Key): Boolean;
@@ -92,6 +108,7 @@ Const
   cmNew = 1; cmOpen = 2; cmSave = 3; cmSaveAs = 4; cmQuit = 5; cmUndo = 6; cmRedo = 7;
   cmFg = 8; cmBg = 9; cmSwap = 10; cmBold = 11; cmUnder = 12; cmPick = 13; cmInsert = 14; cmHelp = 15;
   cmInsRow = 16; cmDelRow = 17; cmRedraw = 18; cmClearRow = 19; cmMode = 20; cmTest = 21;
+  cmChars = 22; cmLine = 23; cmCopy = 24; cmCut = 25; cmPaste = 26; cmFrame = 27; cmFillSel = 28; cmFlipH = 29; cmFlipV = 30; cmSelAll = 31;
 
 
 Implementation
@@ -100,6 +117,7 @@ Uses SysUtils, MKFile, MKU8File;
 
 Const
   ModeName: Array[0..5] Of String = ('TEXT', 'HALF', 'QUAD', 'SEXT', 'OCT', 'BRAILLE');
+  LineNames: Array[0..4] Of String = ('', 'light', 'heavy', 'double', 'rounded');
 
 Constructor TU8Editor.Create(AGrid: TU8Grid; AScreen: TU8Screen);
   Begin
@@ -118,6 +136,10 @@ Constructor TU8Editor.Create(AGrid: TU8Grid; AScreen: TU8Screen);
   Done := False;
   Msg := '';
   LastTyping := False;
+  SelOn := False;
+  Clip := Nil;
+  LineStyle := 0;
+  FillCh := 0;
   BMode := 0;
   PX := 0;
   PY := 0;
@@ -137,6 +159,7 @@ Constructor TU8Editor.Create(AGrid: TU8Grid; AScreen: TU8Screen);
 Destructor TU8Editor.Destroy;
   Begin
   ClearHistory;
+  Clip.Free;
   Ui.Free;
   Inherited Destroy;
   End;
@@ -386,9 +409,14 @@ Procedure TU8Editor.Compose;
     U: LongWord;
     C: PU8Cell;
     Fg, Bg, GFg: TU8Colour;
+    SX0, SY0, SX1, SY1, SXx, SYy: Integer;
   Begin
   S.Clear;
   S.ShowGrid(G, 0, 0, 0, 0, G.W, G.H);
+  If SelOn And SelRect(SX0, SY0, SX1, SY1) Then
+    For SYy := SY0 To SY1 Do
+      For SXx := SX0 To SX1 Do
+        S.Next.At(SXx, SYy)^.Flags := S.Next.At(SXx, SYy)^.Flags Xor cfReverse;
   If BMode <> 0 Then
     Begin                                           {the pixel under the cursor, shown as the opposite of what it is}
     C := G.At(CX, CY);
@@ -410,7 +438,7 @@ Procedure TU8Editor.Compose;
     If BMode <> 0 Then
       Hint := 'Space draw  b ink 2  e erase  d pen down  u up  l r o shapes  f fill  F8 mode  Alt-1 text'
     Else
-      Hint := 'F1 help  F2 fg  F3 bg  F4 swap  F5 bold  F6 under  F8 mode  Ins mode  Ctrl-S save  Esc menu';
+      Hint := 'F1 help  F2 fg  F3 bg  F4 swap  F5 bold  F6 under  F8 mode  Alt-C chars  Alt-L lines  Esc menu';
     S.PutText(1, G.H, Hint, Fg, Bg, 0);
     End;
   S.PutText(0, G.H + 1, StringOfChar(' ', S.Cols), U8Index(15), U8Index(0), 0);
@@ -435,6 +463,8 @@ Procedure TU8Editor.Compose;
       3: St := St + ' ERASE';
     End;
     End
+  Else If LineStyle <> 0 Then
+    St := St + '   LINE ' + LineNames[LineStyle]
   Else If Insert Then
     St := St + '   INS'
   Else
@@ -470,6 +500,10 @@ Procedure TU8Editor.Help;
     '  in a block mode: arrows move one pixel (Shift: one cell); Space draws, b second ink, e erases;',
     '  d / D / E hold the pen down, u lifts it; l r R o O start a line, rectangle, ellipse (R, O filled),',
     '  Space finishes it; f / F flood fill; the mouse draws (right button: second ink, middle: erase)',
+    'Shift-arrows, drag                   select; Ctrl-C copy, Ctrl-X cut, Ctrl-V paste, Ctrl-A all, Del clears it',
+    'Alt-C                               character picker (groups, U = a code point); Alt-F fills the selection with it',
+    'Alt-L                               lines: the arrows draw box characters that join (light, heavy, double, rounded); Esc ends',
+    'Alt-E                               frame the selection;  Alt-H / Alt-J flip it horizontally / vertically',
     'F9                                   what this terminal draws (is a glyph missing?)',
     'Ctrl-L                               draw the screen again',
     'Esc                                  the menu of all of them',
@@ -500,6 +534,16 @@ Procedure TU8Editor.MenuKey;
     'Delete a row          Alt-Y',
     'Clear the row',
     'Drawing mode          F8',
+    'Characters            Alt-C',
+    'Line style            Alt-L',
+    'Select all            Ctrl-A',
+    'Copy                  Ctrl-C',
+    'Cut                   Ctrl-X',
+    'Paste                 Ctrl-V',
+    'Frame the selection   Alt-E',
+    'Fill the selection    Alt-F',
+    'Flip horizontally     Alt-H',
+    'Flip vertically       Alt-J',
     'Help                  F1',
     'Quit                  Ctrl-Q'], 0);
   Case N Of
@@ -520,8 +564,18 @@ Procedure TU8Editor.MenuKey;
     14: Command(cmDelRow);
     15: Command(cmClearRow);
     16: Command(cmMode);
-    17: Command(cmHelp);
-    18: Command(cmQuit);
+    17: Command(cmChars);
+    18: Command(cmLine);
+    19: Command(cmSelAll);
+    20: Command(cmCopy);
+    21: Command(cmCut);
+    22: Command(cmPaste);
+    23: Command(cmFrame);
+    24: Command(cmFillSel);
+    25: Command(cmFlipH);
+    26: Command(cmFlipV);
+    27: Command(cmHelp);
+    28: Command(cmQuit);
   End;
   End;
 
@@ -589,6 +643,23 @@ Procedure TU8Editor.Command(Cmd: Integer);
     cmRedraw: S.Invalidate;
     cmMode: ModeMenu;
     cmTest: TestPattern;
+    cmChars: CharPick;
+    cmLine: CycleLine;
+    cmCopy: SelCopy(False);
+    cmCut: SelCopy(True);
+    cmPaste: SelPaste;
+    cmFrame: SelFrame;
+    cmFillSel: SelFill;
+    cmFlipH: SelFlip(True);
+    cmFlipV: SelFlip(False);
+    cmSelAll:
+      Begin
+      SelOn := True;
+      SelX := 0;
+      SelY := 0;
+      CX := G.W - 1;
+      CY := G.H - 1;
+      End;
   End;
   End;
 
@@ -632,6 +703,10 @@ Procedure TU8Editor.HandleKey(Const K: TU8Key);
           Ord('z'): Command(cmUndo);
           Ord('y'): Command(cmRedo);
           Ord('l'): Command(cmRedraw);
+          Ord('a'): Command(cmSelAll);
+          Ord('c'): Command(cmCopy);
+          Ord('x'): Command(cmCut);
+          Ord('v'): Command(cmPaste);
         End;
         End
       Else If K.Mods And kmAlt <> 0 Then
@@ -642,16 +717,44 @@ Procedure TU8Editor.HandleKey(Const K: TU8Key);
           Ord('v'): Command(cmInsRow);
           Ord('y'): Command(cmDelRow);
           Ord('s'): Command(cmSaveAs);
+          Ord('c'): Command(cmChars);
+          Ord('l'): Command(cmLine);
+          Ord('e'): Command(cmFrame);
+          Ord('f'): Command(cmFillSel);
+          Ord('h'): Command(cmFlipH);
+          Ord('j'): Command(cmFlipV);
         End;
         End
       Else
         Begin
+        SelOn := False;
         Push(True);
         TypeChar(K.Ch);
         End;
       End;
     kkKey:
       Begin
+      If (K.Mods And kmShift <> 0) And (K.Code In [kUp, kDown, kLeft, kRight, kHome, kEnd, kPgUp, kPgDn]) Then
+        Begin
+        If Not SelOn Then
+          Begin
+          SelOn := True;
+          SelX := CX;
+          SelY := CY;
+          End;
+        End
+      Else If (K.Code In [kUp, kDown, kLeft, kRight, kHome, kEnd, kPgUp, kPgDn, kTab, kEnter]) Then
+        SelOn := False;
+      If (LineStyle <> 0) And (K.Mods And kmShift = 0) And (K.Code In [kUp, kDown, kLeft, kRight]) Then
+        Begin
+        Case K.Code Of
+          kUp: LineMove(dirUp);
+          kDown: LineMove(dirDown);
+          kLeft: LineMove(dirLeft);
+          kRight: LineMove(dirRight);
+        End;
+        Exit;
+        End;
       If K.Code <> kBack Then
         If Not (K.Code In [kDel]) Then
           LastTyping := False;
@@ -680,6 +783,7 @@ Procedure TU8Editor.HandleKey(Const K: TU8Key);
         kTab: Begin CX := (CX Div 8 + 1) * 8; Norm; End;
         kEnter: Begin CX := 0; Inc(CY); Norm; End;
         kBack:
+          If SelOn Then SelClear Else
           Begin
           If CX > 0 Then
             Begin
@@ -687,9 +791,9 @@ Procedure TU8Editor.HandleKey(Const K: TU8Key);
             DeleteAt;
             End;
           End;
-        kDel: DeleteAt;
+        kDel: If SelOn Then SelClear Else DeleteAt;
         kIns: Command(cmInsert);
-        kEsc: MenuKey;
+        kEsc: If SelOn Then SelOn := False Else If LineStyle <> 0 Then Begin LineStyle := 0; SetMsg('lines off') End Else MenuKey;
         kF1: Command(cmHelp);
         kF2: Command(cmFg);
         kF3: Command(cmBg);
@@ -706,6 +810,14 @@ Procedure TU8Editor.HandleKey(Const K: TU8Key);
       If (K.Btn = 1) And ((K.Act = maDown) Or (K.Act = maDrag)) And (K.MX >= 0) And (K.MX < G.W) And (K.MY >= 0) And (K.MY < G.H) Then
         Begin
         LastTyping := False;
+        If K.Act = maDown Then
+          Begin
+          SelOn := False;
+          SelX := K.MX;
+          SelY := K.MY;
+          End
+        Else If Not SelOn And ((K.MX <> SelX) Or (K.MY <> SelY)) Then
+          SelOn := True;
         CX := K.MX;
         CY := K.MY;
         Norm;
@@ -1086,6 +1198,252 @@ Procedure TU8Editor.TestPattern;
     '',
     'A box in place of a character: the font of the terminal lacks it',
     '(sextants need Unicode 13, octants Unicode 16).']);
+  End;
+
+
+{ ------------------------------------------------------------------ selection, clipboard, lines, characters }
+
+Function TU8Editor.SelRect(Var X0, Y0, X1, Y1: Integer): Boolean;
+  Var
+    T: Integer;
+  Begin
+  SelRect := False;
+  If Not SelOn Then
+    Exit;
+  X0 := SelX; Y0 := SelY; X1 := CX; Y1 := CY;
+  If X0 > X1 Then Begin T := X0; X0 := X1; X1 := T; End;
+  If Y0 > Y1 Then Begin T := Y0; Y0 := Y1; Y1 := T; End;
+  If (X0 > 0) And (G.At(X0, Y0)^.Width = 0) Then Dec(X0);
+  If (G.At(X1, Y0)^.Width = 2) And (X1 < G.W - 1) Then Inc(X1);
+  If (G.At(X1, Y1)^.Width = 2) And (X1 < G.W - 1) Then Inc(X1);
+  If (G.At(X0, Y1)^.Width = 0) And (X0 > 0) Then Dec(X0);
+  SelRect := True;
+  End;
+
+
+Procedure TU8Editor.SelCopy(Cut: Boolean);
+  Var
+    X0, Y0, X1, Y1, X, Y: Integer;
+  Begin
+  If Not SelRect(X0, Y0, X1, Y1) Then
+    Begin
+    SetMsg('select first (Shift and the arrows, or drag the mouse)');
+    Exit;
+    End;
+  Clip.Free;
+  Clip := TU8Grid.Create(X1 - X0 + 1, Y1 - Y0 + 1);
+  Clip.CopyFrom(G, X0, Y0, X1 - X0 + 1, Y1 - Y0 + 1, 0, 0);
+  If Cut Then
+    Begin
+    Push(False);
+    For Y := Y0 To Y1 Do
+      For X := X0 To X1 Do
+        G.Blank(X, Y, 0, 0, 0);
+    SetMsg('cut ' + IntToStr(X1 - X0 + 1) + ' x ' + IntToStr(Y1 - Y0 + 1));
+    End
+  Else
+    SetMsg('copied ' + IntToStr(X1 - X0 + 1) + ' x ' + IntToStr(Y1 - Y0 + 1));
+  SelOn := False;
+  End;
+
+
+Procedure TU8Editor.SelPaste;
+  Var
+    Y: Integer;
+  Begin
+  If Clip = Nil Then
+    Begin
+    SetMsg('nothing copied yet');
+    Exit;
+    End;
+  Push(False);
+  G.CopyFrom(Clip, 0, 0, Clip.W, Clip.H, CX, CY);
+  For Y := CY To CY + Clip.H - 1 Do
+    If Y < G.H Then G.Repair(Y);
+  SelOn := False;
+  End;
+
+
+Procedure TU8Editor.SelClear;
+  Var
+    X0, Y0, X1, Y1, X, Y: Integer;
+  Begin
+  If Not SelRect(X0, Y0, X1, Y1) Then
+    Exit;
+  Push(False);
+  For Y := Y0 To Y1 Do
+    For X := X0 To X1 Do
+      G.Blank(X, Y, 0, 0, 0);
+  SelOn := False;
+  End;
+
+
+Procedure TU8Editor.SelFill;
+  Var
+    X0, Y0, X1, Y1, X, Y: Integer;
+  Begin
+  If Not SelRect(X0, Y0, X1, Y1) Then
+    Begin
+    SetMsg('select first (Shift and the arrows, or drag the mouse)');
+    Exit;
+    End;
+  If (FillCh <> 0) And (CharWidth(FillCh) <> 1) Then
+    Begin
+    SetMsg('only a character one column wide fills');
+    Exit;
+    End;
+  Push(False);
+  For Y := Y0 To Y1 Do
+    For X := X0 To X1 Do
+      If FillCh = 0 Then
+        G.Blank(X, Y, PenFg, PenBg, PenFl)
+      Else
+        G.Put(X, Y, FillCh, PenFg, PenBg, PenFl);
+  SelOn := False;
+  End;
+
+
+Procedure TU8Editor.SelFlip(Horizontal: Boolean);
+  Var
+    X0, Y0, X1, Y1, X, Y: Integer;
+    T: TU8Cell;
+  Begin
+  If Not SelRect(X0, Y0, X1, Y1) Then
+    Begin
+    SetMsg('select first (Shift and the arrows, or drag the mouse)');
+    Exit;
+    End;
+  For Y := Y0 To Y1 Do
+    For X := X0 To X1 Do
+      If G.At(X, Y)^.Width <> 1 Then
+        Begin
+        SetMsg('wide characters cannot be flipped');
+        Exit;
+        End;
+  Push(False);
+  If Horizontal Then
+    Begin
+    For Y := Y0 To Y1 Do
+      For X := 0 To (X1 - X0 + 1) Div 2 - 1 Do
+        Begin
+        T := G.At(X0 + X, Y)^;
+        G.At(X0 + X, Y)^ := G.At(X1 - X, Y)^;
+        G.At(X1 - X, Y)^ := T;
+        End;
+    End
+  Else
+    For Y := 0 To (Y1 - Y0 + 1) Div 2 - 1 Do
+      For X := X0 To X1 Do
+        Begin
+        T := G.At(X, Y0 + Y)^;
+        G.At(X, Y0 + Y)^ := G.At(X, Y1 - Y)^;
+        G.At(X, Y1 - Y)^ := T;
+        End;
+  SetMsg('flipped (the characters themselves are not mirrored)');
+  End;
+
+
+Procedure TU8Editor.AddArm(X, Y, Dir: Integer);
+  Var
+    C: PU8Cell;
+    St: Integer;
+  Begin
+  C := G.At(X, Y);
+  If C = Nil Then
+    Exit;
+  St := LineStyle;
+  If St = 0 Then St := lsLight;
+  G.Put(X, Y, LineAdd(C^.Ch, Dir, St), PenFg, PenBg, PenFl);
+  End;
+
+
+Procedure TU8Editor.LineMove(Dir: Integer);
+  Var
+    NX, NY: Integer;
+  Begin
+  NX := CX;
+  NY := CY;
+  Case Dir Of
+    dirUp: Dec(NY);
+    dirDown: Inc(NY);
+    dirLeft: Dec(NX);
+    dirRight: Inc(NX);
+  End;
+  If G.At(NX, NY) = Nil Then
+    Exit;
+  Push(False);
+  AddArm(CX, CY, Dir);
+  AddArm(NX, NY, Opposite(Dir));
+  CX := NX;
+  CY := NY;
+  Norm;
+  End;
+
+
+Procedure TU8Editor.SelFrame;
+  Var
+    X0, Y0, X1, Y1, X, Y: Integer;
+  Begin
+  If Not SelRect(X0, Y0, X1, Y1) Then
+    Begin
+    SetMsg('select the corners first (Shift and the arrows)');
+    Exit;
+    End;
+  If (X1 <= X0) Or (Y1 <= Y0) Then
+    Begin
+    SetMsg('the selection is too small for a frame');
+    Exit;
+    End;
+  Push(False);
+  For X := X0 To X1 - 1 Do
+    Begin
+    AddArm(X, Y0, dirRight);
+    AddArm(X + 1, Y0, dirLeft);
+    AddArm(X, Y1, dirRight);
+    AddArm(X + 1, Y1, dirLeft);
+    End;
+  For Y := Y0 To Y1 - 1 Do
+    Begin
+    AddArm(X0, Y, dirDown);
+    AddArm(X0, Y + 1, dirUp);
+    AddArm(X1, Y, dirDown);
+    AddArm(X1, Y + 1, dirUp);
+    End;
+  SelOn := False;
+  End;
+
+
+Procedure TU8Editor.CycleLine;
+  Begin
+  LineStyle := (LineStyle + 1) Mod 5;
+  If LineStyle = 0 Then
+    SetMsg('lines off: the arrows move again')
+  Else
+    SetMsg('lines: ' + LineNames[LineStyle] + ' (the arrows draw; Alt-L for the next style)');
+  End;
+
+
+Procedure TU8Editor.CharPick;
+  Var
+    U: LongWord;
+  Begin
+  U := FillCh;
+  If PickChar(Ui, U) Then
+    Begin
+    FillCh := U;
+    If SelOn Then
+      SetMsg('Alt-F fills the selection with it')
+    Else If CharWidth(U) = 0 Then
+      Begin
+      Push(True);
+      TypeChar(U);
+      End
+    Else
+      Begin
+      Push(True);
+      TypeChar(U);
+      End;
+    End;
   End;
 
 

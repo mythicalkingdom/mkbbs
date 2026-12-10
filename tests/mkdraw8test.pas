@@ -2,7 +2,7 @@
 program mkdraw8test;
 {$mode objfpc}{$H+}
 { mkdraw8, phase 1: the cell grid (MKU8Cell), .utf load and save (MKU8File) and the renderer (MKU8Scr), the load as the model of a terminal. }
-uses SysUtils, MKU8Cell, MKU8File, MKU8Scr, MKU8Key, MKU8Sub, MKFold;
+uses SysUtils, MKU8Cell, MKU8File, MKU8Scr, MKU8Key, MKU8Sub, MKU8Line, MKU8Chars, MKFold;
 
 const
   Esc = #27;
@@ -147,6 +147,8 @@ var
   S: String;
   Info: TU8LoadInfo;
   I, X, Y, N: Integer;
+  Arms: TArms;
+  Cp: LongWord;
   Scr: TU8Screen;
   R: String;
   Ok: Boolean;
@@ -299,6 +301,35 @@ begin
   Check('flood fill: inside a box of pixels it finds the 4 x 3 pixels inside, outside the other 130', (Length(Pix(G, 4, 3, 0, 0, 5)) = 12) and (Length(Pix(G, 0, 0, 0, 0, 5)) = 130));
   Check('... on a pixel of the box it finds the box (18 pixels)', Length(Pix(G, 2, 1, 0, 0, 5)) = 18);
   G.Free;
+
+
+  { ---- lines (phase 4) }
+  Check('a light line leaving an empty cell to the right is the half line U+2576, to the left U+2574',
+    (LineAdd(0, dirRight, lsLight) = $2576) and (LineAdd(0, dirLeft, lsLight) = $2574));
+  Check('light right then down is the corner U+250C; then left gives the tee U+252C; then up the cross U+253C',
+    (LineAdd(LineAdd(0, dirRight, lsLight), dirDown, lsLight) = $250C) and (LineAdd($250C, dirLeft, lsLight) = $252C) and (LineAdd($252C, dirUp, lsLight) = $253C));
+  Check('heavy corner U+250F; a double line that starts with one arm has both (U+2550), so a turn there is a tee U+2566 (the corner needs a cell reached from two sides)', (LineAdd(LineAdd(0, dirRight, lsHeavy), dirDown, lsHeavy) = $250F) and (LineAdd(LineAdd(0, dirRight, lsDouble), dirDown, lsDouble) = $2566));
+  Check('a double line with one arm gets the opposite arm: U+2550', LineAdd(0, dirRight, lsDouble) = $2550);
+  Check('a heavy arm added to a light corner is the mixed corner (down light, right heavy U+250E? right heavy down light = U+250D)', LineAdd($250C, dirRight, lsHeavy) = $250D);
+  Check('rounded: right then down is the arc U+256D, and four arcs read back as the arms', (LineAdd(LineAdd(0, dirRight, lsRound), dirDown, lsRound) = $256D) and
+    LineArms($2570, Arms) and (Arms[0] = 1) and (Arms[3] = 1) and (Arms[1] = 0) and (Arms[2] = 0));
+  Ok := True;
+  for I := 0 to LineCount - 1 do
+  begin
+    LineArms(LineCp(I), Arms);
+    if LineChar(Arms, False) <> LineCp(I) then Ok := False;
+  end;
+  Check('every box character of the table is found again from its arms', Ok);
+  Ok := True;
+  for I := 0 to LineCount - 1 do
+    if (FoldChar(LineCp(I)) = '') or (FoldChar(LineCp(I)) = '?') then Ok := False;
+  Check('every box character of the table folds to something for CP437', Ok);
+  Check('code points: U+2580, 2580, 0x2580, u+1cd00 parse; 110000, zz and nothing do not',
+    ParseCodePoint('U+2580', Cp) and (Cp = $2580) and ParseCodePoint('2580', Cp) and ParseCodePoint('0x2580', Cp) and ParseCodePoint('u+1cd00', Cp) and (Cp = $1CD00) and
+    not ParseCodePoint('110000', Cp) and not ParseCodePoint('zz', Cp) and not ParseCodePoint('', Cp));
+  RecentN := 0;
+  RememberChar($41); RememberChar($42); RememberChar($41);
+  Check('the recent list keeps the last one first, without a repeat', (RecentN = 2) and (Recent[0] = $41) and (Recent[1] = $42));
 
   { ---- load }
   G := TU8Grid.Create(20, 5);
