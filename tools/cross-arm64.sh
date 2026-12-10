@@ -5,7 +5,7 @@
 # The same toolchain as the project mkbible: fpcupdeluxe's ppcrossa64 (FPCUP), binutils-aarch64-linux-gnu and libc6-dev-arm64-cross (apt).  The RTL and the FPC
 # packages for aarch64-linux are built once into A64 (default ~/.local/share/fpc-a64linux, about 0.5 GB) and reused; delete that folder to rebuild it (after updating FPC).
 # The interpreters of the menu commands (mkbasic, mkpascal, mklua: separate projects) are built in when they are found, as build.sh does (MKBASIC, MKPASCAL, MKLUA).
-# mkbink (the binkp mailer, its own project) is not part of this: the arm64 package has no mkbink unless you build it for arm64 and pass MKBINK.
+# mkbink (the binkp mailer, its own project) is cross-built by its own make arm64 (build/arm64/mkbink there), which make deb-arm64 runs through the install target.
 # The programs are only compiled and linked here: run the tests on an ARM machine (build.sh tests the host build).
 set -e
 cd "$(dirname "$0")/.."

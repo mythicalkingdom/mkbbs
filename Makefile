@@ -36,6 +36,9 @@ SYSUSERSDIR ?= /usr/lib/sysusers.d
 SYSTEMD    ?= auto
 DESTDIR    ?=
 MKBINK     ?= ../mkbink
+# what to make in MKBINK and where the program is (the arm64 package: arm64 and build/arm64/mkbink)
+MKBINKT    ?= build/mkbink
+MKBINKBIN  ?= build/mkbink
 # where the programs are (build/arm64 for the arm64 packages: tools/cross-arm64.sh)
 BUILD      ?= build
 
@@ -82,7 +85,7 @@ install: build/.built
 	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(SYSCONFDIR)
 	for p in $(PROGRAMS); do install -m 755 $(BUILD)/$$p $(DESTDIR)$(BINDIR)/$$p; done
 	@if [ -f $(MKBINK)/Makefile ]; then \
-	  $(MAKE) -s -C $(MKBINK) build/mkbink && install -m 755 $(MKBINK)/build/mkbink $(DESTDIR)$(BINDIR)/mkbink \
+	  $(MAKE) -s -C $(MKBINK) $(MKBINKT) && install -m 755 $(MKBINK)/$(MKBINKBIN) $(DESTDIR)$(BINDIR)/mkbink \
 	    && echo "installed mkbink from $(MKBINK)"; \
 	else \
 	  echo "mkbink (the binkp mailer) not found in $(MKBINK): the mailer is not installed (make install MKBINK=<its directory>)"; \
@@ -154,7 +157,7 @@ arm64: build/.built
 	tools/cross-arm64.sh
 
 deb-arm64: arm64
-	ARCH=arm64 MKBINK=/nonexistent packaging/mkdeb.sh
+	ARCH=arm64 MKBINKT=arm64 MKBINKBIN=build/arm64/mkbink packaging/mkdeb.sh
 	ARCH=arm64 packaging/mkdeb-draw.sh
 	ARCH=arm64 packaging/mkdeb-connect.sh
 

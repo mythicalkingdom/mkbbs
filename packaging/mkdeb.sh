@@ -6,7 +6,7 @@
 #   VERSION=1.0 packaging/mkdeb.sh          another version
 #   DEB_MAINTAINER="Name <mail>" ...        another maintainer line
 #   MKBINK=../mkbink                        the binkp mailer project: its program goes in the package when it is built there
-#   ARCH=arm64 packaging/mkdeb.sh           the arm64 package from build/arm64 (make arm64; set MKBINK to a folder without mkbink, the mailer is not cross-built here)
+#   ARCH=arm64 packaging/mkdeb.sh           the arm64 package from build/arm64 (make arm64; make deb-arm64 also passes MKBINKT=arm64 MKBINKBIN=build/arm64/mkbink: the mailer's own make arm64)
 #
 # The package: programs in /usr/bin, the listener unit in /usr/lib/systemd/system, /etc/mkbbs/mklisten.example.json, language files and hub profiles
 # in /usr/share/mkbbs, documentation in /usr/share/doc/mkbbs.  Needs dpkg-deb; fakeroot makes the files belong to root (without it they are
@@ -32,7 +32,7 @@ rm -rf $DEBDIR
 mkdir -p "$STAGE"
 
 # the files, with the layout of a package: /usr, the unit in /usr/lib/systemd/system
-make -s -o build/.built install BUILD=$BUILD DESTDIR="$here/$STAGE" PREFIX=/usr UNITDIR=/usr/lib/systemd/system MKBINK="$MKBINK" SYSTEMD=auto >/dev/null
+make -s -o build/.built install BUILD=$BUILD DESTDIR="$here/$STAGE" PREFIX=/usr UNITDIR=/usr/lib/systemd/system MKBINK="$MKBINK" MKBINKT="${MKBINKT:-build/mkbink}" MKBINKBIN="${MKBINKBIN:-build/mkbink}" SYSTEMD=auto >/dev/null
 # what the package does not ship: the configuration and the log directory are made by postinst (they are not conffiles: they hold your passwords and paths)
 rm -f "$STAGE/etc/mkbbs/mklisten.json"
 rm -rf "$STAGE/var"
