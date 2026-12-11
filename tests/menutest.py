@@ -92,7 +92,7 @@ check('sample menu has whole records', len(orig) % REC == 0)
 sg = raw_sgr(fresh())
 check('no blinking text anywhere on the list screen', not [x for x in sg if '5' in x.split(';')])
 sg2 = raw_sgr(fresh(), '\x1b[B')
-check('the list uses its normal and its selection colours', any(x.startswith('30;46') for x in sg2) and any(x == '97;42' for x in sg2))
+check('the list uses its normal and its selection colours', any(x == '0;30;47' for x in sg2) and any(x == '0;97;40' for x in sg2))
 
 # the list
 p = fresh()
@@ -102,7 +102,7 @@ check('the file name is in the frame', 'test.mnu' in s)
 
 # edit the prompt of item 2 and save (Alt-S, Enter on the file name)
 p = fresh()
-run(p, '\x1b[B', '\r', '\t', '\t', 'Hello there', '\r', '\x1bs', '\r', '\x1bx')
+run(p, '\x1b[B', '\r', '\t', '\t', '\x15', 'Hello there', '\r', '\x1bs', '\r', '\x1bx')
 d = open(p, 'rb').read()
 check('file size unchanged', len(d) == len(orig))
 check('prompt of item 2 changed: %r' % prompt(rec(d, 2)), prompt(rec(d, 2)) == 'Hello there')
@@ -145,7 +145,7 @@ check('leaving without saving keeps the file', open(p, 'rb').read() == orig)
 
 # the menu prompt (Alt-P): the header record
 p = fresh()
-run(p, '\x1bp', 'Pick one>', '\r', '\x1bs', '\r', '\x1bx')
+run(p, '\x1bp', '\x15', 'Pick one>', '\r', '\x1bs', '\r', '\x1bx')
 d = open(p, 'rb').read()
 check('header prompt changed: %r' % prompt(rec(d, 0)), prompt(rec(d, 0)) == 'Pick one>' and d[REC:] == orig[REC:])
 
@@ -199,7 +199,7 @@ p = fresh()
 s = run(p, '\x1b[2~', '\r', '\t', '\t', 'Message area: `', '\r', '')
 check('the list shows an item of type 0 with its prompt as "Prompt only"', 'Prompt only (no command)' in s and 'Message area' in s)
 
-# the screen is cleared when the program ends (and MKCONFIG_SCREEN=none leaves it)
+# the screen is given back when the program ends
 import pty, select, time
 
 
@@ -211,6 +211,8 @@ def raw_exit(screen):
     if pid == 0:
         os.environ.clear(); os.environ.update(env)
         os.execv(os.path.join(root, 'build', 'mkmenu'), ['mkmenu', fresh()])
+    import struct, fcntl, termios
+    fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack('HHHH', 25, 80, 0, 0))
     buf = b''
     def drain(t):
         nonlocal buf
@@ -228,8 +230,6 @@ def raw_exit(screen):
 
 
 b = raw_exit('')
-check('the program ends with the screen cleared and the cursor at the top: ESC[2J ESC[H', b.endswith(b'\x1b[2J\x1b[H'))
-b = raw_exit('none')
-check('MKCONFIG_SCREEN=none: nothing is added at the end', not b.endswith(b'\x1b[0m\x1b[?25h\x1b[2J\x1b[H'))
+check('the program ends by leaving the alternate screen (the terminal gives its screen back): ESC[?1049l', b.endswith(b'\x1b[?1049l'))
 print('failures: %d' % fails)
 sys.exit(1 if fails else 0)

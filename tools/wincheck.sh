@@ -78,7 +78,7 @@ if [ $fail = 0 ]; then
     [ "$b" = MK ] && continue
     n=$((n+1))
     x=""
-    case "$b" in MKConfig|MKUserEd|MKQwkCfg) { mkdir -p build/win/o-tui; x="-dMKTUI -FUbuild/win/o-tui"; };; esac   # on mktui (step 6): its own unit folder, the other programs use the Free Vision units
+    case "$b" in MKConfig|MKUserEd|MKQwkCfg|MKMenu) { mkdir -p build/win/o-tui; x="-dMKTUI -FUbuild/win/o-tui"; };; esac   # on mktui (step 6): its own unit folder, the other programs use the Free Vision units
     if ! MK_WIN64_UNITS="$U" tools/winfpc.sh -vewn -s $x $f > build/win/prog-$b.log 2>&1; then bad="$bad $b"; fi
   done
   if [ -z "$bad" ]; then echo "wincheck: all $n other programs compile for win64"

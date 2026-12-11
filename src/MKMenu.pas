@@ -23,10 +23,11 @@ Program MKMenu;
 }
 
 Uses
-  Objects, Drivers, Views, Menus, Dialogs, App, Dos,
-  MKString, MKFile, MKGlobT, MKMenuCf, CfgBox, CfgList, CfgPal, MKKbd;
+  {$IFNDEF MKTUI}Objects, Drivers, Views, Menus, Dialogs, App,{$ENDIF} Dos,
+  MKString, MKFile, MKGlobT, MKMenuCf, CfgBox, CfgList, {$IFDEF MKTUI}MKMenuTui{$ELSE}CfgPal, MKKbd{$ENDIF};
 
 
+{$IFNDEF MKTUI}
 Const
   cmEditItem = 3100;
   cmInsertLine = 3101;
@@ -95,11 +96,7 @@ Type
     Procedure InitMenuBar; Virtual;
     Procedure InitStatusLine; Virtual;
     Procedure HandleEvent(Var Event: TEvent); Virtual;
-    Procedure StartFile;
     Procedure DoCommand(Cmd: Word);
-    Function  SaveChanges: Boolean;      {False = the sysop wants to stay}
-    Procedure LoadFile;
-    Function  SaveMenuFile: Boolean;
     Procedure Redraw;
     End;
 
@@ -181,121 +178,7 @@ Procedure MenuApp.Redraw;
   End;
 
 
-Function MenuApp.SaveMenuFile: Boolean;
-  {Asks for the name, saves.  False when it was not saved.}
-  Var
-    TmpStr: String;
-    Dest: String;
-
-  Begin
-  SaveMenuFile := False;
-  TmpStr := CurrFile;
-  If IsWild(TmpStr) Then
-    TmpStr := MenuDir(TmpStr);
-  If Not AskFileName('FileName: ', TmpStr) Then
-    Exit;
-  TmpStr := StripBoth(TmpStr, ' ');
-  If TmpStr = '' Then
-    Exit;
-  If Not HasExt(TmpStr) Then
-    TmpStr := TmpStr + '.mnu';
-  If Pos('/', TmpStr) = 0 Then
-    TmpStr := MenuDir(CurrFile) + TmpStr;  {no directory: next to the file being edited}
-  Dest := TmpStr;
-  If FileExist(Dest) And (Dest <> CurrFile) Then
-    If DoYesNo('[ Overwrite File ]', True) <> 1 Then
-      Exit;
-  If MenuSave(Dest) Then
-    Begin
-    CurrFile := Dest;
-    SaveMenuFile := True;
-    Redraw;
-    End
-  Else
-    MsgBox('Error saving ' + Dest);
-  End;
-
-
-Function MenuApp.SaveChanges: Boolean;
-  Begin
-  SaveChanges := True;
-  If Modified Then
-    Case DoYesNo('[ Save Changes ]', True) Of
-      1: If Not SaveMenuFile Then
-           SaveChanges := False;
-      0: SaveChanges := False;
-      End;
-  End;
-
-
-Procedure MenuApp.LoadFile;
-  Var
-    TmpName: String;
-
-  Begin
-  If Not SaveChanges Then
-    Exit;
-  TmpName := MenuDir(CurrFile) + '*.mnu';
-  If AskFileName('FileName: ', TmpName) Then
-    Begin
-    TmpName := StripBoth(TmpName, ' ');
-    If (Pos('/', TmpName) = 0) And (Not IsWild(TmpName)) Then
-      TmpName := MenuDir(CurrFile) + TmpName;
-    If IsWild(TmpName) Then
-      Begin
-      If Not PickMenuFile(TmpName, TmpName) Then
-        TmpName := '';
-      End;
-    If TmpName <> '' Then
-      Begin
-      If FileExist(TmpName) Then
-        Begin
-        CurrFile := TmpName;
-        If Not MenuLoad(CurrFile) Then
-          MsgBox('Error reading ' + CurrFile);
-        End
-      Else
-        MsgBox('File not found: ' + TmpName);
-      End;
-    End;
-  Redraw;
-  End;
-
-
-Procedure MenuApp.StartFile;
-  {The file named on the command line, or a list of the menus to choose from}
-  Var
-    TmpStr: String;
-
-  Begin
-  If ParamCount > 0 Then
-    Begin
-    CurrFile := ParamStr(1);
-    If Not HasExt(CurrFile) Then
-      CurrFile := CurrFile + '.mnu';
-    If FileExist(CurrFile) Then
-      CurrFile := FExpand(CurrFile)
-    Else If Pos('/', CurrFile) = 0 Then
-      CurrFile := MenuPath + CurrFile;
-    End
-  Else
-    Begin
-    TmpStr := MenuPath + '*.mnu';
-    If Not PickMenuFile(TmpStr, CurrFile) Then
-      CurrFile := MenuPath + 'new.mnu';      {nothing chosen: a new menu}
-    End;
-  If FileExist(CurrFile) Then
-    Begin
-    If Not MenuLoad(CurrFile) Then
-      MsgBox('Error reading ' + CurrFile);
-    End
-  Else
-    Begin
-    FillChar(MA, SizeOf(MA), 0);
-    Modified := False;
-    End;
-  Redraw;
-  End;
+{$I MKMenuEdC.Inc}
 
 
 Procedure MenuApp.DoCommand(Cmd: Word);
@@ -330,8 +213,16 @@ Procedure MenuApp.DoCommand(Cmd: Word);
       Modified := True;
       List^.DrawView;
       End;
-    cmLoadMenu: LoadFile;
-    cmSaveMenu: If SaveMenuFile Then;
+    cmLoadMenu:
+      Begin
+      LoadFile;
+      Redraw;
+      End;
+    cmSaveMenu:
+      Begin
+      If SaveMenuFile Then;
+      Redraw;
+      End;
     cmClearMenu:
       Begin
       If SaveChanges Then
@@ -405,18 +296,27 @@ Procedure MenuApp.HandleEvent(Var Event: TEvent);
   End;
 
 
+{$ENDIF}
+
+{$IFNDEF MKTUI}
 Var
   A: MenuApp;
+{$ENDIF}
 
 Begin
 InitMenuEditor;
 Modified := False;
+{$IFDEF MKTUI}
+RunMenuTui;
+{$ELSE}
 InstallKeyboard;                       {Esc and the Ctrl keys work}
 MaroonOn;
 A.Init;
-A.StartFile;
+StartFile;
+A.Redraw;
 A.Run;
 A.Done;
 MaroonOff;
+{$ENDIF}
 DoneMenuEditor;
 End.

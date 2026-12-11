@@ -18,7 +18,7 @@ The old branch stays until the last program is converted; then the F.Inc files a
 | mkconfig | on mktui (tests: cfgedittest, fileechoedittest, eventsedittest, mailertest, pwlogintest) |
 | mkusered | on mktui (usertest.py); the shell is MKUserTui.pas, the record lines MKUserEdC.Inc are shared with the Free Vision shell |
 | mkqwkcfg | on mktui (qwkcfgtest.py); the shell is MKQwkTui.pas |
-| mkmenu | to do |
+| mkmenu | on mktui (menutest.py); the shell is MKMenuTui.pas, saving and loading MKMenuEdC.Inc are shared. MKCONFIG_SCREEN (CfgPal) is Free Vision only |
 | mkdraw | to do |
 
 ## Differences for the user (mkconfig)
