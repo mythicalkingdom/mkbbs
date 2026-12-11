@@ -69,7 +69,7 @@ mkdir -p build/tui                       # mkconfig is built on mktui (-dMKTUI):
 fpc -B -dMKTUI -Fu"$MKTUI/src" -Fi"$MKTUI/src" -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild/tui -vew -omkconfig src/MKConfig.pas
 fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkread src/MKRead.pas
 fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkmenu src/MKMenu.pas
-fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkusered src/MKUserEd.pas
+fpc -B -dMKTUI -Fu"$MKTUI/src" -Fi"$MKTUI/src" -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild/tui -vew -omkusered src/MKUserEd.pas
 fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkpwconv src/MKPwConv.pas
 fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkfreq src/MKFreq.pas
 fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkevents src/MKEvents.pas

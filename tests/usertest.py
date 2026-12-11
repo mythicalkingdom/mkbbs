@@ -65,7 +65,7 @@ if os.path.exists(pw):
     s = run()
     check('a locked account is marked [LOCKED]', '[LOCKED]' in s and 'wrong in a row: 5' in s)
     s = run('\r')
-    check('the edit form has Locked: checked for it', 'Locked:  [X]' in s, [l for l in s.split('\n') if 'ocked' in l])
+    check('the edit form has Locked: checked for it', 'Locked:  [x]' in s, [l for l in s.split('\n') if 'ocked' in l])
     subprocess.run([pw, 'Mark May', '0', '0', '0', '0'], env=e, capture_output=True, text=True)
 
 # edit the handle of user 0 (Tab: Password, Handle), OK; a new program sees it
@@ -118,7 +118,7 @@ check('a new user has first call, last call and new files date of today (%s)' % 
       ('First Called: %s' % today) in s and ('Last Called: %s' % today) in s and ('New Files Date: %s' % today) in s, s[:900])
 
 # a template and validate with it: template 1 gives security 77
-run('\x1bc', '77', '\r')
+run('\x1bc', '\x15', '77', '\r')
 s = run('v', '1', 'n', '\r', '\x1b')
 check('Validate with template 1: security 77', 'Security: 77' in s)
 s = run()

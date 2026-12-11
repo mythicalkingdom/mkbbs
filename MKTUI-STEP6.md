@@ -16,7 +16,7 @@ The old branch stays until the last program is converted; then the F.Inc files a
 | Program | State |
 |---|---|
 | mkconfig | on mktui (tests: cfgedittest, fileechoedittest, eventsedittest, mailertest, pwlogintest) |
-| mkusered | to do (usertest.py) |
+| mkusered | on mktui (usertest.py); the shell is MKUserTui.pas, the record lines MKUserEdC.Inc are shared with the Free Vision shell |
 | mkqwkcfg | to do (qwkcfgtest.py) |
 | mkmenu | to do |
 | mkdraw | to do |
