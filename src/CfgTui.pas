@@ -22,6 +22,7 @@ Procedure CfgTuiClose;
 { the text of the BBS files is CP437 (or plain ASCII), the screen is UTF-8 }
 Function  CfgToUi(Const S: ShortString): String;
 Function  CfgFromUi(Const S: String): ShortString;
+Function  CfgCellText(Ch: Byte): String;      {the UTF-8 of one CP437 character as the screen shows it (the control codes 0..31 and 127 have the symbols of the IBM PC)}
 
 Implementation
 
@@ -54,6 +55,23 @@ Procedure CfgTuiClose;
   CfgUi := Nil;
   CfgScreen.Free;
   CfgScreen := Nil;
+  End;
+
+
+Const
+  LowGlyphs: Array[0..31] Of Word = (
+    $0020, $263A, $263B, $2665, $2666, $2663, $2660, $2022, $25D8, $25CB, $25D9, $2642, $2640, $266A, $266B, $263C,
+    $25BA, $25C4, $2195, $203C, $00B6, $00A7, $25AC, $21A8, $2191, $2193, $2192, $2190, $221F, $2194, $25B2, $25BC);
+
+
+Function CfgCellText(Ch: Byte): String;
+  Begin
+  If Ch < 32 Then
+    CfgCellText := TuiEncode(LowGlyphs[Ch])
+  Else If Ch = 127 Then
+    CfgCellText := TuiEncode($2302)
+  Else
+    CfgCellText := Cp437ToUtf8(Ch);
   End;
 
 

@@ -23,11 +23,6 @@ Implementation
 
 Uses SysUtils, TuiCell, TuiKeys, TuiScreen, TuiTheme, TuiAttr, TuiUi, CfgTui, MKCp437, MKVCrt, MKDrawSt, MKDrawCf;
 
-Const
-  LowGlyphs: Array[0..31] Of Word = (
-    $0020, $263A, $263B, $2665, $2666, $2663, $2660, $2022, $25D8, $25CB, $25D9, $2642, $2640, $266A, $266B, $263C,
-    $25BA, $25C4, $2195, $203C, $00B6, $00A7, $25AC, $21A8, $2191, $2193, $2192, $2190, $221F, $2194, $25B2, $25BC);
-
 Type
   TDrawBase = Class
     Procedure Draw;
@@ -35,17 +30,6 @@ Type
 
 Var
   Base: TDrawBase;
-
-
-Function CellText(Ch: Byte): String;
-  Begin
-  If Ch < 32 Then
-    CellText := TuiEncode(LowGlyphs[Ch])
-  Else If Ch = 127 Then
-    CellText := TuiEncode($2302)
-  Else
-    CellText := Cp437ToUtf8(Ch);
-  End;
 
 
 Procedure PutAttr(S: TTuiScreen; X, Y: Integer; Const T: String; Attr: Byte);
@@ -76,7 +60,7 @@ Procedure TDrawBase.Draw;
   PutAttr(S, 0, 0, TuiTextCut(T, ScrW), W);
   If (StatusMsg = '') And (DrawSet >= 1) And (DrawSet <= 4) Then
     For I := 1 To 6 Do
-      PutAttr(S, 46 + I, 0, CellText(Ord(ExtChars[DrawSet][I])), W);
+      PutAttr(S, 46 + I, 0, CfgCellText(Ord(ExtChars[DrawSet][I])), W);
   PutAttr(S, 0, 1, StringOfChar(' ', ScrW), W);
   Str(WhereX: 3, N);
   T := '(' + N + ',';
@@ -95,15 +79,15 @@ Procedure TDrawBase.Draw;
     Str(I, N);
     PutAttr(S, 35 + (I - 1) * 4, 1, N + '=', W);
     If I = 10 Then
-      PutAttr(S, 74, 1, CellText(Ord(ExtChars[CurrSet][I])), W)
+      PutAttr(S, 74, 1, CfgCellText(Ord(ExtChars[CurrSet][I])), W)
     Else
-      PutAttr(S, 33 + I * 4, 1, CellText(Ord(ExtChars[CurrSet][I])), W);
+      PutAttr(S, 33 + I * 4, 1, CfgCellText(Ord(ExtChars[CurrSet][I])), W);
     End;
   For Y := 0 To ScrH - 1 Do
     For X := 0 To ScrW - 1 Do
       Begin
       I := VScreen^[Y * VCols + X];
-      PutAttr(S, X, Y + 2, CellText(I And $FF), I Shr 8);
+      PutAttr(S, X, Y + 2, CfgCellText(I And $FF), I Shr 8);
       End;
   S.SetCursor(WhereX - 1, WhereY + 1, True);
   End;

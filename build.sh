@@ -67,7 +67,7 @@ fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omklisten 
 fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkmon src/MKMon.pas
 mkdir -p build/tui                       # mkconfig is built on mktui (-dMKTUI): its units are in a folder of their own, the other programs still use the Free Vision ones
 fpc -B -dMKTUI -Fu"$MKTUI/src" -Fi"$MKTUI/src" -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild/tui -vew -omkconfig src/MKConfig.pas
-fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkread src/MKRead.pas
+fpc -B -dMKTUI $HOSTFLAGS -Fu"$MKTUI/src" -Fi"$MKTUI/src" -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild/tui -vew -omkread src/MKRead.pas
 fpc -B -dMKTUI -Fu"$MKTUI/src" -Fi"$MKTUI/src" -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild/tui -vew -omkmenu src/MKMenu.pas
 fpc -B -dMKTUI -Fu"$MKTUI/src" -Fi"$MKTUI/src" -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild/tui -vew -omkusered src/MKUserEd.pas
 fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkpwconv src/MKPwConv.pas
@@ -111,7 +111,7 @@ fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -Fu"$MKTUI/src" -Fi"$MKTUI/src" -F
 fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -obuild/pkttest tests/pkttest.pas 2>&1 | grep -E "Error|Fatal" || true
 for t in tosssetup tossdump tossmake tosscfg qwkmsgtest netsetup prottest clienttest clientxfer scripttest postmsg useradd setlr pwdtest pwusertest pwstate eventtest hubexectest hubreplayunit; do fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -o$t tests/$t.pas 2>&1 | grep -E "Error|Fatal" || true; done
 if [ "$1" = "--build-only" ]; then touch build/.built; exit 0; fi   # make / make install
-for t in smoke mertest merstress comtest dupetest doortest stdtest opentest fdtest proctest spawntest syntest wctest wc2test teltest wstest fakemk listentest charsettest pipetest extcolortest mkdraw8test; do
+for t in smoke mertest merstress comtest dupetest doortest stdtest opentest fdtest proctest spawntest syntest wctest wc2test teltest wstest fakemk listentest charsettest pipetest extcolortest mkdraw8test memotest; do
   fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -Fu"$MKTUI/src" -Fi"$MKTUI/src" -FEbuild -FUbuild -vew tests/$t.pas
 done
 mkdir -p build/work
@@ -172,6 +172,7 @@ build/teltest | grep -E "FAIL|failures"
 (cd build/work && ../pipetest) | grep -E "FAIL|failures"
 (cd build/work && ../extcolortest) | grep -E "FAIL|failures"
 build/mkdraw8test | grep -E "FAIL|failures"
+build/memotest build/work | grep -E "FAIL|failures"
 build/wstest | grep -E "FAIL|failures"
 build/listentest build/mklisten build/fakemk build/work 2>&1 | grep -E "^(FAIL|failures)"
 par_2() {

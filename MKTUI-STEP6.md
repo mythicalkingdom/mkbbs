@@ -20,6 +20,7 @@ The old branch stays until the last program is converted; then the F.Inc files a
 | mkqwkcfg | on mktui (qwkcfgtest.py); the shell is MKQwkTui.pas |
 | mkmenu | on mktui (menutest.py); the shell is MKMenuTui.pas, saving and loading MKMenuEdC.Inc are shared. MKCONFIG_SCREEN (CfgPal) is Free Vision only |
 | mkdraw | on mktui (drawtest.py); the screen is MKDrawTui.pas, the shared state MKDrawSt.pas |
+| mkread | on mktui (readtest.py, memotest.pas); the screen and editor shell is MKReadTui.pas, the editor engine MKMemo.pas, the commands MKReadCm.Inc |
 
 ## Differences for the user (mkconfig)
 

@@ -14,11 +14,11 @@ Program MKRead;
 }
 
 Uses
-  Dos, Objects, Drivers, Views, Dialogs, Menus, App, Editors, StdDlg,
+  Dos, {$IFNDEF MKTUI}Objects, Drivers, Views, Dialogs, Menus, App, Editors, StdDlg,{$ENDIF}
   MKVCrt, MKString, MKFile, MKCfgAbs, MKRCfgRA, MKCfgSB, MKCfgQB, MKRCfgMK, MKCfgNew,
   MKCfgTxt, MKGlobT, MKMsgAbs, MKOpen, MKRCfgEz, MKMsgHud, MKMsgEzy, MKMsgJam,
   MKRCfgR2, MKReadCf, MKMisc, MKDos, HdrEnt, MKEnter, QuoteCvt, MkTagLn,
-  MKAvatar, MKRBan, MKReadO, MKKbd, CfgBox, CfgList;
+  MKAvatar, MKRBan, MKReadO, {$IFDEF MKTUI}MKReadTui{$ELSE}MKKbd{$ENDIF}, CfgBox, CfgList;
 
 Const
   TempName = 'msgtmp.mk';
@@ -26,6 +26,7 @@ Const
   NumTxtLines = 16;
 
 
+{$IFNDEF MKTUI}
 {------------------------------------------------ the screen on the desktop}
 
 Type
@@ -63,6 +64,7 @@ Procedure ScreenView.Draw;
     WriteLine(0, Y, Size.X, 1, B);
     End;
   End;
+{$ENDIF}
 
 
 Function DeTab(S: String; TabSize: Byte): String;
@@ -86,6 +88,7 @@ Function DeTab(S: String; TabSize: Byte): String;
   End;
 
 
+{$IFNDEF MKTUI}
 Procedure Refresh;
   {Show what has been drawn on the virtual screen}
   Begin
@@ -94,6 +97,7 @@ Procedure Refresh;
   If AnsiV <> Nil Then
     AnsiV^.DrawView;
   End;
+{$ENDIF}
 
 Const
   MaxLines = 300;
@@ -1354,6 +1358,13 @@ Procedure DoNewPickArea(Var NewArea: Word);
 
 {------------------------------------------------ the Ansi view and splash screen}
 
+{$IFNDEF MKTUI}
+Function AnsiOpen: Boolean;
+  Begin
+  AnsiOpen := AnsiV <> Nil;
+  End;
+
+
 Procedure InitAnsiWindow;
   {Full screen view of the virtual screen; the message screen is kept}
   Var
@@ -1381,6 +1392,7 @@ Procedure FinishAnsiWindow;
     AnsiV := Nil;
     End;
   End;
+{$ENDIF}
 
 
 Procedure DisplayAnsiWindow;
@@ -1391,7 +1403,7 @@ Procedure DisplayAnsiWindow;
     AnsiDelay: LongInt;
 
   Begin
-  If AnsiV <> Nil Then
+  If AnsiOpen Then
     Begin
     If CfgRec.AnsiBaud <> 0 Then
       AnsiDelay := 10000 Div CfgRec.AnsiBaud
@@ -1426,6 +1438,7 @@ Procedure DisplayAnsiWindow;
   End;
 
 
+{$IFNDEF MKTUI}
 Procedure WaitAnsiKey;
   {Wait for a key or a click on the Ansi view}
   Var
@@ -1438,6 +1451,7 @@ Procedure WaitAnsiKey;
       Application^.Idle;
   Until (E.What = evKeyDown) Or (E.What = evMouseDown);
   End;
+{$ENDIF}
 
 
 Procedure InitMsgWindow;
@@ -1491,6 +1505,56 @@ Const
 Var
   EditArea: Word;                      {area the message in the editor is for}
 
+Function EditQuoteStr: String;
+  {The quote string of the settings with @ replaced by the initials of the person
+   the message is to, as when a reply is started}
+  Var
+    Q, T: String;
+    i: Word;
+
+  Begin
+  Q := '';
+  T := CfgRec.QuoteStr;
+  For i := 1 To Length(T) Do
+    If T[i] <> '@' Then
+      Q := Q + T[i]
+    Else
+      Begin
+      If WordCount(MsgHdrInfo.MsgTo) > 0 Then
+        Q := Q + Copy(ExtractWord(MsgHdrInfo.MsgTo, 1), 1, 1);
+      If WordCount(MsgHdrInfo.MsgTo) > 1 Then
+        Q := Q + Copy(ExtractWord(MsgHdrInfo.MsgTo, 2), 1, 1);
+      If WordCount(MsgHdrInfo.MsgTo) > 2 Then
+        Q := Q + Copy(ExtractWord(MsgHdrInfo.MsgTo, 3), 1, 1);
+      End;
+  EditQuoteStr := StripTrail(Q, ' ');
+  End;
+
+
+Function EditHint: String;
+  {the line of the status line while a message is edited}
+  Var
+    T: String;
+
+  Begin
+  If MsgHdrInfo.RefNum = 0 Then
+    T := 'Message to ' + MsgHdrInfo.MsgTo + ' in ' + MsgName(EditArea)
+  Else
+    T := 'Replying to ' + MsgHdrInfo.MsgTo + ' in ' + MsgName(EditArea);
+  If CfgRec.Taglines Then
+    T := Copy(T, 1, 36) + '  ' + Copy(GetNextTag(CfgRec.NextTag), 1, 30);
+  EditHint := T;
+  End;
+
+
+{$IFDEF MKTUI}
+Procedure EditMessageText(FN: String);
+  {Esc (or F10) leaves the editor and asks whether to save a changed text.  Text wraps at column 72; Alt-Q / Alt-U quote / unquote the selection or the line;
+   Alt-S selects the next tagline, Alt-T edits the taglines, F1 helps.  (MKMemo is the text, MKReadTui the screen.)}
+  Begin
+  MemoEditFile(FN, TTagProc(@DoTagPick), TPlainProc(@EditHelp), TTextFn(@EditQuoteStr), TTextFn(@EditHint));
+  End;
+{$ELSE}
 Type
   PMsgEditor = ^MsgEditor;
   MsgEditor = Object(TFileEditor)
@@ -1533,32 +1597,6 @@ Function ColumnOf(E: PMsgEditor; LS, P: LongInt): LongInt;
     Inc(LS);
     End;
   ColumnOf := C;
-  End;
-
-
-Function EditQuoteStr: String;
-  {The quote string of the settings with @ replaced by the initials of the person
-   the message is to, as when a reply is started}
-  Var
-    Q, T: String;
-    i: Word;
-
-  Begin
-  Q := '';
-  T := CfgRec.QuoteStr;
-  For i := 1 To Length(T) Do
-    If T[i] <> '@' Then
-      Q := Q + T[i]
-    Else
-      Begin
-      If WordCount(MsgHdrInfo.MsgTo) > 0 Then
-        Q := Q + Copy(ExtractWord(MsgHdrInfo.MsgTo, 1), 1, 1);
-      If WordCount(MsgHdrInfo.MsgTo) > 1 Then
-        Q := Q + Copy(ExtractWord(MsgHdrInfo.MsgTo, 2), 1, 1);
-      If WordCount(MsgHdrInfo.MsgTo) > 2 Then
-        Q := Q + Copy(ExtractWord(MsgHdrInfo.MsgTo, 3), 1, 1);
-      End;
-  EditQuoteStr := StripTrail(Q, ' ');
   End;
 
 
@@ -1790,6 +1828,7 @@ Procedure EditMessageText(FN: String);
     Dispose(W, Done);
     End;
   End;
+{$ENDIF}
 
 
 Procedure DoMsgExport(Var MsgOut: AbsMsgPtr; Var OutFile: Text);
@@ -2622,46 +2661,18 @@ Procedure LoadCfg;
 
 {------------------------------------------------ commands}
 
-Const
-  cmArea = 3000;
-  cmPrior = 3001;
-  cmNext = 3002;
-  cmExport = 3003;
-  cmReply = 3004;
-  cmEnterMsg = 3005;
-  cmPgDn = 3006;
-  cmPgUp = 3007;
-  cmConfig = 3008;
-  cmJump = 3009;
-  cmDelete = 3010;
-  cmView = 3011;
-  cmLineUp = 3012;
-  cmLineDn = 3013;
-  cmYours = 3014;
-  cmQuitMk = 3015;
-  cmRcvdToggle = 3016;
-  cmForwardMsg = 3017;
-  cmResortMsgs = 3018;
-  cmGrabTagline = 3019;
-  cmEditTags = 3020;
-  cmSelectTag = 3021;
-  cmKludge = 3022;
-  cmReEdit = 3023;
-  cmOrigMsg = 3024;
-  cmReplyMsg = 3025;
-  cmPrintMsg = 3026;
-  cmFirstMsg = 3027;
-  cmLastMsg = 3028;
-  cmMkHelp = 3029;
+{$I MKReadCm.Inc}
 
+Var
+  Quitting: Boolean;                   {the sysop has chosen Quit}
+
+{$IFNDEF MKTUI}
 Type
   MkrApp = Object(TApplication)
     Constructor Init;
     Procedure InitMenuBar; Virtual;
     Procedure InitStatusLine; Virtual;
     Procedure HandleEvent(Var Event: TEvent); Virtual;
-    Procedure DoCommand(Cmd: Word);
-    Procedure Startup;
     End;
 
   PMkrStatus = ^MkrStatus;
@@ -2762,9 +2773,10 @@ Procedure MkrApp.InitStatusLine;
       NewStatusKey('~Alt-X~ Quit', kbAltX, cmQuitMk, Nil))),
     Nil))));
   End;
+{$ENDIF}
 
 
-Procedure MkrApp.DoCommand(Cmd: Word);
+Procedure DoCommand(Cmd: Word);
   Var
     WasLocal: Boolean;
     i: Word;
@@ -2855,7 +2867,12 @@ Procedure MkrApp.DoCommand(Cmd: Word);
     cmYours: DoYours;
     cmQuitMk:
       If DoYesNo('[ Exit Program ]', True) = 1 Then
-        EndModal(cmQuit);
+        Begin
+        Quitting := True;
+{$IFNDEF MKTUI}
+        Application^.EndModal(cmQuit);
+{$ENDIF}
+        End;
     cmRcvdToggle:
       If (Not BadArea) And (NumInList > 0) Then
         Begin
@@ -2930,6 +2947,7 @@ Procedure MkrApp.DoCommand(Cmd: Word);
   End;
 
 
+{$IFNDEF MKTUI}
 Procedure MkrApp.HandleEvent(Var Event: TEvent);
   Var
     Cmd: Word;
@@ -3000,9 +3018,10 @@ Procedure MkrApp.HandleEvent(Var Event: TEvent);
       End;
     End;
   End;
+{$ENDIF}
 
 
-Procedure MkrApp.Startup;
+Procedure Startup;
   Var
     BBSName: String;
 
@@ -3078,8 +3097,10 @@ Procedure MkrApp.Startup;
 
 {------------------------------------------------ the program}
 
+{$IFNDEF MKTUI}
 Var
   Reader: MkrApp;
+{$ENDIF}
 
 Begin
 DoingYours := False;
@@ -3124,14 +3145,33 @@ If Config^.GetError <> 0 Then
   WriteLn(StdErr, 'Error #', Config^.GetError);
   Halt(10);
   End;
+Quitting := False;
+{$IFDEF MKTUI}
+If Not ReadTuiOpen Then
+  Begin
+  WriteLn(StdErr, 'MKRead needs a terminal');
+  Halt(2);
+  End;
+Startup;
+While Not Quitting Do
+  Begin
+  i := ReadMainCmd;
+  If i <> 0 Then
+    DoCommand(i)
+  Else If ReadTuiGone Then
+    Quitting := True;
+  End;
+ReadTuiClose;
+{$ELSE}
 Scr := Nil;
 AnsiV := Nil;
 InstallKeyboard;                       {Esc and the Ctrl keys work}
 EditorDialog := StdEditorDialog;     {the editor's own "save changes?" and error boxes}
 Reader.Init;
-Reader.Startup;
+Startup;
 Reader.Run;
 Reader.Done;
+{$ENDIF}
 Dispose(MsgBuffer);
 CloseArea;
 If CfgRec.LocalLast Then
