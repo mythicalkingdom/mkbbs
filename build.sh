@@ -102,7 +102,7 @@ fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omktoss sr
 fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkhatch src/MKHatch.pas
 fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkbbsssh src/MKBbsSsh.pas
 fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkqwk src/MKQwk.pas
-fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkqwkcfg src/MKQwkCfg.pas
+fpc -B -dMKTUI -Fu"$MKTUI/src" -Fi"$MKTUI/src" -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild/tui -vew -omkqwkcfg src/MKQwkCfg.pas
 fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkcat src/MKCat.pas
 fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkdraw src/MKDraw.pas
 fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -Fu"$MKTUI/src" -Fi"$MKTUI/src" -FEbuild -FUbuild -vew -omkdraw8 src/MKDraw8.pas

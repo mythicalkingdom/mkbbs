@@ -39,7 +39,7 @@ def run(*keys):
 
 
 # a new config.mko: defaults, the board id typed, saved
-out = run('\x1bm', 'm', 'ZED', '\r', '\x1bx', 'y')
+out = run('\x1bm', 'm', '\x15', 'ZED', '\r', '\x1bx', 'y')
 c = ra + '/config.mko'
 check('config.mko is made', os.path.exists(c))
 d = open(c, 'rb').read() if os.path.exists(c) else b''

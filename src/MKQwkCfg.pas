@@ -11,9 +11,10 @@ Program MKQwkCfg;
 }
 
 Uses
-  Objects, Drivers, Views, Menus, App, MsgBox,
-  MKString, MKCfgAbs, MKGlobT, MKQwkG, CfgQwk, CfgPal, MKKbd;
+  {$IFNDEF MKTUI}Objects, Drivers, Views, Menus, App, MsgBox,{$ENDIF}
+  MKString, MKCfgAbs, MKGlobT, MKQwkG, CfgQwk, {$IFDEF MKTUI}MKQwkTui{$ELSE}CfgPal, MKKbd{$ENDIF};
 
+{$IFNDEF MKTUI}
 Const
   cmMain = 1000;
   cmConfs = 1001;
@@ -111,8 +112,13 @@ Procedure QApp.HandleEvent(Var Event: TEvent);
   End;
 
 
+{$ENDIF}
+
 Var
+{$IFNDEF MKTUI}
   A: QApp;
+{$ENDIF}
+  Chosen: Word;
   Loaded: Boolean;
 
 Begin
@@ -129,13 +135,18 @@ If Not Loaded Then
   WriteLn('No config.mko found: it is made with defaults')
 Else
   QwkFixPaths;
+{$IFDEF MKTUI}
+Chosen := RunQwkTui;
+{$ELSE}
 InstallKeyboard;
 MaroonOn;
 A.Init;
 A.Run;
 A.Done;
 MaroonOff;                             {after the video is closed: the screen is given back}
-If A.Chosen = 1 Then
+Chosen := A.Chosen;
+{$ENDIF}
+If Chosen = 1 Then
   Begin
   If SaveQwkCfg Then
     WriteLn('config.mko saved')
