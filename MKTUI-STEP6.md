@@ -22,7 +22,7 @@ The multi-line editor engine of mkread is `TuiMemo` in mktui (v0.0.4).
 
 ## Differences for the user (mkconfig)
 
-- Enter in a form field = OK; Tab / Shift-Tab / Up / Down move between fields.
+- A form: Enter goes to the next field (on OK it accepts); Ctrl+S or F10 accepts from any field; Esc asks before discarding changes (mktui v0.0.6). Tab / Shift-Tab / Up / Down move between fields.
 - Choice fields change with Left/Right/Space/+/-.
 - Typing appends to a field (no select-all); Ctrl-U clears it.
 - Menus are flat (no sub-menus): General, Security, Messages, Fast Options, Files, Events, Chat, EchoMail, Quit.
