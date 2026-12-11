@@ -30,6 +30,7 @@ password, script, SSH user and a note.  The password and login name are what **A
 Dialing directory keys: Enter dial, A add, E edit, D delete, F or / find, S sort (name / last call), **Space mark, M multi-dial**, P password, F1 help,
 Esc menu, Q or Alt-X leave.  Multi-dial tries the marked systems (or the selected one: a redial) in turn, with a pause (`-w`, 5 seconds) and a number of
 rounds (`-r`, 3), showing why each try failed, until one answers; Esc stops.
+The form of a system (A, E) is a window of fields: Tab / Shift-Tab and Up / Down move, Left / Right / Space change a choice, Alt and the underlined letter jump to a field, **Enter saves**, Esc gives up; a missing name or host or a port outside 1 to 65535 is refused with a message.  (Until 2026-12 the form was Enter = next field, F10 = save.)
 
 ## During a call
 

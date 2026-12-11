@@ -105,7 +105,7 @@ fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkqwkcfg 
 fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkcat src/MKCat.pas
 fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkdraw src/MKDraw.pas
 fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -Fu"$MKTUI/src" -Fi"$MKTUI/src" -FEbuild -FUbuild -vew -omkdraw8 src/MKDraw8.pas
-fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkconnect src/MKConnect.pas
+fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -Fu"$MKTUI/src" -Fi"$MKTUI/src" -FEbuild -FUbuild -vew -omkconnect src/MKConnect.pas
 # tosstest needs it (a clean build directory has none yet)
 fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -obuild/pkttest tests/pkttest.pas 2>&1 | grep -E "Error|Fatal" || true
 for t in tosssetup tossdump tossmake tosscfg qwkmsgtest netsetup prottest clienttest clientxfer scripttest postmsg useradd setlr pwdtest pwusertest pwstate eventtest hubexectest hubreplayunit; do fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -o$t tests/$t.pas 2>&1 | grep -E "Error|Fatal" || true; done

@@ -42,7 +42,7 @@ Function RunCall(Var EIn: TConnEntry; Const OIn: TCallOpts; Out MsgOut: String):
 
 Implementation
 
-Uses MKFile, MKFdIO, MKSignal, MKPlat, SysUtils, {$IFDEF UNIX}BaseUnix, Termio, ctypes, {$ENDIF}Classes, MKComAbs, MKComClient, MKComFd, MKComTelnet, MKCp437, MKSgr, MKTuiCp, MKProt, MKVideo, MKHubScr;
+Uses MKFile, MKFdIO, MKSignal, MKPlat, SysUtils, {$IFDEF UNIX}BaseUnix, Termio, ctypes, {$ENDIF}Classes, MKComAbs, MKComClient, MKComFd, MKComTelnet, MKCp437, MKSgr, TuiCell, MKProt, MKVideo, MKHubScr;
 
 {$IFDEF UNIX}
 { the pseudo terminal functions of the C library }
@@ -148,11 +148,7 @@ Function Guarded(Const T: String; W: Integer): String;
 
   Begin
   L := T;
-  If Utf8Len(L) > W Then
-    L := Copy(L, 1, W);
-  While Utf8Len(L) < W Do
-    L := L + ' ';
-  Result := L;
+  Result := TuiTextPad(L, W);
   End;
 
 
@@ -492,13 +488,14 @@ Var
       Dec(U8Need);
       If U8Need = 0 Then
         Begin
-        K := Utf8Decode(@U8[1], Length(U8), Cp);
-        If K = 0 Then
+        K := 1;
+        Cp := TuiDecode(U8, K);
+        If (Cp = $FFFD) Or (Cp > 65535) Then
           Sys('?')
         Else
           Begin
-          K := UniToCp437(Cp);
-          If K < 0 Then Sys('?') Else Sys(Chr(K));
+          K := Utf8ToCp437(Cp);
+          If K = 0 Then Sys('?') Else Sys(Chr(K));
           End;
         U8 := '';
         End;
