@@ -280,8 +280,8 @@ check('Alt-Z clears an area (after the question): the first row of the box is bl
 # ---------------------------------------------------------------- the help dialog fits on the desktop
 s.keys(ALT('h'), wait=0.5)
 txt = [t.row(y) for y in range(25)]
-check('Alt-H: the whole help shows (first and last lines, and the OK button)',
-      any('Alt-A  Color' in r for r in txt) and any('Alt-Z  Zap' in r for r in txt) and any('OK' in r for r in txt),
+check('Alt-H: the whole help shows (first and last lines, no line cut)',
+      any('Alt-A  Color' in r for r in txt) and any('Alt-Z  Zap/clear area' in r for r in txt) and any('set 11-15' in r for r in txt),
       [r.strip() for r in txt if r.strip()][:3])
 s.keys(ENTER)
 

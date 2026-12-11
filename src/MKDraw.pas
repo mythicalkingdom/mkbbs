@@ -37,37 +37,15 @@ Program MKDraw;
 }
 
 Uses
-  Objects, Drivers, Views, Dialogs, App, Dos, MKPlat,
+  {$IFNDEF MKTUI}Objects, Drivers, Views, Dialogs, App,{$ENDIF} Dos, MKPlat,
   MKString, MKFile, MKVCrt, MKAvatar, MKSgr,
-  MKDrawCf, CfgBox, CfgList, CfgColor, CfgPal, MKKbd;
+  MKDrawSt, MKDrawCf, CfgBox, CfgList, CfgColor, {$IFDEF MKTUI}MKDrawTui{$ELSE}CfgPal, MKKbd{$ENDIF};
 
 
+{$IFNDEF MKTUI}
 Const
-  ScrW = 80;
-  ScrH = 23;
   WColor = $1F;                          {white on blue: the status lines}
-  BannerName = '  MKDraw v1.01 Copyright 1992,1995 by Mark May         Press Alt-H for Help';
-
-  {commands that are not in MKDrawCf}
-  ccQuit = 5001;
-  ccLeft = 5002;
-  ccRight = 5003;
-  ccUp = 5004;
-  ccDown = 5005;
-  ccHome = 5006;
-  ccEnd = 5007;
-  ccPgUp = 5008;
-  ccPgDn = 5009;
-  ccTab = 5010;
-  ccBackTab = 5011;
-  ccSelect = 5012;
-  ccBack = 5013;
-  ccDel = 5014;
-  ccIns = 5015;
-  ccChar = 5016;
-  ccMouseSel = 5017;
-  ccSlot = 5100;                         {+ 1..10: enter a special character}
-  ccSet = 5200;                          {+ 1..15: select a character set}
+{$ENDIF}
 
 
 Type
@@ -78,15 +56,12 @@ Type
 
 Var
   CurrFile: String;
-  InsertMode: Boolean;
-  DrawSet: Word;                         {1..4 a line set, 5 normal}
   LXL, LYL, LXH, LYH: Byte;              {the last area}
   UseGuard: Boolean;
-  StatusMsg: String;                     {what the top line says (the banner when empty)}
   SaveGuard: SgrGuardObj;
-  Finished: Boolean;
 
 
+{$IFNDEF MKTUI}
 {------------------------------------------------ the two views}
 
 Type
@@ -214,6 +189,7 @@ Procedure SetMsg(S: String);
   If Stat <> Nil Then
     Stat^.DrawView;
   End;
+{$ENDIF}
 
 
 {------------------------------------------------ the screen: cells}
@@ -372,6 +348,7 @@ Procedure PutDrawChar(X, Y: Integer; Going: Word);
   End;
 
 
+{$IFNDEF MKTUI}
 {------------------------------------------------ keys and mouse}
 
 Function KeyCommand(K: Word): Word;
@@ -473,6 +450,7 @@ Function ReadCmd(Var Ch: Char; Var MX, MY: Integer): Word;
       End;
   Until False;
   End;
+{$ENDIF}
 
 
 Function Upper1(Ch: Char): Char;
@@ -1352,24 +1330,24 @@ Procedure WriteStr(S: String);
 
 
 Procedure ShowHelp;
-  {18 lines at most: the dialog needs 5 more and the desktop is 23 rows}
+  {18 lines at most: the dialog needs 5 more and the desktop is 23 rows; no line is longer than 72 characters (a window is two columns narrower than a 80 column terminal and has a margin)}
   Begin
   ShowText('Command Keys for MKDraw',
-    'Alt-A  Color/attribute select      Alt-F1..F10  Select character set 1-10' + #13 +
-    'Alt-B  Blinking toggle             Ctrl-F1..F5  Select character set 11-15' + #13 +
-    'Alt-I  Intensity toggle            Alt-1..Alt-9 Select character set 1-9' + #13 +
-    'Alt-C  Copy area                   F1..F10      Enter special character' + #13 +
-    'Alt-D  Drawing mode                Home / End   Beginning / end of line' + #13 +
-    'Alt-E  Enclose in frame            PgUp / PgDn  Top / bottom of screen' + #13 +
-    'Alt-F  Attribute fill area         Arrow keys   Move the cursor (draws in drawing mode)' + #13 +
-    'Alt-G  Get extended character set  Tab          Next tab stop' + #13 +
-    'Alt-H  Help                        Del          Delete character' + #13 +
-    'Alt-L  Load screen                 Ins          Toggle insert mode' + #13 +
-    'Alt-M  Move area                   Bksp         Delete the character to the left' + #13 +
-    'Alt-P  Pick BBS code               Ctrl-A..Z    Enter that control code' + #13 +
-    'Alt-R  Reverse attribute           Esc          Fast menu: every command' + #13 +
-    'Alt-S  Save screen area            Right click  Esc' + #13 +
-    'Alt-T  Save the whole screen       Left click   Move the cursor' + #13 +
+    'Alt-A  Color/attribute select  Alt-F1..F10  Select character set 1-10' + #13 +
+    'Alt-B  Blinking toggle         Ctrl-F1..F5  Select character set 11-15' + #13 +
+    'Alt-I  Intensity toggle        Alt-1..Alt-9 Select character set 1-9' + #13 +
+    'Alt-C  Copy area               F1..F10      Enter special character' + #13 +
+    'Alt-D  Drawing mode            Home / End   Beginning / end of line' + #13 +
+    'Alt-E  Enclose in frame        PgUp / PgDn  Top / bottom of screen' + #13 +
+    'Alt-F  Attribute fill area     Arrow keys   Move; draws in drawing mode' + #13 +
+    'Alt-G  Get character set       Tab          Next tab stop' + #13 +
+    'Alt-H  Help                    Del          Delete character' + #13 +
+    'Alt-L  Load screen             Ins          Toggle insert mode' + #13 +
+    'Alt-M  Move area               Bksp         Delete char to the left' + #13 +
+    'Alt-P  Pick BBS code           Ctrl-A..Z    Enter that control code' + #13 +
+    'Alt-R  Reverse attribute       Esc          Fast menu: every command' + #13 +
+    'Alt-S  Save screen area        Right click  Esc' + #13 +
+    'Alt-T  Save the whole screen   Left click   Move the cursor' + #13 +
     'Alt-U  Color under cursor' + #13 +
     'Alt-V  Insert line   Alt-Y  Delete line' + #13 +
     'Alt-W  Double image   Alt-X  Exit   Alt-Z  Zap/clear area');
@@ -1478,6 +1456,7 @@ Procedure CmdProcess(Cmd: Word; Ch: Char; MX, MY: Integer);
   End;
 
 
+{$IFNDEF MKTUI}
 {------------------------------------------------ the application}
 
 Type
@@ -1495,11 +1474,14 @@ Procedure DrawApp.InitMenuBar;
 Procedure DrawApp.InitStatusLine;
   Begin
   End;
+{$ENDIF}
 
 
 Var
+{$IFNDEF MKTUI}
   A: DrawApp;
   R: TRect;
+{$ENDIF}
   Cmd: Word;
   Ch: Char;
   MX, MY: Integer;
@@ -1527,6 +1509,19 @@ For i := 1 To ParamCount Do
 MsgBoxTitle := 'MKDraw';
 LoadExtChars;
 InitCustCodes;
+{$IFDEF MKTUI}
+If Not DrawTuiOpen Then
+  Begin
+  WriteLn(StdErr, 'MKDraw needs a terminal');
+  Halt(2);
+  End;
+If (DrawTuiCols < ScrW) Or (DrawTuiRows < ScrH + 2) Then
+  Begin
+  DrawTuiClose;
+  WriteLn(StdErr, 'MKDraw needs a terminal of at least 80 x 25 characters');
+  Halt(2);
+  End;
+{$ELSE}
 InstallKeyboard;
 MaroonOn;
 A.Init;
@@ -1537,6 +1532,7 @@ If (ScreenWidth < ScrW) Or (ScreenHeight < ScrH + 2) Then
   WriteLn(StdErr, 'MKDraw needs a terminal of at least 80 x 25 characters');
   Halt(2);
   End;
+{$ENDIF}
 SetScreenSize(ScrW, ScrH);
 TextAttr := Cyan;
 ClrScr;
@@ -1547,6 +1543,7 @@ LYL := 1;
 LXH := 1;
 LYH := 1;
 StatusMsg := '';
+{$IFNDEF MKTUI}
 R.Assign(0, 0, ScrW, 2);
 Stat := New(PStatusView, Init(R));
 DeskTop^.Insert(Stat);
@@ -1556,6 +1553,7 @@ DeskTop^.Insert(Cv);
 Cv^.Select;
 Cv^.SetState(sfCursorVis, True);
 Cv^.SetState(sfCursorIns, True);          {a block}
+{$ENDIF}
 If Arg <> '' Then
   CurrFile := FExpand(Arg)
 Else
@@ -1581,11 +1579,17 @@ Repeat
   Cmd := ReadCmd(Ch, MX, MY);
   CmdProcess(Cmd, Ch, MX, MY);
 Until Finished;
+{$IFNDEF MKTUI}
 DeskTop^.Delete(Cv);
 DeskTop^.Delete(Stat);
 Dispose(Cv, Done);
 Dispose(Stat, Done);
+{$ENDIF}
 DoneCustCodes;
+{$IFDEF MKTUI}
+DrawTuiClose;
+{$ELSE}
 A.Done;
 MaroonOff;
+{$ENDIF}
 End.

@@ -104,7 +104,7 @@ fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkbbsssh 
 fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkqwk src/MKQwk.pas
 fpc -B -dMKTUI -Fu"$MKTUI/src" -Fi"$MKTUI/src" -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild/tui -vew -omkqwkcfg src/MKQwkCfg.pas
 fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkcat src/MKCat.pas
-fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkdraw src/MKDraw.pas
+fpc -B -dMKTUI -Fu"$MKTUI/src" -Fi"$MKTUI/src" -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild/tui -vew -omkdraw src/MKDraw.pas
 fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -Fu"$MKTUI/src" -Fi"$MKTUI/src" -FEbuild -FUbuild -vew -omkdraw8 src/MKDraw8.pas
 fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -Fu"$MKTUI/src" -Fi"$MKTUI/src" -FEbuild -FUbuild -vew -omkconnect src/MKConnect.pas
 # tosstest needs it (a clean build directory has none yet)

@@ -51,9 +51,44 @@ Function DoYesNo(Hdr: ShortString; DefChoice: Boolean): Word;
   End;
 
 
-Procedure MsgBox(Msg: ShortString);
+Function Wrapped(Const T: String; W: Integer): String;
+  {the text with a line feed at the last space before column W of each line (a word longer than W is left as it is)}
+  Var
+    I, Start, LastSp: Integer;
+    R: String;
   Begin
-  CfgUi.Message(CfgToUi(MsgBoxTitle), CfgToUi(Msg));
+  R := T;
+  Start := 1;
+  LastSp := 0;
+  I := 1;
+  While I <= Length(R) Do
+    Begin
+    If R[I] = #10 Then
+      Begin
+      Start := I + 1;
+      LastSp := 0;
+      End
+    Else If R[I] = ' ' Then
+      LastSp := I;
+    If (I - Start + 1 > W) And (LastSp >= Start) Then
+      Begin
+      R[LastSp] := #10;
+      Start := LastSp + 1;
+      LastSp := 0;
+      End;
+    Inc(I);
+    End;
+  Wrapped := R;
+  End;
+
+
+Procedure MsgBox(Msg: ShortString);
+  Var
+    W: Integer;
+  Begin
+  W := CfgScreen.Cols - 10;
+  If W > 64 Then W := 64;
+  CfgUi.Message(CfgToUi(MsgBoxTitle), Wrapped(CfgToUi(Msg), W));
   End;
 
 

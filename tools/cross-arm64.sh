@@ -54,7 +54,7 @@ for e in $LIST; do
   p=${e%%:*}; s=${e##*:}
   if [ $p = mk ]; then   # mk has the interpreters' flags: its own unit directory, so the other programs are not compiled with them
     $CROSS -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -Fu"$MKTUI/src" -Fi"$MKTUI/src" -Fisrc -Fu"$HOSTREG" $FLAGS -FUbuild/arm64-mk -FE$OUT -o$p src/$s.pas > $OUT/$p.log 2>&1 || { tail -8 $OUT/$p.log; echo "$p failed" >&2; exit 1; }
-  elif [ $p = mkconfig ] || [ $p = mkusered ] || [ $p = mkqwkcfg ] || [ $p = mkmenu ]; then   # on mktui (step 6): its own unit folder, the other programs use the Free Vision units
+  elif [ $p = mkconfig ] || [ $p = mkusered ] || [ $p = mkqwkcfg ] || [ $p = mkmenu ] || [ $p = mkdraw ]; then   # on mktui (step 6): its own unit folder, the other programs use the Free Vision units
     mkdir -p build/arm64-tui
     $CROSS -dMKTUI -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -Fu"$MKTUI/src" -Fi"$MKTUI/src" -Fisrc -Fu"$HOSTREG" -FUbuild/arm64-tui -FE$OUT -o$p src/$s.pas > $OUT/$p.log 2>&1 || { tail -8 $OUT/$p.log; echo "$p failed" >&2; exit 1; }
   else
