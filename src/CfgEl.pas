@@ -1,5 +1,5 @@
 { SPDX-License-Identifier: GPL-3.0-or-later }
-Unit CfgEl;   {Converted from CFGEL for Free Vision}
+Unit CfgEl;   {Converted from CFGEL}
 
 {$I MKB.Def}
 

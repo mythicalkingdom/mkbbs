@@ -4,13 +4,13 @@ Program MKConfig;
 {$I MKB.Def}
 
 {
-     Configuration editor for the MK BBS (Free Vision, text mode).
+     Configuration editor for the MK BBS (mktui, text mode).
      Set MK (or RA, QUICK, SBBS) to the BBS configuration directory as for mk.
 }
 
 Uses
   MKString, MKCfgAbs, MKCfgMK, MKCfgNew, MKCfgSB, MKCfgQB, MKCfgRA, MKGlobT,
-  Default, CfgMenu, CfgBox{$IFNDEF MKTUI}, MKKbd{$ENDIF};
+  Default, CfgMenu, CfgBox;
 
 Var
   Choice: Word;
@@ -40,9 +40,7 @@ If Config^.GetError <> 0 Then
   SetEchoDefaults(Config^);
   End;
 MsgBoxTitle := 'mkconfig';
-{$IFNDEF MKTUI}
-InstallKeyboard;                        {Esc and the Ctrl keys work}
-{$ENDIF}
+
 Choice := DoMenu;
 Case Choice Of
   1: Begin

@@ -1,5 +1,5 @@
 { SPDX-License-Identifier: GPL-3.0-or-later }
-Unit MKMenuTui;   {MKMenu on mktui: the list of the items and the menu bar (step 6 of the mktui plan, see MKTUI-STEP6.md; MKMenu.pas has the Free Vision one)}
+Unit MKMenuTui;   {MKMenu on mktui: the list of the items and the menu bar (step 6 of the mktui plan, see MKTUI-STEP6.md)}
 
 {$I Tui.Def}
 

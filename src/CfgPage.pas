@@ -1,5 +1,5 @@
 { SPDX-License-Identifier: GPL-3.0-or-later }
-Unit CfgPage;   {Converted from CFGPAGE for Free Vision}
+Unit CfgPage;   {Converted from CFGPAGE}
 
 {$I MKB.Def}
 

@@ -1,5 +1,5 @@
 { SPDX-License-Identifier: GPL-3.0-or-later }
-Unit MKQwkTui;   {MKQwkCfg on mktui: the menu bar and the quit question (step 6 of the mktui plan, see MKTUI-STEP6.md; MKQwkCfg.pas has the Free Vision one)}
+Unit MKQwkTui;   {MKQwkCfg on mktui: the menu bar and the quit question (step 6 of the mktui plan, see MKTUI-STEP6.md)}
 
 {$I Tui.Def}
 

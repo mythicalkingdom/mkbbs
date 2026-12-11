@@ -5,7 +5,7 @@ Program MKRead;
 {$R-}
 
 {
-     MKRead - local mode message reader for the sysop (Free Vision version).
+     MKRead - local mode message reader for the sysop (mktui).
 
      The reader draws its old 80 x 25 screen into the virtual screen (MKVCrt)
      as before; the screen view below shows that on the Free Vision desktop,
@@ -14,57 +14,16 @@ Program MKRead;
 }
 
 Uses
-  Dos, {$IFNDEF MKTUI}Objects, Drivers, Views, Dialogs, Menus, App, Editors, StdDlg,{$ENDIF}
+  Dos, 
   MKVCrt, MKString, MKFile, MKCfgAbs, MKRCfgRA, MKCfgSB, MKCfgQB, MKRCfgMK, MKCfgNew,
   MKCfgTxt, MKGlobT, MKMsgAbs, MKOpen, MKRCfgEz, MKMsgHud, MKMsgEzy, MKMsgJam,
   MKRCfgR2, MKReadCf, MKMisc, MKDos, HdrEnt, MKEnter, QuoteCvt, MkTagLn,
-  MKAvatar, MKRBan, MKReadO, {$IFDEF MKTUI}MKReadTui{$ELSE}MKKbd{$ENDIF}, CfgBox, CfgList;
+  MKAvatar, MKRBan, MKReadO, MKReadTui, CfgBox, CfgList;
 
 Const
   TempName = 'msgtmp.mk';
   BackName = 'msgtmp.bak';
   NumTxtLines = 16;
-
-
-{$IFNDEF MKTUI}
-{------------------------------------------------ the screen on the desktop}
-
-Type
-  PScreenView = ^ScreenView;
-  ScreenView = Object(TView)
-    FirstRow: Integer;                 {Row of the virtual screen shown first (0 based)}
-    Constructor Init(Var R: TRect; AFirstRow: Integer);
-    Procedure Draw; Virtual;
-    End;
-
-Var
-  Scr: PScreenView;                    {The message screen}
-  AnsiV: PScreenView;                  {The full screen Ansi / splash view}
-
-Constructor ScreenView.Init(Var R: TRect; AFirstRow: Integer);
-  Begin
-  Inherited Init(R);
-  FirstRow := AFirstRow;
-  End;
-
-
-Procedure ScreenView.Draw;
-  Var
-    B: TDrawBuffer;
-    X, Y: Integer;
-
-  Begin
-  For Y := 0 To Size.Y - 1 Do
-    Begin
-    For X := 0 To Size.X - 1 Do
-      If (X < VCols) And (Y + FirstRow < VRows) Then
-        B[X] := VScreen^[(Y + FirstRow) * VCols + X]
-      Else
-        B[X] := $0720;                 {a blank: the terminal is larger than the 80 x 25 reader screen}
-    WriteLine(0, Y, Size.X, 1, B);
-    End;
-  End;
-{$ENDIF}
 
 
 Function DeTab(S: String; TabSize: Byte): String;
@@ -87,17 +46,6 @@ Function DeTab(S: String; TabSize: Byte): String;
   DeTab := R;
   End;
 
-
-{$IFNDEF MKTUI}
-Procedure Refresh;
-  {Show what has been drawn on the virtual screen}
-  Begin
-  If Scr <> Nil Then
-    Scr^.DrawView;
-  If AnsiV <> Nil Then
-    AnsiV^.DrawView;
-  End;
-{$ENDIF}
 
 Const
   MaxLines = 300;
@@ -1358,42 +1306,6 @@ Procedure DoNewPickArea(Var NewArea: Word);
 
 {------------------------------------------------ the Ansi view and splash screen}
 
-{$IFNDEF MKTUI}
-Function AnsiOpen: Boolean;
-  Begin
-  AnsiOpen := AnsiV <> Nil;
-  End;
-
-
-Procedure InitAnsiWindow;
-  {Full screen view of the virtual screen; the message screen is kept}
-  Var
-    R: TRect;
-
-  Begin
-  If AnsiV = Nil Then
-    Begin
-    Application^.GetExtent(R);
-    AnsiV := New(PScreenView, Init(R, 0));
-    Application^.Insert(AnsiV);
-    End;
-  TextAttr := Cyan;
-  ClrScr;
-  Refresh;
-  End;
-
-
-Procedure FinishAnsiWindow;
-  Begin
-  If AnsiV <> Nil Then
-    Begin
-    Application^.Delete(AnsiV);
-    Dispose(AnsiV, Done);
-    AnsiV := Nil;
-    End;
-  End;
-{$ENDIF}
-
 
 Procedure DisplayAnsiWindow;
   Var
@@ -1436,22 +1348,6 @@ Procedure DisplayAnsiWindow;
     Refresh;
     End;
   End;
-
-
-{$IFNDEF MKTUI}
-Procedure WaitAnsiKey;
-  {Wait for a key or a click on the Ansi view}
-  Var
-    E: TEvent;
-
-  Begin
-  Repeat
-    Application^.GetEvent(E);
-    If E.What = evNothing Then
-      Application^.Idle;
-  Until (E.What = evKeyDown) Or (E.What = evMouseDown);
-  End;
-{$ENDIF}
 
 
 Procedure InitMsgWindow;
@@ -1547,288 +1443,12 @@ Function EditHint: String;
   End;
 
 
-{$IFDEF MKTUI}
 Procedure EditMessageText(FN: String);
   {Esc (or F10) leaves the editor and asks whether to save a changed text.  Text wraps at column 72; Alt-Q / Alt-U quote / unquote the selection or the line;
-   Alt-S selects the next tagline, Alt-T edits the taglines, F1 helps.  (MKMemo is the text, MKReadTui the screen.)}
+   Alt-S selects the next tagline, Alt-T edits the taglines, F1 helps.  (TuiMemo is the text, MKReadTui the screen.)}
   Begin
   MemoEditFile(FN, TTagProc(@DoTagPick), TPlainProc(@EditHelp), TTextFn(@EditQuoteStr), TTextFn(@EditHint));
   End;
-{$ELSE}
-Type
-  PMsgEditor = ^MsgEditor;
-  MsgEditor = Object(TFileEditor)
-    Procedure HandleEvent(Var Event: TEvent); Virtual;
-    Procedure WrapLine;                {word wrap the line the cursor is on}
-    Procedure QuoteLines;              {quote the selection, or the line}
-    Procedure UnquoteLines;
-    End;
-
-  PMsgEditWin = ^MsgEditWin;
-  MsgEditWin = Object(TWindow)
-    Editor: PMsgEditor;
-    Constructor Init(Var Bounds: TRect; AFileName: String);
-    Procedure HandleEvent(Var Event: TEvent); Virtual;
-    End;
-
-
-Function LineStart(E: PMsgEditor; P: LongInt): LongInt;
-  {Start of the line that has position P (positions are the editor's buffer offsets)}
-  Begin
-  While (P > 0) And (E^.BufChar(P - 1) <> #10) And (E^.BufChar(P - 1) <> #13) Do
-    Dec(P);
-  LineStart := P;
-  End;
-
-
-Function ColumnOf(E: PMsgEditor; LS, P: LongInt): LongInt;
-  {Column (0 based, tabs to multiples of 8) of position P on the line starting at LS}
-  Var
-    C: LongInt;
-
-  Begin
-  C := 0;
-  While LS < P Do
-    Begin
-    If E^.BufChar(LS) = #9 Then
-      C := (C Div 8 + 1) * 8
-    Else
-      Inc(C);
-    Inc(LS);
-    End;
-  ColumnOf := C;
-  End;
-
-
-Procedure MsgEditor.WrapLine;
-  {Called after a character was typed: when the line has become longer than the
-   margin, break it at the last space before the margin}
-  Var
-    Cur, LS, P, Sp: LongInt;
-    Brk: Array[0..1] Of Char;
-
-  Begin
-  Cur := CurPtr;
-  LS := LineStart(@Self, Cur);
-  If ColumnOf(@Self, LS, Cur) <= RightMargin Then
-    Exit;
-  Sp := -1;
-  P := Cur;
-  While P > LS Do
-    Begin
-    Dec(P);
-    If (BufChar(P) = ' ') And (ColumnOf(@Self, LS, P) <= RightMargin) Then
-      Begin
-      Sp := P;
-      Break;
-      End;
-    End;
-  Brk[0] := #13;
-  Brk[1] := #10;
-  If Sp >= 0 Then
-    Begin                              {the space becomes the line break}
-    SetSelect(Sp, Sp + 1, False);
-    InsertText(@Brk, 2, False);
-    SetCurPtr(Cur + 1, 0);
-    End
-  Else If ColumnOf(@Self, LS, Cur) >= MaxEditLine Then
-    Begin                              {a word longer than a line: break before the last character}
-    SetCurPtr(Cur - 1, 0);
-    InsertText(@Brk, 2, False);
-    SetCurPtr(Cur + 2, 0);
-    End;
-  End;
-
-
-Procedure MsgEditor.QuoteLines;
-  Var
-    S, E, P: LongInt;
-    Q: String;
-    Last: LongInt;
-
-  Begin
-  Q := EditQuoteStr + ' ';
-  If SelStart <> SelEnd Then
-    Begin
-    S := LineStart(@Self, SelStart);
-    E := SelEnd;
-    End
-  Else
-    Begin
-    S := LineStart(@Self, CurPtr);
-    E := S;
-    End;
-  { quote the lines from the last to the first so that positions stay valid }
-  Last := LineStart(@Self, E);
-  P := Last;
-  While True Do
-    Begin
-    SetCurPtr(P, 0);
-    InsertText(@Q[1], Length(Q), False);
-    If P <= S Then
-      Break;
-    P := LineStart(@Self, P - 1);
-    If P < S Then
-      P := S;
-    End;
-  End;
-
-
-Procedure MsgEditor.UnquoteLines;
-  Var
-    S, E, P, Q, Gap: LongInt;
-    Finished: Boolean;
-
-  Begin
-  If SelStart <> SelEnd Then
-    Begin
-    S := LineStart(@Self, SelStart);
-    E := SelEnd;
-    End
-  Else
-    Begin
-    S := LineStart(@Self, CurPtr);
-    E := S;
-    End;
-  P := LineStart(@Self, E);
-  Finished := False;
-  While Not Finished Do
-    Begin
-    { a quote prefix is a few characters ending in '>' }
-    Q := P;
-    While (Q < P + 8) And (BufChar(Q) <> '>') And (BufChar(Q) <> #13) And (BufChar(Q) <> #10) Do
-      Inc(Q);
-    If BufChar(Q) = '>' Then
-      Begin
-      Gap := Q + 1 - P;
-      If BufChar(Q + 1) = ' ' Then
-        Inc(Gap);
-      SetSelect(P, P + Gap, False);
-      DeleteSelect;
-      End;
-    If P <= S Then
-      Finished := True
-    Else
-      Begin
-      P := LineStart(@Self, P - 1);
-      If P < S Then
-        P := S;
-      End;
-    End;
-  End;
-
-
-Procedure MsgEditor.HandleEvent(Var Event: TEvent);
-  Var
-    Typed: Boolean;
-
-  Begin
-  If Event.What = evKeyDown Then
-    Begin
-    Case Event.KeyCode Of
-      kbAltS:
-        Begin
-        DoTagPick(2);
-        DrawView;
-        ClearEvent(Event);
-        Exit;
-        End;
-      kbAltT:
-        Begin
-        DoTagPick(1);
-        DrawView;
-        ClearEvent(Event);
-        Exit;
-        End;
-      kbAltQ:
-        Begin
-        QuoteLines;
-        ClearEvent(Event);
-        Exit;
-        End;
-      kbAltU:
-        Begin
-        UnquoteLines;
-        ClearEvent(Event);
-        Exit;
-        End;
-      kbF1:
-        Begin
-        EditHelp;
-        ClearEvent(Event);
-        Exit;
-        End;
-      End;
-    End;
-  Typed := (Event.What = evKeyDown) And (Event.CharCode >= ' ') And
-    (Event.CharCode < #255) And (Event.KeyCode <> kbEsc);
-  Inherited HandleEvent(Event);
-  If Typed And (Event.What = evNothing) And IsValid Then
-    WrapLine;
-  End;
-
-
-Constructor MsgEditWin.Init(Var Bounds: TRect; AFileName: String);
-  Var
-    R: TRect;
-    HS, VS: PScrollBar;
-    Ind: PIndicator;
-
-  Begin
-  Inherited Init(Bounds, AFileName, wnNoNumber);
-  Options := Options Or ofTileable;
-  HelpCtx := hcEditor;
-  R.Assign(18, Size.Y - 1, Size.X - 2, Size.Y);
-  HS := New(PScrollBar, Init(R));
-  HS^.Options := HS^.Options Or ofPostProcess;
-  Insert(HS);
-  R.Assign(Size.X - 1, 1, Size.X, Size.Y - 1);
-  VS := New(PScrollBar, Init(R));
-  VS^.Options := VS^.Options Or ofPostProcess;
-  Insert(VS);
-  R.Assign(2, Size.Y - 1, 16, Size.Y);
-  Ind := New(PIndicator, Init(R));
-  Ind^.GrowMode := gfGrowLoY + gfGrowHiY;
-  Insert(Ind);
-  GetExtent(R);
-  R.Grow(-1, -1);
-  Editor := New(PMsgEditor, Init(R, HS, VS, Ind, AFileName));
-  Insert(Editor);
-  End;
-
-
-Procedure MsgEditWin.HandleEvent(Var Event: TEvent);
-  Begin
-  If ((Event.What = evKeyDown) And ((Event.KeyCode = kbEsc) Or (Event.KeyCode = kbF10))) Or
-     ((Event.What = evCommand) And (Event.Command = cmClose)) Then
-    Begin
-    If Valid(cmClose) Then              {asks whether to save a changed text}
-      EndModal(cmOK);
-    ClearEvent(Event);
-    End
-  Else
-    Inherited HandleEvent(Event);
-  End;
-
-
-Procedure EditMessageText(FN: String);
-  {Esc (or F10) leaves the editor and asks whether to save a changed text.  Text
-   wraps at column 72; Alt-Q / Alt-U quote / unquote the selection or the line; Alt-S
-   selects the next tagline, Alt-T edits the taglines, F1 helps.}
-  Var
-    R: TRect;
-    W: PMsgEditWin;
-
-  Begin
-  DeskTop^.GetExtent(R);
-  W := New(PMsgEditWin, Init(R, FN));
-  If W <> Nil Then
-    Begin
-    DeskTop^.ExecView(W);
-    Dispose(W, Done);
-    End;
-  End;
-{$ENDIF}
 
 
 Procedure DoMsgExport(Var MsgOut: AbsMsgPtr; Var OutFile: Text);
@@ -2666,115 +2286,6 @@ Procedure LoadCfg;
 Var
   Quitting: Boolean;                   {the sysop has chosen Quit}
 
-{$IFNDEF MKTUI}
-Type
-  MkrApp = Object(TApplication)
-    Constructor Init;
-    Procedure InitMenuBar; Virtual;
-    Procedure InitStatusLine; Virtual;
-    Procedure HandleEvent(Var Event: TEvent); Virtual;
-    End;
-
-  PMkrStatus = ^MkrStatus;
-  MkrStatus = Object(TStatusLine)
-    Function Hint(AHelpCtx: Word): String; Virtual;
-    End;
-
-
-Function MkrStatus.Hint(AHelpCtx: Word): String;
-  Var
-    T: String;
-
-  Begin
-  Case AHelpCtx Of
-    cmArea: Hint := 'Select message area';
-    cmPrior: Hint := 'Previous message';
-    cmNext: Hint := 'Next message';
-    cmExport: Hint := 'Export message to a text file';
-    cmReply: Hint := 'Reply to message';
-    cmEnterMsg: Hint := 'Enter a new message';
-    cmPgDn: Hint := 'Page down in the message text';
-    cmPgUp: Hint := 'Page up in the message text';
-    cmConfig: Hint := 'Configure MKRead';
-    cmJump: Hint := 'Jump to a specific message';
-    cmDelete: Hint := 'Delete the current message';
-    cmView: Hint := 'View Ansi/Avatar message';
-    cmYours: Hint := 'Find messages to you';
-    cmQuitMk: Hint := 'Quit';
-    hcEditor:
-      Begin
-      If MsgHdrInfo.RefNum = 0 Then
-        T := 'Message to ' + MsgHdrInfo.MsgTo + ' in ' + MsgName(EditArea)
-      Else
-        T := 'Replying to ' + MsgHdrInfo.MsgTo + ' in ' + MsgName(EditArea);
-      If CfgRec.Taglines Then
-        T := Copy(T, 1, 36) + '  ' + Copy(GetNextTag(CfgRec.NextTag), 1, 30);
-      Hint := T;
-      End;
-    Else Hint := '';
-    End;
-  End;
-
-
-Constructor MkrApp.Init;
-  Var
-    R: TRect;
-
-  Begin
-  Inherited Init;
-  DeskTop^.GetExtent(R);
-  Scr := New(PScreenView, Init(R, 0));
-  DeskTop^.Insert(Scr);
-  End;
-
-
-Procedure MkrApp.InitMenuBar;
-  Var
-    R: TRect;
-
-  Begin
-  GetExtent(R);
-  R.B.Y := R.A.Y + 1;
-  MenuBar := New(PMenuBar, Init(R, NewMenu(
-    NewItem('~A~rea', '', kbNoKey, cmArea, cmArea,
-    NewItem('~P~rev', '', kbNoKey, cmPrior, cmPrior,
-    NewItem('~N~ext', '', kbNoKey, cmNext, cmNext,
-    NewItem('E~x~port', '', kbNoKey, cmExport, cmExport,
-    NewItem('~R~eply', '', kbNoKey, cmReply, cmReply,
-    NewItem('~E~nter', '', kbNoKey, cmEnterMsg, cmEnterMsg,
-    NewItem('+P~g~', '', kbNoKey, cmPgDn, cmPgDn,
-    NewItem('-Pg', '', kbNoKey, cmPgUp, cmPgUp,
-    NewItem('~C~fg', '', kbNoKey, cmConfig, cmConfig,
-    NewItem('~J~ump', '', kbNoKey, cmJump, cmJump,
-    NewItem('~D~el', '', kbNoKey, cmDelete, cmDelete,
-    NewItem('~V~iew', '', kbNoKey, cmView, cmView,
-    NewItem('~Y~our', '', kbNoKey, cmYours, cmYours,
-    NewItem('~Q~uit', '', kbNoKey, cmQuitMk, cmQuitMk,
-    Nil)))))))))))))))));
-  End;
-
-
-Procedure MkrApp.InitStatusLine;
-  Var
-    R: TRect;
-
-  Begin
-  GetExtent(R);
-  R.A.Y := R.B.Y - 1;
-  StatusLine := New(PMkrStatus, Init(R,
-    NewStatusDef(hcEditor, hcEditor,
-      NewStatusKey('~Esc~ End', kbNoKey, cmClose,
-      NewStatusKey('~F1~ Help', kbNoKey, cmMkHelp,
-      NewStatusKey('~Alt-S~ Tag', kbNoKey, cmClose + 5000,
-      NewStatusKey('~Alt-Q~ Quote', kbNoKey, cmClose + 5000, Nil)))),
-    NewStatusDef(0, $FFFF,
-      NewStatusKey('~F1~ Help', kbF1, cmMkHelp,
-      NewStatusKey('~Enter~ Next', kbNoKey, cmNext,
-      NewStatusKey('~Alt-X~ Quit', kbAltX, cmQuitMk, Nil))),
-    Nil))));
-  End;
-{$ENDIF}
-
 
 Procedure DoCommand(Cmd: Word);
   Var
@@ -2869,9 +2380,7 @@ Procedure DoCommand(Cmd: Word);
       If DoYesNo('[ Exit Program ]', True) = 1 Then
         Begin
         Quitting := True;
-{$IFNDEF MKTUI}
-        Application^.EndModal(cmQuit);
-{$ENDIF}
+
         End;
     cmRcvdToggle:
       If (Not BadArea) And (NumInList > 0) Then
@@ -2945,80 +2454,6 @@ Procedure DoCommand(Cmd: Word);
     End;
   Refresh;
   End;
-
-
-{$IFNDEF MKTUI}
-Procedure MkrApp.HandleEvent(Var Event: TEvent);
-  Var
-    Cmd: Word;
-
-  Begin
-  Cmd := 0;
-  If Event.What = evKeyDown Then
-    Begin
-    Case Event.KeyCode Of
-      kbUp: Cmd := cmLineUp;
-      kbDown: Cmd := cmLineDn;
-      kbPgUp: Cmd := cmPgUp;
-      kbPgDn: Cmd := cmPgDn;
-      kbHome: Cmd := cmFirstMsg;
-      kbEnd: Cmd := cmLastMsg;
-      kbIns: Cmd := cmEnterMsg;
-      kbDel: Cmd := cmDelete;
-      kbEnter: Cmd := cmNext;
-      kbBack: Cmd := cmPrior;
-      kbLeft: Cmd := cmPrior;
-      kbRight: Cmd := cmNext;
-      kbAltT: Cmd := cmEditTags;
-      kbAltS: Cmd := cmSelectTag;
-      kbAltR: Cmd := cmResortMsgs;
-      kbAltG: Cmd := cmGrabTagline;
-      kbAltF: Cmd := cmForwardMsg;
-      kbAltK: Cmd := cmKludge;
-      kbAltC: Cmd := cmConfig;
-      kbAltP: Cmd := cmPrintMsg;
-      kbAltE: Cmd := cmReEdit;
-      kbF1: Cmd := cmMkHelp;
-      Else
-        Case UpCase(Event.CharCode) Of
-          '=': Cmd := cmRcvdToggle;
-          '<': Cmd := cmOrigMsg;
-          '>': Cmd := cmReplyMsg;
-          '+': Cmd := cmPgDn;
-          '-': Cmd := cmPgUp;
-          'A': Cmd := cmArea;
-          'P': Cmd := cmPrior;
-          'N': Cmd := cmNext;
-          'X': Cmd := cmExport;
-          'R': Cmd := cmReply;
-          'E': Cmd := cmEnterMsg;
-          'C': Cmd := cmConfig;
-          'J': Cmd := cmJump;
-          'D': Cmd := cmDelete;
-          'V': Cmd := cmView;
-          'Y': Cmd := cmYours;
-          'Q': Cmd := cmQuitMk;
-          End;
-      End;
-    If Cmd <> 0 Then
-      Begin
-      ClearEvent(Event);
-      DoCommand(Cmd);
-      Exit;
-      End;
-    End;
-  Inherited HandleEvent(Event);
-  If Event.What = evCommand Then
-    Begin
-    If (Event.Command >= cmArea) And (Event.Command <= cmMkHelp) Then
-      Begin
-      Cmd := Event.Command;
-      ClearEvent(Event);
-      DoCommand(Cmd);
-      End;
-    End;
-  End;
-{$ENDIF}
 
 
 Procedure Startup;
@@ -3097,10 +2532,6 @@ Procedure Startup;
 
 {------------------------------------------------ the program}
 
-{$IFNDEF MKTUI}
-Var
-  Reader: MkrApp;
-{$ENDIF}
 
 Begin
 DoingYours := False;
@@ -3146,7 +2577,7 @@ If Config^.GetError <> 0 Then
   Halt(10);
   End;
 Quitting := False;
-{$IFDEF MKTUI}
+
 If Not ReadTuiOpen Then
   Begin
   WriteLn(StdErr, 'MKRead needs a terminal');
@@ -3162,16 +2593,7 @@ While Not Quitting Do
     Quitting := True;
   End;
 ReadTuiClose;
-{$ELSE}
-Scr := Nil;
-AnsiV := Nil;
-InstallKeyboard;                       {Esc and the Ctrl keys work}
-EditorDialog := StdEditorDialog;     {the editor's own "save changes?" and error boxes}
-Reader.Init;
-Startup;
-Reader.Run;
-Reader.Done;
-{$ENDIF}
+
 Dispose(MsgBuffer);
 CloseArea;
 If CfgRec.LocalLast Then

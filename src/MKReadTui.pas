@@ -1,11 +1,11 @@
 { SPDX-License-Identifier: GPL-3.0-or-later }
-Unit MKReadTui;   {MKRead on mktui: the screen of the reader, its menu bar and keys, and the message editor (step 6 of the mktui plan, see MKTUI-STEP6.md; MKRead.pas has the Free Vision one)}
+Unit MKReadTui;   {MKRead on mktui: the screen of the reader, its menu bar and keys, and the message editor (step 6 of the mktui plan, see MKTUI-STEP6.md)}
 
 {$I Tui.Def}
 
 {
      The reader draws its screen into the virtual screen of MKVCrt (one CP437 character and one attribute per cell); here that screen is shown under a menu bar, with a key line at the
-     bottom, as the Free Vision desktop showed it.  Dialogs are the ones of the facade units (CfgBox, CfgList, CfgForm).  The message editor is MKMemo (the text) with the screen and the
+     bottom, as the Free Vision desktop showed it.  Dialogs are the ones of the facade units (CfgBox, CfgList, CfgForm).  The message editor is TuiMemo (the text) with the screen and the
      keys of the Free Vision editor of the Editors unit as far as the help of the editor lists them.
 }
 
@@ -29,7 +29,7 @@ Procedure MemoEditFile(Const FN: String; TagPick: TTagProc; Help: TPlainProc; Qu
 
 Implementation
 
-Uses SysUtils, TuiCell, TuiKeys, TuiScreen, TuiTheme, TuiAttr, TuiUi, TuiMenuBar, CfgTui, CfgBox, MKCp437, MKVCrt, MKMemo;
+Uses SysUtils, TuiCell, TuiKeys, TuiScreen, TuiTheme, TuiAttr, TuiUi, TuiMenuBar, TuiMemo, CfgTui, CfgBox, MKCp437, MKVCrt;
 
 {$I MKReadCm.Inc}
 
@@ -42,7 +42,7 @@ Var
   Base: TReadBase;
   Bar: TTuiMenuBar;
   AnsiShown: Boolean;
-  Edit: TMemo;                          {not Nil while the editor is open}
+  Edit: TTuiMemo;                          {not Nil while the editor is open}
   EditFile: String;
   EditHint: TTextFn;
   TopRow, LeftCol: Integer;
@@ -364,7 +364,7 @@ Function Bytes(Const S: String): AnsiString;
   End;
 
 
-Procedure AskFind(M: TMemo; Replace: Boolean);
+Procedure AskFind(M: TTuiMemo; Replace: Boolean);
   Var
     A, B: ShortString;
     N: Integer;
@@ -387,7 +387,7 @@ Procedure AskFind(M: TMemo; Replace: Boolean);
   End;
 
 
-Procedure FindAgain(M: TMemo);
+Procedure FindAgain(M: TTuiMemo);
   Begin
   If M.LastFind = '' Then
     AskFind(M, False)
@@ -422,7 +422,7 @@ Procedure MemoEditFile(Const FN: String; TagPick: TTagProc; Help: TPlainProc; Qu
     End;
 
   Begin
-  Edit := TMemo.Create;
+  Edit := TTuiMemo.Create;
   If Not Edit.Load(FN) Then
     Edit.Clear;
   EditFile := FN;

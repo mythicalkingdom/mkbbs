@@ -1,5 +1,5 @@
 { SPDX-License-Identifier: GPL-3.0-or-later }
-Unit CfgNuser;   {Converted from CFGNUSER for Free Vision}
+Unit CfgNuser;   {Converted from CFGNUSER}
 
 {$I MKB.Def}
 

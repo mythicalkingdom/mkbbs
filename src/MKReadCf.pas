@@ -47,7 +47,7 @@ Function  Twit(Name: String): Boolean;
 
 Implementation
 
-Uses {$IFNDEF MKTUI}Objects, Drivers, Views, Dialogs, App,{$ENDIF} MKString, MKFile, MKCfgAbs, CfgForm,
+Uses  MKString, MKFile, MKCfgAbs, CfgForm,
   CfgColor, CfgList;
 
 Const

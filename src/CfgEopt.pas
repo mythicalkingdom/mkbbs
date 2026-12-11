@@ -1,5 +1,5 @@
 { SPDX-License-Identifier: GPL-3.0-or-later }
-Unit CfgEopt;   {Converted from CFGEOPT for Free Vision}
+Unit CfgEopt;   {Converted from CFGEOPT}
 
 {$I MKB.Def}
 

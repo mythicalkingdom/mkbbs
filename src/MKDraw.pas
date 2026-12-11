@@ -4,7 +4,7 @@ Program MKDraw;
 {$I MKB.Def}
 
 {
-     mkdraw [-n] [FileName]       screen editor for BBS screens (ANSI, AVATAR, ASCII), Free Vision, text mode
+     mkdraw [-n] [FileName]       screen editor for BBS screens (ANSI, AVATAR, ASCII), mktui, text mode
 
      Converted from the Object Professional MKDRAW.  The screen is the 80 x 23 text screen of a caller (MKVCrt): every
      cell is one IBM PC (CP437) character and one colour attribute (4 bit foreground, 3 bit background, blink).  What
@@ -37,15 +37,9 @@ Program MKDraw;
 }
 
 Uses
-  {$IFNDEF MKTUI}Objects, Drivers, Views, Dialogs, App,{$ENDIF} Dos, MKPlat,
+   Dos, MKPlat,
   MKString, MKFile, MKVCrt, MKAvatar, MKSgr,
-  MKDrawSt, MKDrawCf, CfgBox, CfgList, CfgColor, {$IFDEF MKTUI}MKDrawTui{$ELSE}CfgPal, MKKbd{$ENDIF};
-
-
-{$IFNDEF MKTUI}
-Const
-  WColor = $1F;                          {white on blue: the status lines}
-{$ENDIF}
+  MKDrawSt, MKDrawCf, CfgBox, CfgList, CfgColor, MKDrawTui;
 
 
 Type
@@ -59,137 +53,6 @@ Var
   LXL, LYL, LXH, LYH: Byte;              {the last area}
   UseGuard: Boolean;
   SaveGuard: SgrGuardObj;
-
-
-{$IFNDEF MKTUI}
-{------------------------------------------------ the two views}
-
-Type
-  PStatusView = ^StatusView;
-  StatusView = Object(TView)
-    Constructor Init(Var R: TRect);
-    Procedure Draw; Virtual;
-    End;
-
-  PCanvasView = ^CanvasView;
-  CanvasView = Object(TView)
-    Constructor Init(Var R: TRect);
-    Procedure Draw; Virtual;
-    End;
-
-Var
-  Stat: PStatusView;
-  Cv: PCanvasView;
-
-
-Function Pad3(N: Word): String;
-  Var
-    S: String;
-
-  Begin
-  Str(N, S);
-  While Length(S) < 3 Do
-    S := ' ' + S;
-  Pad3 := S;
-  End;
-
-
-Constructor StatusView.Init(Var R: TRect);
-  Begin
-  Inherited Init(R);
-  End;
-
-
-Procedure StatusView.Draw;
-  Var
-    B: TDrawBuffer;
-    S: String;
-    i: Word;
-    T: String;
-
-  Begin
-  {the top line: the banner or the question of the command that is running}
-  MoveChar(B[0], ' ', WColor, Size.X);
-  If StatusMsg = '' Then
-    S := BannerName
-  Else
-    S := StatusMsg;
-  MoveStr(B[0], Copy(S, 1, Size.X), WColor);
-  If (StatusMsg = '') And (DrawSet >= 1) And (DrawSet <= 4) Then
-    For i := 1 To 6 Do
-      B[46 + i] := (WColor Shl 8) Or Ord(ExtChars[DrawSet][i]);
-  WriteLine(0, 0, Size.X, 1, B);
-  {the second line: position, colour, insert, set, the special characters}
-  MoveChar(B[0], ' ', WColor, Size.X);
-  MoveStr(B[2], '(', WColor);
-  MoveStr(B[3], Pad3(WhereX) + ',' + Pad3(WhereY), WColor);
-  MoveStr(B[10], ')', WColor);
-  MoveStr(B[13], 'Color', TextAttr);
-  If InsertMode Then
-    MoveStr(B[20], 'Ins', WColor)
-  Else
-    MoveStr(B[20], 'Ovr', WColor);
-  MoveStr(B[25], 'Set', WColor);
-  Str(CurrSet: 2, T);
-  MoveStr(B[29], T, WColor);
-  For i := 1 To 10 Do
-    Begin
-    Str(i, T);
-    MoveStr(B[35 + (i - 1) * 4], T + '=', WColor);
-    If i = 10 Then
-      B[74] := (WColor Shl 8) Or Ord(ExtChars[CurrSet][i])
-    Else
-      B[33 + i * 4] := (WColor Shl 8) Or Ord(ExtChars[CurrSet][i]);
-    End;
-  WriteLine(0, 1, Size.X, 1, B);
-  End;
-
-
-Constructor CanvasView.Init(Var R: TRect);
-  Begin
-  Inherited Init(R);
-  Options := Options Or ofSelectable;
-  End;
-
-
-Procedure CanvasView.Draw;
-  Var
-    B: TDrawBuffer;
-    X, Y: Integer;
-
-  Begin
-  For Y := 0 To Size.Y - 1 Do
-    Begin
-    For X := 0 To Size.X - 1 Do
-      If (X < ScrW) And (Y < ScrH) Then
-        B[X] := VScreen^[Y * VCols + X]
-      Else
-        B[X] := $0720;
-    WriteLine(0, Y, Size.X, 1, B);
-    End;
-  End;
-
-
-Procedure Refresh;
-  {Show the screen, the position and the colour; the cursor where the screen's cursor is}
-  Begin
-  If Cv <> Nil Then
-    Begin
-    Cv^.DrawView;
-    Cv^.SetCursor(WhereX - 1, WhereY - 1);
-    End;
-  If Stat <> Nil Then
-    Stat^.DrawView;
-  End;
-
-
-Procedure SetMsg(S: String);
-  Begin
-  StatusMsg := S;
-  If Stat <> Nil Then
-    Stat^.DrawView;
-  End;
-{$ENDIF}
 
 
 {------------------------------------------------ the screen: cells}
@@ -346,111 +209,6 @@ Procedure PutDrawChar(X, Y: Integer; Going: Word);
   If (DrawSet >= 1) And (DrawSet <= 4) Then
     PutCell(X, Y, GetDrawChar(X, Y, Going), TextAttr);
   End;
-
-
-{$IFNDEF MKTUI}
-{------------------------------------------------ keys and mouse}
-
-Function KeyCommand(K: Word): Word;
-  {the command of a key (0 = none)}
-  Begin
-  KeyCommand := 0;
-  Case K Of
-    kbEsc: KeyCommand := ccQuit;
-    kbUp: KeyCommand := ccUp;
-    kbDown: KeyCommand := ccDown;
-    kbLeft: KeyCommand := ccLeft;
-    kbRight: KeyCommand := ccRight;
-    kbHome: KeyCommand := ccHome;
-    kbEnd: KeyCommand := ccEnd;
-    kbPgUp: KeyCommand := ccPgUp;
-    kbPgDn: KeyCommand := ccPgDn;
-    kbTab: KeyCommand := ccTab;
-    kbShiftTab: KeyCommand := ccBackTab;
-    kbEnter: KeyCommand := ccSelect;
-    kbBack: KeyCommand := ccBack;
-    kbDel: KeyCommand := ccDel;
-    kbIns: KeyCommand := ccIns;
-    kbF1..kbF10: KeyCommand := ccSlot + 1 + ((K - kbF1) Shr 8);
-    kbAltF1..kbAltF10: KeyCommand := ccSet + 1 + ((K - kbAltF1) Shr 8);
-    kbCtrlF1..kbCtrlF5: KeyCommand := ccSet + 11 + ((K - kbCtrlF1) Shr 8);
-    $7800..$8000: KeyCommand := ccSet + 1 + ((K - $7800) Shr 8);   {Alt-1 .. Alt-9}
-    kbAltA: KeyCommand := cmAttrPick;
-    kbAltB: KeyCommand := cmBlink;
-    kbAltC: KeyCommand := cmCopy;
-    kbAltD: KeyCommand := cmDrawMode;
-    kbAltE: KeyCommand := cmEnclose;
-    kbAltF: KeyCommand := cmFill;
-    kbAltG: KeyCommand := cmGetSet;
-    kbAltH: KeyCommand := cmHelp;
-    kbAltI: KeyCommand := cmIntens;
-    kbAltL: KeyCommand := cmLoad;
-    kbAltM: KeyCommand := cmMove;
-    kbAltP: KeyCommand := cmBbsCode;
-    kbAltR: KeyCommand := cmReverse;
-    kbAltS: KeyCommand := cmSave;
-    kbAltT: KeyCommand := cmSaveAll;
-    kbAltU: KeyCommand := cmUnder;
-    kbAltV: KeyCommand := cmInsLine;
-    kbAltW: KeyCommand := cmDouble;
-    kbAltX: KeyCommand := cmExitDraw;
-    kbAltY: KeyCommand := cmDelLine;
-    kbAltZ: KeyCommand := cmClear;
-    End;
-  End;
-
-
-Function ReadCmd(Var Ch: Char; Var MX, MY: Integer): Word;
-  {Waits for the next key or mouse click: the command (ccChar with Ch for a character or a control code)}
-  Var
-    E: TEvent;
-    C: Word;
-    P: TPoint;
-
-  Begin
-  ReadCmd := 0;
-  Ch := #0;
-  Repeat
-    Application^.GetEvent(E);
-    If E.What = evNothing Then
-      Begin
-      Application^.Idle;
-      MKDelay(5);   {not a busy loop}
-      End
-    Else If E.What = evKeyDown Then
-      Begin
-      C := KeyCommand(E.KeyCode);
-      If C <> 0 Then
-        Begin
-        ReadCmd := C;
-        Exit;
-        End;
-      If (E.CharCode <> #0) And Not (E.CharCode In [#8, #9, #13, #27]) Then
-        Begin
-        Ch := E.CharCode;
-        ReadCmd := ccChar;
-        Exit;
-        End;
-      End
-    Else If E.What = evMouseDown Then
-      Begin
-      If (E.Buttons And mbRightButton) <> 0 Then
-        Begin
-        ReadCmd := ccQuit;
-        Exit;
-        End;
-      Cv^.MakeLocal(E.Where, P);
-      If (P.X >= 0) And (P.X < ScrW) And (P.Y >= 0) And (P.Y < ScrH) Then
-        Begin
-        MX := P.X + 1;
-        MY := P.Y + 1;
-        ReadCmd := ccMouseSel;
-        Exit;
-        End;
-      End;
-  Until False;
-  End;
-{$ENDIF}
 
 
 Function Upper1(Ch: Char): Char;
@@ -1456,32 +1214,8 @@ Procedure CmdProcess(Cmd: Word; Ch: Char; MX, MY: Integer);
   End;
 
 
-{$IFNDEF MKTUI}
-{------------------------------------------------ the application}
-
-Type
-  DrawApp = Object(TApplication)
-    Procedure InitMenuBar; Virtual;
-    Procedure InitStatusLine; Virtual;
-    End;
-
-
-Procedure DrawApp.InitMenuBar;
-  Begin
-  End;
-
-
-Procedure DrawApp.InitStatusLine;
-  Begin
-  End;
-{$ENDIF}
-
-
 Var
-{$IFNDEF MKTUI}
-  A: DrawApp;
-  R: TRect;
-{$ENDIF}
+
   Cmd: Word;
   Ch: Char;
   MX, MY: Integer;
@@ -1509,7 +1243,7 @@ For i := 1 To ParamCount Do
 MsgBoxTitle := 'MKDraw';
 LoadExtChars;
 InitCustCodes;
-{$IFDEF MKTUI}
+
 If Not DrawTuiOpen Then
   Begin
   WriteLn(StdErr, 'MKDraw needs a terminal');
@@ -1521,18 +1255,7 @@ If (DrawTuiCols < ScrW) Or (DrawTuiRows < ScrH + 2) Then
   WriteLn(StdErr, 'MKDraw needs a terminal of at least 80 x 25 characters');
   Halt(2);
   End;
-{$ELSE}
-InstallKeyboard;
-MaroonOn;
-A.Init;
-If (ScreenWidth < ScrW) Or (ScreenHeight < ScrH + 2) Then
-  Begin
-  A.Done;
-  MaroonOff;
-  WriteLn(StdErr, 'MKDraw needs a terminal of at least 80 x 25 characters');
-  Halt(2);
-  End;
-{$ENDIF}
+
 SetScreenSize(ScrW, ScrH);
 TextAttr := Cyan;
 ClrScr;
@@ -1543,17 +1266,7 @@ LYL := 1;
 LXH := 1;
 LYH := 1;
 StatusMsg := '';
-{$IFNDEF MKTUI}
-R.Assign(0, 0, ScrW, 2);
-Stat := New(PStatusView, Init(R));
-DeskTop^.Insert(Stat);
-R.Assign(0, 2, ScrW, 2 + ScrH);
-Cv := New(PCanvasView, Init(R));
-DeskTop^.Insert(Cv);
-Cv^.Select;
-Cv^.SetState(sfCursorVis, True);
-Cv^.SetState(sfCursorIns, True);          {a block}
-{$ENDIF}
+
 If Arg <> '' Then
   CurrFile := FExpand(Arg)
 Else
@@ -1579,17 +1292,9 @@ Repeat
   Cmd := ReadCmd(Ch, MX, MY);
   CmdProcess(Cmd, Ch, MX, MY);
 Until Finished;
-{$IFNDEF MKTUI}
-DeskTop^.Delete(Cv);
-DeskTop^.Delete(Stat);
-Dispose(Cv, Done);
-Dispose(Stat, Done);
-{$ENDIF}
+
 DoneCustCodes;
-{$IFDEF MKTUI}
+
 DrawTuiClose;
-{$ELSE}
-A.Done;
-MaroonOff;
-{$ENDIF}
+
 End.

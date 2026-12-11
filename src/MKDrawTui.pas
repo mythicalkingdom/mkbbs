@@ -1,5 +1,5 @@
 { SPDX-License-Identifier: GPL-3.0-or-later }
-Unit MKDrawTui;   {MKDraw on mktui: the screen of the editor and its keys (step 6 of the mktui plan, see MKTUI-STEP6.md; MKDraw.pas has the Free Vision one)}
+Unit MKDrawTui;   {MKDraw on mktui: the screen of the editor and its keys (step 6 of the mktui plan, see MKTUI-STEP6.md)}
 
 {$I Tui.Def}
 

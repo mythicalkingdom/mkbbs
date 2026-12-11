@@ -1,5 +1,5 @@
 { SPDX-License-Identifier: GPL-3.0-or-later }
-Unit CfgAddr;   {Converted from CFGADDR for Free Vision}
+Unit CfgAddr;   {Converted from CFGADDR}
 
 {$I MKB.Def}
 

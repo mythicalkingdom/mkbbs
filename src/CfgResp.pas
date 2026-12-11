@@ -1,5 +1,5 @@
 { SPDX-License-Identifier: GPL-3.0-or-later }
-Unit CfgResp;   {Converted from CFGRESP for Free Vision}
+Unit CfgResp;   {Converted from CFGRESP}
 
 {$I MKB.Def}
 

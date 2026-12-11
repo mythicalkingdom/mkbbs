@@ -103,7 +103,7 @@ Function  ValidDate(S: String): Boolean;
 
 Implementation
 
-Uses {$IFNDEF MKTUI}Objects, Drivers, Views, Dialogs, App, {$ENDIF}MKString, MKFile, MKCfgAbs, MKRCfgMK, MKName, MKPwd, MKTic,
+Uses MKString, MKFile, MKCfgAbs, MKRCfgMK, MKName, MKPwd, MKTic,
   MKMsgAbs, MKOpen, MKDos, CfgForm, CfgSec2, CfgBox;
 
 

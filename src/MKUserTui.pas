@@ -1,5 +1,5 @@
 { SPDX-License-Identifier: GPL-3.0-or-later }
-Unit MKUserTui;   {MKUserEd on mktui: the screen of the user editor (step 6 of the mktui plan, see MKTUI-STEP6.md; MKUserEd.pas has the Free Vision one)}
+Unit MKUserTui;   {MKUserEd on mktui: the screen of the user editor (step 6 of the mktui plan, see MKTUI-STEP6.md)}
 
 {$I Tui.Def}
 

@@ -4,7 +4,7 @@ Unit CfgTui;   {The screen of the forms programs on mktui (step 6 of the mktui p
 {$I Tui.Def}
 
 {
-     A program that is built with -dMKTUI opens the screen once (CfgTuiOpen) and the facade units CfgForm, CfgList, CfgBox and CfgColor draw their windows on it
+     A program opens the screen once (CfgTuiOpen) and the facade units CfgForm, CfgList, CfgBox and CfgColor draw their windows on it
      with the widgets of mktui.  Base is what is behind every window (the menu bar and the key line of the program).
 }
 
