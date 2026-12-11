@@ -12,7 +12,7 @@ Unit MKU8Edit;   {mkdraw8: the editor: a grid, a cursor, a pen, undo, files (MKD
 
 Interface
 
-Uses TuiCell, TuiKeys, TuiTerm, TuiScreen, TuiUi, MKU8Sub, MKU8Line, TuiChars, TuiFiles, MKU8Ans;
+Uses TuiCell, TuiKeys, TuiKeyMap, TuiTerm, TuiScreen, TuiUi, MKU8Sub, MKU8Line, TuiChars, TuiFiles, MKU8Ans;
 
 Const
   MaxUndo = 100;
@@ -41,11 +41,13 @@ Type
     PicDir: String;                                      {the folder the last picture came from}
     Recent: TTuiRecentChars;                             {the characters of the picker, the last used first}
     CursorStyle: Integer;                                {how the cursor cell shows: 0 the terminal's cursor only, 1 reversed, 2 reversed with a cross, 3 yellow with a cross, 4 blinking black and white}
+    Keys: TTuiBindings;                                  {the keys that run a command (cm...): HandleKey, the shortcut text of the menu and the key help use it}
     MenuCat, MenuSel: Integer;                           {where the menu was left}
     BlinkOn: Boolean;                                    {the phase of style 4}
     Constructor Create(AGrid: TTuiGrid; AScreen: TTuiScreen);
     Destructor Destroy; Override;
     Procedure Compose;                                   {the base layer: the canvas, the key line and the status line}
+    Procedure BuildKeys;                                 {the table of keys and commands}
     Procedure HandleKey(Const K: TTuiKey);
     Procedure Run;                                       {until the user leaves}
     Function  OpenFile(Const FName: String): Boolean;
@@ -129,6 +131,8 @@ Const
   cmChars = 22; cmLine = 23; cmCopy = 24; cmCut = 25; cmPaste = 26; cmFrame = 27; cmFillSel = 28; cmFlipH = 29; cmFlipV = 30; cmSelAll = 31;
   cmBrowse = 32; cmMove = 33; cmCentre = 34; cmInsCol = 35; cmDelCol = 36; cmTextBox = 37;
   cmExportAns = 38; cmPreview = 39; cmImport = 40; cmCursor = 41;
+  cmModeNext = 42; cmBMode1 = 43; {cmBMode1 .. cmBMode1 + 5: the drawing modes 0 to 5}
+  cmMenuOpen = 49;
 
 
 Implementation
@@ -142,6 +146,8 @@ Const
 Constructor TU8Editor.Create(AGrid: TTuiGrid; AScreen: TTuiScreen);
   Begin
   Inherited Create;
+  Keys := TTuiBindings.Create;
+  BuildKeys;
   G := AGrid;
   S := AScreen;
   Ui := TTuiUi.Create(S, @Compose);
@@ -186,6 +192,7 @@ Destructor TU8Editor.Destroy;
   ClearHistory;
   Clip.Free;
   Recent.Free;
+  Keys.Free;
   Ui.Free;
   Inherited Destroy;
   End;
@@ -542,52 +549,104 @@ Procedure TU8Editor.Help;
   End;
 
 
+Procedure TU8Editor.BuildKeys;
+  Var
+    I: Integer;
+  Begin
+  Keys.Add('Ctrl+N', cmNew, 'new');
+  Keys.Add('Ctrl+O', cmOpen, 'open');
+  Keys.Add('Ctrl+S', cmSave, 'save');
+  Keys.Add('Alt+S', cmSaveAs, 'saveas');
+  Keys.Add('Ctrl+Q', cmQuit, 'quit');
+  Keys.Add('Ctrl+Z', cmUndo, 'undo');
+  Keys.Add('Ctrl+Y', cmRedo, 'redo');
+  Keys.Add('Ctrl+L', cmRedraw, 'redraw');
+  Keys.Add('Ctrl+A', cmSelAll, 'selectall');
+  Keys.Add('Ctrl+C', cmCopy, 'copy');
+  Keys.Add('Ctrl+X', cmCut, 'cut');
+  Keys.Add('Ctrl+V', cmPaste, 'paste');
+  Keys.Add('Alt+V', cmInsRow, 'insrow');
+  Keys.Add('Alt+Y', cmDelRow, 'delrow');
+  Keys.Add('Alt+C', cmChars, 'chars');
+  Keys.Add('Alt+L', cmLine, 'line');
+  Keys.Add('Alt+E', cmFrame, 'frame');
+  Keys.Add('Alt+F', cmFillSel, 'fill');
+  Keys.Add('Alt+H', cmFlipH, 'fliph');
+  Keys.Add('Alt+J', cmFlipV, 'flipv');
+  Keys.Add('Alt+M', cmMove, 'move');
+  Keys.Add('Alt+K', cmCentre, 'centre');
+  Keys.Add('Alt+I', cmInsCol, 'inscol');
+  Keys.Add('Alt+D', cmDelCol, 'delcol');
+  Keys.Add('Alt+T', cmTextBox, 'textbox');
+  Keys.Add('Alt+O', cmBrowse, 'browse');
+  Keys.Add('Alt+G', cmCursor, 'cursor');
+  Keys.Add('Alt+P', cmImport, 'import');
+  Keys.Add('Alt+W', cmPreview, 'preview');
+  Keys.Add('Alt+X', cmExportAns, 'exportans');
+  Keys.Add('F1', cmHelp, 'help');
+  Keys.Add('F2', cmFg, 'fg');
+  Keys.Add('F3', cmBg, 'bg');
+  Keys.Add('F4', cmSwap, 'swap');
+  Keys.Add('F5', cmBold, 'bold');
+  Keys.Add('F6', cmUnder, 'underline');
+  Keys.Add('F7', cmPick, 'pick');
+  Keys.Add('Alt+U', cmPick);
+  Keys.Add('F8', cmModeNext, 'nextmode');
+  Keys.Add('F9', cmTest, 'test');
+  Keys.Add('F10', cmMenuOpen, 'menu');
+  Keys.Add('Ins', cmInsert, 'insert');
+  For I := 0 To smBraille Do
+    Keys.Add('Alt+' + IntToStr(I + 1), cmBMode1 + I, 'mode' + IntToStr(I + 1));
+  End;
+
+
 Procedure TU8Editor.MenuKey;
   Var
     N: Integer;
   Begin
   N := Ui.MenuTwo('mkdraw8',
     ['File', 'Edit', 'Colours', 'Draw', 'Selection', 'Rows, columns', 'Help'],
-    ['0|' + IntToStr(cmNew) + '|New|Ctrl-N',
-     '0|' + IntToStr(cmOpen) + '|Open|Ctrl-O',
-     '0|' + IntToStr(cmBrowse) + '|Browse files|Alt-O',
-     '0|' + IntToStr(cmSave) + '|Save|Ctrl-S',
-     '0|' + IntToStr(cmSaveAs) + '|Save as|Alt-S',
-     '0|' + IntToStr(cmImport) + '|Import a picture|Alt-P',
-     '0|' + IntToStr(cmExportAns) + '|Export a CP437 .ans|Alt-X',
-     '0|' + IntToStr(cmPreview) + '|Preview for CP437|Alt-W',
-     '0|' + IntToStr(cmQuit) + '|Quit|Ctrl-Q',
-     '1|' + IntToStr(cmUndo) + '|Undo|Ctrl-Z',
-     '1|' + IntToStr(cmRedo) + '|Redo|Ctrl-Y',
-     '1|' + IntToStr(cmSelAll) + '|Select all|Ctrl-A',
-     '1|' + IntToStr(cmCopy) + '|Copy|Ctrl-C',
-     '1|' + IntToStr(cmCut) + '|Cut|Ctrl-X',
-     '1|' + IntToStr(cmPaste) + '|Paste|Ctrl-V',
-     '1|' + IntToStr(cmMove) + '|Move the selection|Alt-M',
-     '2|' + IntToStr(cmFg) + '|Foreground colour|F2',
-     '2|' + IntToStr(cmBg) + '|Background colour|F3',
-     '2|' + IntToStr(cmSwap) + '|Swap the colours|F4',
-     '2|' + IntToStr(cmBold) + '|Bold|F5',
-     '2|' + IntToStr(cmUnder) + '|Underline|F6',
-     '2|' + IntToStr(cmPick) + '|Colours of the cell|F7',
-     '3|' + IntToStr(cmMode) + '|Drawing mode|F8',
-     '3|' + IntToStr(cmChars) + '|Characters|Alt-C',
-     '3|' + IntToStr(cmLine) + '|Line style|Alt-L',
-     '3|' + IntToStr(cmTextBox) + '|Text in a box|Alt-T',
-     '3|' + IntToStr(cmCursor) + '|Cursor look|Alt-G',
-     '3|' + IntToStr(cmInsert) + '|Insert / overwrite|Ins',
-     '3|' + IntToStr(cmTest) + '|What this terminal draws|F9',
-     '4|' + IntToStr(cmFillSel) + '|Fill with the character|Alt-F',
-     '4|' + IntToStr(cmFrame) + '|Frame|Alt-E',
-     '4|' + IntToStr(cmFlipH) + '|Flip horizontally|Alt-H',
-     '4|' + IntToStr(cmFlipV) + '|Flip vertically|Alt-J',
-     '4|' + IntToStr(cmCentre) + '|Centre the row|Alt-K',
-     '5|' + IntToStr(cmInsRow) + '|Insert a row|Alt-V',
-     '5|' + IntToStr(cmDelRow) + '|Delete a row|Alt-Y',
+    ['0|' + IntToStr(cmNew) + '|New|' + Keys.KeyText(cmNew),
+     '0|' + IntToStr(cmOpen) + '|Open|' + Keys.KeyText(cmOpen),
+     '0|' + IntToStr(cmBrowse) + '|Browse files|' + Keys.KeyText(cmBrowse),
+     '0|' + IntToStr(cmSave) + '|Save|' + Keys.KeyText(cmSave),
+     '0|' + IntToStr(cmSaveAs) + '|Save as|' + Keys.KeyText(cmSaveAs),
+     '0|' + IntToStr(cmImport) + '|Import a picture|' + Keys.KeyText(cmImport),
+     '0|' + IntToStr(cmExportAns) + '|Export a CP437 .ans|' + Keys.KeyText(cmExportAns),
+     '0|' + IntToStr(cmPreview) + '|Preview for CP437|' + Keys.KeyText(cmPreview),
+     '0|' + IntToStr(cmQuit) + '|Quit|' + Keys.KeyText(cmQuit),
+     '1|' + IntToStr(cmUndo) + '|Undo|' + Keys.KeyText(cmUndo),
+     '1|' + IntToStr(cmRedo) + '|Redo|' + Keys.KeyText(cmRedo),
+     '1|' + IntToStr(cmSelAll) + '|Select all|' + Keys.KeyText(cmSelAll),
+     '1|' + IntToStr(cmCopy) + '|Copy|' + Keys.KeyText(cmCopy),
+     '1|' + IntToStr(cmCut) + '|Cut|' + Keys.KeyText(cmCut),
+     '1|' + IntToStr(cmPaste) + '|Paste|' + Keys.KeyText(cmPaste),
+     '1|' + IntToStr(cmMove) + '|Move the selection|' + Keys.KeyText(cmMove),
+     '2|' + IntToStr(cmFg) + '|Foreground colour|' + Keys.KeyText(cmFg),
+     '2|' + IntToStr(cmBg) + '|Background colour|' + Keys.KeyText(cmBg),
+     '2|' + IntToStr(cmSwap) + '|Swap the colours|' + Keys.KeyText(cmSwap),
+     '2|' + IntToStr(cmBold) + '|Bold|' + Keys.KeyText(cmBold),
+     '2|' + IntToStr(cmUnder) + '|Underline|' + Keys.KeyText(cmUnder),
+     '2|' + IntToStr(cmPick) + '|Colours of the cell|' + Keys.KeyText(cmPick),
+     '3|' + IntToStr(cmModeNext) + '|Next drawing mode|' + Keys.KeyText(cmModeNext),
+     '3|' + IntToStr(cmMode) + '|Drawing mode|' + Keys.KeyText(cmMode),
+     '3|' + IntToStr(cmChars) + '|Characters|' + Keys.KeyText(cmChars),
+     '3|' + IntToStr(cmLine) + '|Line style|' + Keys.KeyText(cmLine),
+     '3|' + IntToStr(cmTextBox) + '|Text in a box|' + Keys.KeyText(cmTextBox),
+     '3|' + IntToStr(cmCursor) + '|Cursor look|' + Keys.KeyText(cmCursor),
+     '3|' + IntToStr(cmInsert) + '|Insert / overwrite|' + Keys.KeyText(cmInsert),
+     '3|' + IntToStr(cmTest) + '|What this terminal draws|' + Keys.KeyText(cmTest),
+     '4|' + IntToStr(cmFillSel) + '|Fill with the character|' + Keys.KeyText(cmFillSel),
+     '4|' + IntToStr(cmFrame) + '|Frame|' + Keys.KeyText(cmFrame),
+     '4|' + IntToStr(cmFlipH) + '|Flip horizontally|' + Keys.KeyText(cmFlipH),
+     '4|' + IntToStr(cmFlipV) + '|Flip vertically|' + Keys.KeyText(cmFlipV),
+     '4|' + IntToStr(cmCentre) + '|Centre the row|' + Keys.KeyText(cmCentre),
+     '5|' + IntToStr(cmInsRow) + '|Insert a row|' + Keys.KeyText(cmInsRow),
+     '5|' + IntToStr(cmDelRow) + '|Delete a row|' + Keys.KeyText(cmDelRow),
      '5|' + IntToStr(cmClearRow) + '|Clear the row|',
-     '5|' + IntToStr(cmInsCol) + '|Insert a column|Alt-I',
-     '5|' + IntToStr(cmDelCol) + '|Delete a column|Alt-D',
-     '6|' + IntToStr(cmHelp) + '|Keys|F1',
+     '5|' + IntToStr(cmInsCol) + '|Insert a column|' + Keys.KeyText(cmInsCol),
+     '5|' + IntToStr(cmDelCol) + '|Delete a column|' + Keys.KeyText(cmDelCol),
+     '6|' + IntToStr(cmHelp) + '|Keys|' + Keys.KeyText(cmHelp),
      '6|' + IntToStr(cmRedraw) + '|Draw the screen again|Ctrl-L'], MenuCat, MenuSel);
   If N >= 0 Then
     Command(N);
@@ -656,6 +715,9 @@ Procedure TU8Editor.Command(Cmd: Integer);
       End;
     cmRedraw: S.Invalidate;
     cmMode: ModeMenu;
+    cmModeNext: SetBMode((BMode + 1) Mod (smBraille + 1));
+    cmBMode1..cmBMode1 + 5: SetBMode(Cmd - cmBMode1);
+    cmMenuOpen: MenuKey;
     cmTest: TestPattern;
     cmChars: CharPick;
     cmLine: CycleLine;
@@ -694,7 +756,7 @@ Procedure TU8Editor.Command(Cmd: Integer);
 
 Procedure TU8Editor.HandleKey(Const K: TTuiKey);
   Var
-    X: Integer;
+    X, N: Integer;
     C: PTuiCell;
   Begin
   If K.Kind <> kkResize Then
@@ -718,52 +780,21 @@ Procedure TU8Editor.HandleKey(Const K: TTuiKey);
   If BMode <> 0 Then
     If BlockKey(K) Then
       Exit;
+  If K.Kind In [kkChar, kkKey] Then
+    Begin
+    N := Keys.Find(K);
+    If N >= 0 Then
+      Begin
+      Command(N);
+      If G.At(CX, CY) = Nil Then
+        Norm;
+      Exit;
+      End;
+    End;
   Case K.Kind Of
     kkChar:
       Begin
-      If K.Mods And kmCtrl <> 0 Then
-        Begin
-        Case K.Ch Of
-          Ord('s'): Command(cmSave);
-          Ord('q'): Command(cmQuit);
-          Ord('o'): Command(cmOpen);
-          Ord('n'): Command(cmNew);
-          Ord('z'): Command(cmUndo);
-          Ord('y'): Command(cmRedo);
-          Ord('l'): Command(cmRedraw);
-          Ord('a'): Command(cmSelAll);
-          Ord('c'): Command(cmCopy);
-          Ord('x'): Command(cmCut);
-          Ord('v'): Command(cmPaste);
-        End;
-        End
-      Else If K.Mods And kmAlt <> 0 Then
-        Begin
-        Case K.Ch Of
-          Ord('u'): Command(cmPick);
-          Ord('1')..Ord('6'): SetBMode(K.Ch - Ord('1'));
-          Ord('v'): Command(cmInsRow);
-          Ord('y'): Command(cmDelRow);
-          Ord('s'): Command(cmSaveAs);
-          Ord('c'): Command(cmChars);
-          Ord('l'): Command(cmLine);
-          Ord('e'): Command(cmFrame);
-          Ord('f'): Command(cmFillSel);
-          Ord('h'): Command(cmFlipH);
-          Ord('j'): Command(cmFlipV);
-          Ord('m'): Command(cmMove);
-          Ord('k'): Command(cmCentre);
-          Ord('i'): Command(cmInsCol);
-          Ord('d'): Command(cmDelCol);
-          Ord('t'): Command(cmTextBox);
-          Ord('o'): Command(cmBrowse);
-          Ord('g'): Command(cmCursor);
-          Ord('p'): Command(cmImport);
-          Ord('w'): Command(cmPreview);
-          Ord('x'): Command(cmExportAns);
-        End;
-        End
-      Else
+      If K.Mods And (kmCtrl Or kmAlt) = 0 Then               {a key with Ctrl or Alt that is not in the table does nothing}
         If (LineStyle <> 0) And (K.Ch = 32) Then
           Begin
           Push(False);
@@ -836,18 +867,7 @@ Procedure TU8Editor.HandleKey(Const K: TTuiKey);
             End;
           End;
         kDel: If SelOn Then SelClear Else DeleteAt;
-        kIns: Command(cmInsert);
         kEsc: If SelOn Then SelOn := False Else If LineStyle <> 0 Then Begin LineStyle := 0; SetMsg('lines off') End Else MenuKey;
-        kF1: Command(cmHelp);
-        kF2: Command(cmFg);
-        kF3: Command(cmBg);
-        kF4: Command(cmSwap);
-        kF5: Command(cmBold);
-        kF6: Command(cmUnder);
-        kF7: Command(cmPick);
-        kF8: SetBMode((BMode + 1) Mod (smBraille + 1));
-        kF9: TestPattern;
-        kF10: MenuKey;
       End;
       End;
     kkMouse:
