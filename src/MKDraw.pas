@@ -8,8 +8,8 @@ Program MKDraw;
 
      Converted from the Object Professional MKDRAW.  The screen is the 80 x 23 text screen of a caller (MKVCrt): every
      cell is one IBM PC (CP437) character and one colour attribute (4 bit foreground, 3 bit background, blink).  What
-     is shown on the terminal is converted by Free Vision (UTF-8 terminals get the Unicode of the CP437 characters);
-     the keyboard driver (MKKbd) turns what is typed or pasted on a UTF-8 terminal back into CP437 codes.
+     is shown on the terminal is converted by MKDrawTui (UTF-8 terminals get the Unicode of the CP437 characters);
+     MKDrawTui turns what is typed or pasted on a UTF-8 terminal back into CP437 codes.
 
      A file name starts with that file loaded; without one the screen files (*.a*) of the current directory are listed
      to choose from (Esc: start empty).  Files are read and written as the BBS has them: CP437 bytes, CR LF line ends.

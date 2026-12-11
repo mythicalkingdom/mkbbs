@@ -1,26 +1,24 @@
 # Step 6: the configuration programs on mktui
 
-Free Vision is replaced program by program. A program is built with `-dMKTUI` once it passes its tests.
+Done (2026-12-11): every program runs on mktui and Free Vision is gone.  There is no `-dMKTUI` switch any more, no `F.Inc`/`T.Inc` split (the facade units hold the mktui code), and `CfgPal` and `MKKbd` are deleted.  This file is the record of how the move went.
 
 ## How it works
 
-The facade units `CfgBox`, `CfgColor`, `CfgForm`, `CfgList` and `CfgMenu` are wrappers:
-`{$IFDEF MKTUI}{$I XxxT.Inc}{$ELSE}{$I XxxF.Inc}{$ENDIF}`.
-`F.Inc` is the old Free Vision code, `T.Inc` the mktui code. The interfaces are the same, so the Cfg* screen units are unchanged.
+The facade units `CfgBox`, `CfgColor`, `CfgForm`, `CfgList` and `CfgMenu` keep the interfaces of the Object Professional / Free Vision days, so the Cfg* screen units are unchanged; their code is mktui (TuiUi, TuiForm, TuiList, TuiMenuBar, TuiAttr).
 `CfgTui.pas` holds the screen and the UI object and the CP437 <-> UTF-8 conversion.
-`CfgMenuC.Inc` is shared by both menu variants.
-The old branch stays until the last program is converted; then the F.Inc files and Free Vision go from build.sh.
+`CfgMenuC.Inc` is shared by the menu variants.  Each program has a shell unit (`MKUserTui`, `MKQwkTui`, `MKMenuTui`, `MKDrawTui`, `MKReadTui`) for its screen and keys.
+The multi-line editor engine of mkread is `TuiMemo` in mktui (v0.0.4).
 
 ## Status
 
 | Program | State |
 |---|---|
 | mkconfig | on mktui (tests: cfgedittest, fileechoedittest, eventsedittest, mailertest, pwlogintest) |
-| mkusered | on mktui (usertest.py); the shell is MKUserTui.pas, the record lines MKUserEdC.Inc are shared with the Free Vision shell |
+| mkusered | on mktui (usertest.py); the shell is MKUserTui.pas, the record lines MKUserEdC.Inc are shared by the shell |
 | mkqwkcfg | on mktui (qwkcfgtest.py); the shell is MKQwkTui.pas |
-| mkmenu | on mktui (menutest.py); the shell is MKMenuTui.pas, saving and loading MKMenuEdC.Inc are shared. MKCONFIG_SCREEN (CfgPal) is Free Vision only |
+| mkmenu | on mktui (menutest.py); the shell is MKMenuTui.pas, saving and loading MKMenuEdC.Inc are shared. |
 | mkdraw | on mktui (drawtest.py); the screen is MKDrawTui.pas, the shared state MKDrawSt.pas |
-| mkread | on mktui (readtest.py, memotest.pas); the screen and editor shell is MKReadTui.pas, the editor engine MKMemo.pas, the commands MKReadCm.Inc |
+| mkread | on mktui (readtest.py, tuimemotest in mktui); the screen and editor shell is MKReadTui.pas, the editor engine TuiMemo (mktui), the commands MKReadCm.Inc |
 
 ## Differences for the user (mkconfig)
 

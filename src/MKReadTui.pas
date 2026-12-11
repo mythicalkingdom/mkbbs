@@ -5,8 +5,8 @@ Unit MKReadTui;   {MKRead on mktui: the screen of the reader, its menu bar and k
 
 {
      The reader draws its screen into the virtual screen of MKVCrt (one CP437 character and one attribute per cell); here that screen is shown under a menu bar, with a key line at the
-     bottom, as the Free Vision desktop showed it.  Dialogs are the ones of the facade units (CfgBox, CfgList, CfgForm).  The message editor is TuiMemo (the text) with the screen and the
-     keys of the Free Vision editor of the Editors unit as far as the help of the editor lists them.
+     bottom, as the old Free Vision desktop showed it.  Dialogs are the ones of the facade units (CfgBox, CfgList, CfgForm).  The message editor is TuiMemo (the text) with the screen and the
+     keys of the old Free Vision editor as far as the help of the editor lists them.
 }
 
 Interface

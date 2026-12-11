@@ -37,7 +37,7 @@ tools/winfpc.sh -vewn src/MKListen.pas        # one program; the output goes to 
 tools/wincheck.sh                             # everything: units, tests under wine, MK.pas, every other program
 ```
 
-`winfpc.sh` adds the package sources it needs (fcl-base, fcl-json, fcl-process, paszlib, hash, openssl, FreeVision `fv`, `rtl-console`) from the source tree that
+`winfpc.sh` adds the package sources it needs (fcl-base, fcl-json, fcl-process, paszlib, hash, openssl, `rtl-console`) from the source tree that
 `MK_WIN64_UNITS` belongs to.  `-s` stops after the assembler step (compile check only, no link).  Without `MK_WIN64_UNITS` `build.sh` skips all of this.
 `build.sh` wipes `build/win`.
 
@@ -119,14 +119,14 @@ Not worked out yet: starting `mklisten` at boot (a service wrapper).
 * **Shell commands** (unpackers, `mkbink`, the TIC check command) run through `cmd.exe`: they must be on the `PATH`, and the Linux `timeout` is replaced by the
   time limit of `procShell`.  Command lines written for `sh` (quotes, `&&`, `>/dev/null`) need a Windows form.
 * **File modes and owners** do not exist: `chmod`/`chown` calls do nothing, the stat mode is made up from the read-only flag.  Symbolic links are not made; hard links need NTFS.
-* **Console:** `MKFdIO` switches the console to VT input/output and code page 437; `mkcat` shows CP437 as it is.  Free Vision tools use FPC's own console driver
+* **Console:** `MKFdIO` switches the console to VT input/output and code page 437; `mkcat` shows CP437 as it is.  The text user interface programs (mktui) use FPC's own console driver
   (`MKKbd` is the Unix driver and does nothing on Windows).
 * **Window size:** there is no SIGWINCH; `mkconnect` and `mkbbsssh` look at the size on each loop.
 * **Waiting on the keyboard and a socket together** polls in slices of 5 ms.
 
 ## Untested on a real Windows (please report what you find)
 
-* console raw mode, CP437 and the VT sequences; the Free Vision screens; `mkcat` output; `mkconnect` keys
+* console raw mode, CP437 and the VT sequences; the mktui screens; `mkcat` output; `mkconnect` keys
 * ConPTY data path (wine does not give a pseudo console); the Unix-domain sockets (wine has none: `mkmon`, the mailer control socket, snoop, the API's mailer calls)
 * a socket handed from `mklisten` to `mk` as a child's standard handles: on wine it is not a Winsock socket in the child (handled by the "opaque" path of `MKFdIO`, a
   reader thread with overlapped I/O); on real Windows the normal path should apply, neither is proven

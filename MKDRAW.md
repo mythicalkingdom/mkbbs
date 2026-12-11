@@ -52,4 +52,4 @@ mkcat -u welcome.ans > welcome.txt
 ## Installing
 
 The Debian package `mkdraw` has only these two programs, their manual pages and the example `codes.mkd`.  The package `mkbbs` has them too (it provides `mkdraw`, so the two cannot be installed together: install one or the other).
-Building from source: `make` and `make install` (both programs, the manual pages in `PREFIX/share/man/man1`, the list in `PREFIX/share/mkdraw`), or `make deb-mkdraw` for the package.  The source needs Free Pascal 3.2 with the Free Vision units (`fp-units-fv` on Debian).
+Building from source: `make` and `make install` (both programs, the manual pages in `PREFIX/share/man/man1`, the list in `PREFIX/share/mkdraw`), or `make deb-mkdraw` for the package.  The source needs Free Pascal 3.2 and the mktui library (a sibling `../mktui` or the `mktui` submodule).

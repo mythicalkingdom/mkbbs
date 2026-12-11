@@ -4,7 +4,7 @@ Unit MKUserTui;   {MKUserEd on mktui: the screen of the user editor (step 6 of t
 {$I Tui.Def}
 
 {
-     The same commands and keys as the Free Vision program: Edit / Next / Prior / First / Last / Search / Add / Delete / GoTo / Validate / Templates / Quit.
+     The same commands and keys as the old Free Vision program: Edit / Next / Prior / First / Last / Search / Add / Delete / GoTo / Validate / Templates / Quit.
      The record's lines (BuildLines) are the ones of MKUserEdC.Inc, which both programs include.
 }
 

@@ -5,7 +5,7 @@ Unit CfgGlob;   {Helpers shared by the configuration editor screens}
 
 {
      The colour set, frame characters and mouse cursor of the Object
-     Professional version are gone: Free Vision draws the windows.  Only the
+     Professional version are gone: mktui draws the windows.  Only the
      flag string conversions are left.
 }
 

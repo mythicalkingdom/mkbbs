@@ -6,3 +6,4 @@ ExitInfo.Bbs
 lang/*.LC
 __pycache__/
 lang/*.lc
+link*.res

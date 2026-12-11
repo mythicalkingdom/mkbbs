@@ -6,7 +6,7 @@ Unit MKDrawTui;   {MKDraw on mktui: the screen of the editor and its keys (step 
 {
      The screen is the 80 x 23 grid of MKVCrt (one CP437 character and one attribute per cell): it is drawn under two status lines, each cell as the Unicode of its CP437
      character with its DOS colours (blink bit = blinking).  The keys come from the terminal as UTF-8: what is typed is turned back into a CP437 code (Utf8ToCp437),
-     Ctrl-A..Ctrl-Z give that control code.  The commands are the ones of the Free Vision program (MKDrawSt, MKDrawCf).
+     Ctrl-A..Ctrl-Z give that control code.  The commands are the ones of the old Free Vision program (MKDrawSt, MKDrawCf).
 }
 
 Interface
