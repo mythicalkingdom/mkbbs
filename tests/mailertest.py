@@ -66,7 +66,7 @@ mailer = os.path.join(cfg, 'mailer.mk')
 
 # ---- the echo paths (EchoMail Options): relative to the BBS directory
 check('the sample has no echo paths: mkbinkcfg refuses', tool('-n')[0] == 1)
-screen('\\x1bc', 'o', 'files/in', '\\t', 'mail/out', '\\r', '\\x1bx', 'y')
+screen('\\x1bc', 'o', 'files/in', '\\t', 'mail/out', '\\x13', '\\x1bx', 'y')
 
 # ---- no mailer.mk: defaults, mailer not enabled
 rc, out, err = tool('-n')
@@ -83,10 +83,10 @@ s = screen('\x1bc'.encode().decode('latin-1') if False else '\\x1bc', 'm')
 check('EchoMail > Mailer shows the settings page', 'Mailer enabled' in s and 'Retry after' in s and 'Accept unknown' in s)
 s = screen('\\x1bc', 'l')
 check('EchoMail > Mailer Links shows 64 numbered entries', '(unused)' in s and 'Mailer Links' in s)
-keys = ['\\x1bc', 'm', ' ', '\\t' * 10, 'fidonet', '\\r',                       # enabled, domain
+keys = ['\\x1bc', 'm', ' ', '\\t' * 10, 'fidonet', '\\x13',                       # enabled, domain
         '\\x1bc', 'l', '\\r', '\\x151', '\\t', '\\x15110', '\\t', '\\x15100', '\\t', '\\t', 'Test Hub', '\\t', '127.0.0.1', '\\t', '\\x1524602', '\\t', '\\x1515',
-        '\\t', '\\t', 'secret', '\\r',                                          # link 1
-        '\\x1b[B', '\\r', '\\x151', '\\t', '\\x15110', '\\t', '\\x15200', '\\t', '\\t', 'Down Link', '\\t', '\\t', '\\t', '\\t', '\\t', 'p2', '\\t', ' ', '\\r',  # link 2: answer only
+        '\\t', '\\t', 'secret', '\\x13',                                          # link 1
+        '\\x1b[B', '\\r', '\\x151', '\\t', '\\x15110', '\\t', '\\x15200', '\\t', '\\t', 'Down Link', '\\t', '\\t', '\\t', '\\t', '\\t', 'p2', '\\t', ' ', '\\x13',  # link 2: answer only
         '\\x1b', '\\x1bx', 'y']
 screen(*keys)
 check('mailer.mk was written with the pinned size (%d: record + 1 KB expansion)' % SIZE,
@@ -102,7 +102,7 @@ check('... domain', 'domain fidonet' in out)
 # netmail routing (EchoMail > Routing): the first route, saved after the packet passwords
 s = screen('\\x1bc', 'r')
 check('EchoMail > Routing shows the 12 routes', 'Netmail Routing' in s and s.count('(unused)') == 12)
-screen('\\x1bc', 'r', '\\r', '2:*/*', '\\t', '1', '\\t', ' ', '\\r', '\\x1b', '\\x1bx', 'y')
+screen('\\x1bc', 'r', '\\r', '2:*/*', '\\t', '1', '\\t', ' ', '\\x13', '\\x1b', '\\x1bx', 'y')
 d = open(mailer, 'rb').read()
 RT = LINKS + 64 * LINK + 164 + 32 * 9
 check('route 1 is saved in mailer.mk: addresses 2:*/*, via system 1, flavour Immediate (1); the file keeps its size',
@@ -111,7 +111,7 @@ check('route 1 is saved in mailer.mk: addresses 2:*/*, via system 1, flavour Imm
 # the tosser switch on the Mailer page (the 20th field), and what mkbinkcfg does with it
 s = screen('\\x1bc', 'm')
 check('the Mailer page has "Tosser:"', 'Tosser:' in s)
-screen('\\x1bc', 'm', '\\t' * 19, ' ', '\\r', '\\x1bx', 'y')
+screen('\\x1bc', 'm', '\\t' * 19, ' ', '\\x13', '\\x1bx', 'y')
 d = open(mailer, 'rb').read()
 check('switching it on in mkconfig sets the tosser flag (128) in mailer.mk', d[2] & 128 == 128 and d[2] & 3 == 3 and len(d) == SIZE)
 d = bytearray(d)
@@ -121,7 +121,7 @@ open(mailer, 'wb').write(d)
 # the packet password of an echo system (EchoMail > Systems > a system), kept in mailer.mk after the hook fields
 s = screen('\\x1bc', '\\r', '\\r')
 check('EchoMail > Systems > System 1 has "Areafix pwd:" and "Packet pwd:"', 'Areafix pwd:' in s and 'Packet pwd:' in s)
-screen('\\x1bc', '\\r', '\\r', '\\t' * 9, 'abc', '\\r', '\\x1b', '\\x1bx', 'y')
+screen('\\x1bc', '\\r', '\\r', '\\t' * 9, 'abc', '\\x13', '\\x1b', '\\x1bx', 'y')
 d = open(mailer, 'rb').read()
 check('the packet password of system 1 is saved in mailer.mk (after the hook fields), the file keeps its size',
       d[LINKS + 64 * LINK + 164:LINKS + 64 * LINK + 168] == b'\x03abc' and len(d) == SIZE)
@@ -206,7 +206,7 @@ check('multiple batches: switched off in the Mailer page: multi-batch no', rc ==
 patched(lambda d: d.__setitem__(3, d[3] & ~1))
 s = screen('\x1bc', 'm')
 check('the Mailer page has "Multi batch:"', 'Multi batch:' in s)
-screen('\x1bc', 'm', '\t' * 20, ' ', '\r', '\x1bx', 'y')
+screen('\x1bc', 'm', '\t' * 20, ' ', '\x13', '\x1bx', 'y')
 d = open(mailer, 'rb').read()
 check('switching Multi batch off in mkconfig sets bit 256 in mailer.mk and keeps the size', d[3] & 1 == 1 and len(d) == SIZE)
 patched(lambda d: d.__setitem__(3, d[3] & ~1))
@@ -227,7 +227,7 @@ rc, out, err = tool('-n')
 check('file requests off (the default): no freq lines', rc == 0 and 'freq' not in out)
 s = screen('\x1bc', 'f')
 check('EchoMail > File Requests shows the page', 'File Requests' in s and 'Answer file requests:' in s and 'Magic names file:' in s and 'File request security:' in s)
-screen('\x1bc', 'f', ' ', '\t', ' ', '\t', ' ', '\t', '80', '\t', 'magic.txt', '\t', '7', '\t', '300', '\r', '\x1bx', 'y')
+screen('\x1bc', 'f', ' ', '\t', ' ', '\t', ' ', '\t', '80', '\t', 'magic.txt', '\t', '7', '\t', '300', '\x13', '\x1bx', 'y')
 rc, out, err = tool('-n')
 check('switched on with limits: mkbinkcfg writes freq yes, freq-unsecure yes, on-freq (mkfreq next to it), freq-max-files 7, freq-max-kb 300',
       rc == 0 and 'freq yes' in out and 'freq-unsecure yes' in out and ('on-freq %s' % os.path.join(repo, 'build', 'mkfreq')) in out
@@ -237,7 +237,7 @@ check('the page shows what was saved (user level 80, the magic names file, the l
       and re.search(r'Most files:\s+7', s) and re.search(r'Most KB:\s+300', s))
 s = screen('\x1bc', 'l', '\r')
 check('a link has "File request level"', 'File request level:' in s)
-screen('\x1bc', 'm', '\t' * 19, ' ', '\r', '\x1bx', 'y')            # (nothing to do with requests: the page still saves)
+screen('\x1bc', 'm', '\t' * 19, ' ', '\x13', '\x1bx', 'y')            # (nothing to do with requests: the page still saves)
 patched(lambda d: d.__setitem__(2, d[2] & ~64))
 rc, out, err = tool('-n')
 check('switched off again: no freq lines', rc == 0 and 'freq' not in out)
@@ -252,7 +252,7 @@ def area_attr(n):
     subprocess.run([os.path.join(repo, 'build', 'mkcfgcvt'), '-y', '1', '5'], env=dict(env, MKJSON=cj), check=True, capture_output=True)
     return json.load(open(cj + '/bbsconfig.json', encoding='utf-8'))['files'][str(n)]['Attr']
 before = area_attr(1)
-screen('\x1bf', 'a', '\r', *(['\t'] * 13), ' ', '\r', '\x1b', '\x1bx', 'y')
+screen('\x1bf', 'a', '\r', *(['\t'] * 13), ' ', '\x13', '\x1b', '\x1bx', 'y')
 check('... the box is saved in the area (bit 32 of Attr), the other bits are as they were', area_attr(1) == (before ^ 32))
 
 check('the sample BBS itself was not touched (the content of its mailer.mk, echocfg.mk and config.mk)', guard == sample_state())

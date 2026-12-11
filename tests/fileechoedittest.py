@@ -52,7 +52,7 @@ check('the echo form has Tag, About, File area, Hub, the two switches, Echo To a
       all(w in s for w in ('Tag:', 'About:', 'File area:', 'Hub:', 'Replaces allowed:', 'No check command:', 'Echo To...', 'Groups...')))
 
 # echo 1: tag, about, file area 3, hub 2, replaces allowed
-screen('\x1bc', 'e', '\r', 'FSX_GEN', '\t', 'General files', '\t', '3', '\t', '2', '\t', ' ', '\r', '\x1b', '\x1bx', 'y')
+screen('\x1bc', 'e', '\r', 'FSX_GEN', '\t', 'General files', '\t', '3', '\t', '2', '\t', ' ', '\x13', '\x1b', '\x1bx', 'y')
 f = os.path.join(cfg, 'fileecho.mk')
 check('fileecho.mk was written with the pinned size (%d)' % SIZE, os.path.exists(f) and os.path.getsize(f) == SIZE)
 d = open(f, 'rb').read() if os.path.exists(f) else bytes(SIZE)
@@ -67,7 +67,7 @@ check('the list shows it: tag and area 3', 'FSX_GEN' in s and 'area 3' in s)
 s = screen('\x1bc', 'p')
 check('the options page has the check command, the time and the pass-through spool, days and MB',
       all(w in s for w in ('Check command:', 'Check time (s):', 'Pass-thru spool:', 'Pass-thru days:', 'Pass-thru MB:')))
-screen('\x1bc', 'p', '/bin/true %F %T', '\t', '\x1530', '\t', '/tmp/spool/', '\t', '\x157', '\t', '\x15100', '\r', '\x1bx', 'y')
+screen('\x1bc', 'p', '/bin/true %F %T', '\t', '\x1530', '\t', '/tmp/spool/', '\t', '\x157', '\t', '\x15100', '\x13', '\x1bx', 'y')
 d = open(f, 'rb').read()
 check('options: the check command, 30 seconds, the spool, 7 days, 100 MB',
       pstr(d, 2, 100) == '/bin/true %F %T' and struct.unpack('<H', d[103:105])[0] == 30 and pstr(d, 105, 60) == '/tmp/spool/'
@@ -79,7 +79,7 @@ s = screen('\x1bc', 'y')
 check('File Echo Systems lists the 32 echo systems', 'File Echo Systems' in s and 'TIC pwd' in s)
 s = screen('\x1bc', 'y', '\r')
 check('a system has the TIC password, the FileFix password and the groups', all(w in s for w in ('TIC password:', 'FileFix password:', 'Groups...')))
-screen('\x1bc', 'y', '\r', 'ticpw', '\t', 'fixpw', '\r', '\x1b', '\x1bx', 'y')
+screen('\x1bc', 'y', '\r', 'ticpw', '\t', 'fixpw', '\x13', '\x1b', '\x1bx', 'y')
 d = open(f, 'rb').read()
 check('system 1: TIC password and FileFix password; the rest of the file is as it was',
       pstr(d, SYS0, 8) == 'ticpw' and pstr(d, SYS0 + 9, 15) == 'fixpw' and pstr(d, AREA0, 40) == 'FSX_GEN' and pstr(d, 2, 100) == '/bin/true %F %T'

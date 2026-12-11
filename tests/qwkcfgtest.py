@@ -39,22 +39,22 @@ def run(*keys):
 
 
 # a new config.mko: defaults, the board id typed, saved
-out = run('\x1bm', 'm', '\x15', 'ZED', '\r', '\x1bx', 'y')
+out = run('\x1bm', 'm', '\x15', 'ZED', '\x13', '\x1bx', 'y')
 c = ra + '/config.mko'
 check('config.mko is made', os.path.exists(c))
 d = open(c, 'rb').read() if os.path.exists(c) else b''
 check('... with the board id that was typed', d[1:1 + d[0]] == b'ZED' if d else False)
 check('... the common path is the message path of the BBS (slashes)', (ra + '/').encode() in d)
 # a protocol edited: Zmodem send command
-out = run('\x1bm', 'p', '\r', '\t', 'sz -b %F', '\r', '\x1b', '\x1bx', 'y')
+out = run('\x1bm', 'p', '\r', '\t', 'sz -b %F', '\x13', '\x1b', '\x1bx', 'y')
 d = open(c, 'rb').read()
 check('a protocol command line is saved', b'sz -b %F' in d)
 # a user added: the list has only "<add a user>"
-out = run('\x1bm', 'u', '\r', 'Test Node', '\r', '\x1b', '\x1bx', 'y')
+out = run('\x1bm', 'u', '\r', 'Test Node', '\x13', '\x1b', '\x1bx', 'y')
 u = ra + '/users.mko'
 check('a user is added to users.mko', os.path.exists(u) and b'Test Node' in open(u, 'rb').read())
 # the conference list: area 6 edited (short name), confs.mko made
-out = run('\x1bm', 'c', '\x1b[B', '\x1b[B', '\x1b[B', '\x1b[B', '\x1b[B', '\r', 'SHORT', '\r', '\x1b', '\x1bx', 'y')
+out = run('\x1bm', 'c', '\x1b[B', '\x1b[B', '\x1b[B', '\x1b[B', '\x1b[B', '\r', 'SHORT', '\x13', '\x1b', '\x1bx', 'y')
 cf = ra + '/confs.mko'
 check('a conference setting is written to confs.mko', os.path.exists(cf) and b'SHORT' in open(cf, 'rb').read())
 print('failures: %d' % fails)

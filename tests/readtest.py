@@ -42,7 +42,7 @@ def run(*keys):
     return r.stdout
 
 
-run('\r')                                     # first run: accept the default settings (writes MKRead.Cfg)
+run('\x13')                                   # first run: accept the default settings (Ctrl+S: Enter only moves on) (writes MKRead.Cfg)
 sizes = lambda: {f: os.path.getsize(os.path.join(dst, f)) for f in ('msgidx.bbs', 'msghdr.bbs', 'msgtxt.bbs')}
 size0 = sizes()
 text0 = open(os.path.join(dst, 'msgtxt.bbs'), 'rb').read().count(b'reply from the test')   # (earlier runs of this test left copies in the sample)
@@ -51,7 +51,7 @@ ok1 = 'Area: %d %s' % (read_area, areas[read_area]['Name']) in s and 'From: Patr
 print('ok  ' if ok1 else 'FAIL', 'mkread: a message is displayed')
 # r: the list of areas for the reply (it opens at the area that is being read); Page Up to the top (area 1: Home does not move it), one Down for each
 # row after the first, Enter takes it
-run('r', *(['\\x1b[5~'] * (read_area // 10 + 3)), *(['\\x1b[B'] * (reply_area - 1)), '\\r', '\\r', '\\r', 'n', 'reply from the test\\r', '\\x1b', 'y', 'y')
+run('r', *(['\\x1b[5~'] * (read_area // 10 + 3)), *(['\\x1b[B'] * (reply_area - 1)), '\\r', '\\x13', '\\r', 'n', 'reply from the test\\r', '\\x1b', 'y', 'y')
 size1 = sizes()
 text = open(os.path.join(dst, 'msgtxt.bbs'), 'rb').read()
 ok2 = size1['msgidx.bbs'] == size0['msgidx.bbs'] + 3 and size1['msghdr.bbs'] > size0['msghdr.bbs'] and size1['msgtxt.bbs'] > size0['msgtxt.bbs']

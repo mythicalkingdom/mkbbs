@@ -46,7 +46,7 @@ check('the defaults: no action, within minutes, 10 minutes, 5 runs',
 
 # event 1: enabled, 03:30, errorlevel 5, command "echo hi", run per miss, 15 minutes, at most 7, exclusive, log, timeout 30
 keys = ['\\x1be', '\\r', ' ', '\\t', '\\x153', '\\t', '\\x1530', '\\t', '\\x155', '\\t', '\\t', '\\t',     # status, hour, minute, errorlevel, forced, days
-        ' ', '\\t', 'echo hi', '\\t', ' ', ' ', '\\t', '\\x1515', '\\t', '\\x157', '\\t', ' ', '\\t', ' ', '\\t', '\\x1530', '\\r',
+        ' ', '\\t', 'echo hi', '\\t', ' ', ' ', '\\t', '\\x1515', '\\t', '\\x157', '\\t', ' ', '\\t', ' ', '\\t', '\\x1530', '\\x13',
         '\\x1b',                                                                   # the list
         '\\x1bx', 'y']
 screen(*keys)

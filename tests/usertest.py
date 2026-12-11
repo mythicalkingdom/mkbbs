@@ -69,10 +69,10 @@ if os.path.exists(pw):
     subprocess.run([pw, 'Mark May', '0', '0', '0', '0'], env=e, capture_output=True, text=True)
 
 # edit the handle of user 0 (Tab: Password, Handle), OK; a new program sees it
-run('\r', '\t', '\t', 'TestHandle', '\r')
+run('\r', '\t', '\t', 'TestHandle', '\x13')
 s = run()
 check('edited handle is saved', 'Handle:    TestHandle' in s)
-s = run('\r', '\t', '\t', 'Other', '\x1b')
+s = run('\r', '\t', '\t', 'Other', '\x1b', 'y')
 s = run()
 check('Esc leaves the record alone', 'Handle:    TestHandle' in s)
 
@@ -85,7 +85,7 @@ s = run('d')
 check('Delete again unmarks', '(DELETED)' not in s)
 
 # add a user: the Name field is first
-s = run('a', 'Nobody Special', '\r')
+s = run('a', 'Nobody Special', '\x13')
 check('Add: the new user is last: %r' % re.search(r'User (\d+) of (\d+)', s).group(0) if re.search(r'User (\d+) of (\d+)', s) else 'Add',
       ('User %d of %d' % (total, total + 1)) in s and 'Nobody Special' in s)
 s = run('\x1b[F')
@@ -107,7 +107,7 @@ def run2(*keys):
 
 s = run2()
 check('no user files: the editor starts with 0 users', 'User 0 of 0' in s)
-s = run2('a', 'First Person', '\r')
+s = run2('a', 'First Person', '\x13')
 check('Add with no users.bbs: the user is added', 'User 0 of 1' in s and 'First Person' in s, s[:300])
 check('... users.bbs was made (one record), with the index and the extra file',
       os.path.exists(dst2 + '/users.bbs') and os.path.getsize(dst2 + '/users.bbs') > 0 and os.path.exists(dst2 + '/usersidx.bbs') and os.path.exists(dst2 + '/extusers.bbs'))
@@ -118,7 +118,7 @@ check('a new user has first call, last call and new files date of today (%s)' % 
       ('First Called: %s' % today) in s and ('Last Called: %s' % today) in s and ('New Files Date: %s' % today) in s, s[:900])
 
 # a template and validate with it: template 1 gives security 77
-run('\x1bc', '\x15', '77', '\r')
+run('\x1bc', '\x15', '77', '\x13')
 s = run('v', '1', 'n', '\r', '\x1b')
 check('Validate with template 1: security 77', 'Security: 77' in s)
 s = run()

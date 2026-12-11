@@ -333,15 +333,15 @@ x = t.key(b'a')
 check('A: the form of a system with its fields', 'Add a system' in x and 'Name' in x and 'Character set' in x and 'Password' in x and 'Protocol' in x, x)
 def fill(t, fields):
     for text in fields:
-        t.send(text.encode() + b'\t' if text is not None else b'\t')       # Tab: the next field (Enter would save the form)
+        t.send(text.encode() + b'\t' if text is not None else b'\t')       # Tab: the next field
         t.screen(0.15)
 fill(t, ['Test BBS', '127.0.0.1', '\x15%d' % bbs.port, None, None, None, 'Mark May', 'hunter2 x'])
-x = t.key(b'\r', 0.8)                   # Enter in a form: OK
-check('Enter saves the form: the system is in the list (the password is not shown)', 'Test BBS' in x and '127.0.0.1' in x and 'hunter2' not in x and 'login: Mark May' in x, x)
+x = t.key(b'\x13', 0.8)                   # Ctrl+S in a form: OK (Enter goes to the next field)
+check('Ctrl+S saves the form: the system is in the list (the password is not shown)', 'Test BBS' in x and '127.0.0.1' in x and 'hunter2' not in x and 'login: Mark May' in x, x)
 check('the phone book is saved at once, sealed: no host and no password in the file, mode 600', os.path.exists(book) and open(book, 'rb').read(4) == b'MKCB' and b'127.0.0.1' not in open(book, 'rb').read() and (os.stat(book).st_mode & 0o777) == 0o600, '')
 x = t.key(b'a')
 fill(t, ['Alpha', 'alpha.example.org', '\x15' + '2323'])
-x = t.key(b'\r', 0.8)
+x = t.key(b'\x13', 0.8)
 rows = [l for l in x.split('\n') if 'example.org' in l or '127.0.0.1' in l]
 check('a second system, sorted by name: Alpha is above Test BBS, with its port', len(rows) == 2 and 'Alpha' in rows[0] and '2323' in rows[0] and 'Test BBS' in rows[1], rows)
 x = t.key(b'\x1b[A', 0.3)
@@ -412,7 +412,7 @@ t.send(b'secret\r')
 t.screen(1.5)
 x = t.key(b'a')
 fill(t, ['Dead', '127.0.0.1', '\x15' + '1'])
-x = t.key(b'\r', 0.8)
+x = t.key(b'\x13', 0.8)
 x = t.key(b'\x1b[H', 0.3)
 x = t.key(b'\x1b[B', 0.3)
 x = t.key(b' ', 0.3)
