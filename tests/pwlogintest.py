@@ -167,7 +167,7 @@ check('BBS: the plain account is still plain (the new password is in the file)',
 # the setting: Security > Options > Hashed Passwords (mkconfig); "New": a changed password is a hash, "All": a plain one is converted at log-on
 def setting(presses):
     e = dict(env, CFGDIR=ra, CFGDELAY='0.3')
-    r = subprocess.run([sys.executable, os.path.join(here, 'cfgshot.py'), '\\x1bg', 's', 'o'] + ['\\t'] * 9 + [' '] * presses + ['\\r', '\\x1bx', 'y'],
+    r = subprocess.run([sys.executable, os.path.join(here, 'cfgshot.py'), '\\x1bs', 'o'] + ['\\t'] * 9 + [' '] * presses + ['\\r', '\\x1bx', 'y'],
                        capture_output=True, text=True, env=e)
     return r.stdout
 
@@ -177,7 +177,7 @@ def users_has(text):
 
 
 check('mkconfig: the Security screen has "Hashed Passwords"',
-      'Hashed Passwords' in subprocess.run([sys.executable, os.path.join(here, 'cfgshot.py'), '\\x1bg', 's', 'o'], capture_output=True, text=True,
+      'Hashed Passwords' in subprocess.run([sys.executable, os.path.join(here, 'cfgshot.py'), '\\x1bs', 'o'], capture_output=True, text=True,
                                           env=dict(env, CFGDIR=ra, CFGDELAY='0.3')).stdout)
 setting(1)                                          # No -> New
 subprocess.run([build + '/useradd', 'PWT New', 'x'], env=env, capture_output=True, text=True)

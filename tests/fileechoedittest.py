@@ -67,7 +67,7 @@ check('the list shows it: tag and area 3', 'FSX_GEN' in s and 'area 3' in s)
 s = screen('\x1bc', 'p')
 check('the options page has the check command, the time and the pass-through spool, days and MB',
       all(w in s for w in ('Check command:', 'Check time (s):', 'Pass-thru spool:', 'Pass-thru days:', 'Pass-thru MB:')))
-screen('\x1bc', 'p', '/bin/true %F %T', '\t', '30', '\t', '/tmp/spool/', '\t', '7', '\t', '100', '\r', '\x1bx', 'y')
+screen('\x1bc', 'p', '/bin/true %F %T', '\t', '\x1530', '\t', '/tmp/spool/', '\t', '\x157', '\t', '\x15100', '\r', '\x1bx', 'y')
 d = open(f, 'rb').read()
 check('options: the check command, 30 seconds, the spool, 7 days, 100 MB',
       pstr(d, 2, 100) == '/bin/true %F %T' and struct.unpack('<H', d[103:105])[0] == 30 and pstr(d, 105, 60) == '/tmp/spool/'

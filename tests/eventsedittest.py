@@ -45,8 +45,8 @@ check('the defaults: no action, within minutes, 10 minutes, 5 runs',
       'Action: None' in s and 'Within minutes' in s and 'Minutes late:     10' in s and 'Most runs:  5' in s)
 
 # event 1: enabled, 03:30, errorlevel 5, command "echo hi", run per miss, 15 minutes, at most 7, exclusive, log, timeout 30
-keys = ['\\x1be', '\\r', ' ', '\\t', '3', '\\t', '30', '\\t', '5', '\\t', '\\t', '\\t',     # status, hour, minute, errorlevel, forced, days
-        ' ', '\\t', 'echo hi', '\\t', ' ', ' ', '\\t', '15', '\\t', '7', '\\t', ' ', '\\t', ' ', '\\t', '30', '\\r',
+keys = ['\\x1be', '\\r', ' ', '\\t', '\\x153', '\\t', '\\x1530', '\\t', '\\x155', '\\t', '\\t', '\\t',     # status, hour, minute, errorlevel, forced, days
+        ' ', '\\t', 'echo hi', '\\t', ' ', ' ', '\\t', '\\x1515', '\\t', '\\x157', '\\t', ' ', '\\t', ' ', '\\t', '\\x1530', '\\r',
         '\\x1b',                                                                   # the list
         '\\x1bx', 'y']
 screen(*keys)
@@ -67,7 +67,7 @@ s = screen('\\x1be')
 check('the list shows the time, the level, what it does and exclusive',
       '03:30' in s and 'Level 5' in s and 'Run echo hi' in s and '(exclusive)' in s)
 s = screen('\\x1be', '\\r')
-check('the form shows it again after a new start', 'echo hi' in s and 'Run per miss' in s and 'Action: Command' in s and 'Event Time: 03:30' in s and '[X]' in s)
+check('the form shows it again after a new start', 'echo hi' in s and 'Run per miss' in s and 'Action: Command' in s and 'Event Time: 03: 30' in s and '[x]' in s)
 
 print('failures: %d' % fails)
 sys.exit(1 if fails else 0)

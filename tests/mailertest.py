@@ -84,9 +84,9 @@ check('EchoMail > Mailer shows the settings page', 'Mailer enabled' in s and 'Re
 s = screen('\\x1bc', 'l')
 check('EchoMail > Mailer Links shows 64 numbered entries', '(unused)' in s and 'Mailer Links' in s)
 keys = ['\\x1bc', 'm', ' ', '\\t' * 10, 'fidonet', '\\r',                       # enabled, domain
-        '\\x1bc', 'l', '\\r', '1', '\\t', '110', '\\t', '100', '\\t', '\\t', 'Test Hub', '\\t', '127.0.0.1', '\\t', '24602', '\\t', '15',
+        '\\x1bc', 'l', '\\r', '\\x151', '\\t', '\\x15110', '\\t', '\\x15100', '\\t', '\\t', 'Test Hub', '\\t', '127.0.0.1', '\\t', '\\x1524602', '\\t', '\\x1515',
         '\\t', '\\t', 'secret', '\\r',                                          # link 1
-        '\\x1b[B', '\\r', '1', '\\t', '110', '\\t', '200', '\\t', '\\t', 'Down Link', '\\t', '\\t', '\\t', '\\t', '\\t', 'p2', '\\t', ' ', '\\r',  # link 2: answer only
+        '\\x1b[B', '\\r', '\\x151', '\\t', '\\x15110', '\\t', '\\x15200', '\\t', '\\t', 'Down Link', '\\t', '\\t', '\\t', '\\t', '\\t', 'p2', '\\t', ' ', '\\r',  # link 2: answer only
         '\\x1b', '\\x1bx', 'y']
 screen(*keys)
 check('mailer.mk was written with the pinned size (%d: record + 1 KB expansion)' % SIZE,

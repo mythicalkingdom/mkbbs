@@ -9,7 +9,7 @@ Procedure DoCfgMsg(MsgNum: Word);
 
 Implementation
 
-Uses Objects, Drivers, Views, App, MsgBox, MKString, MKGlobT, MKCfgAbs, MKMsgAbs,
+Uses CfgBox, MKString, MKGlobT, MKCfgAbs, MKMsgAbs,
   MKMsgSqu, MKMsgMer, MKMsgSyn, MKMsgWC, MKMsgW2, CfgForm, CfgList, CfgSec2, CfgNet;
 
 Type
@@ -383,10 +383,9 @@ Procedure DoCfgMsg(MsgNum: Word);
       Begin
       Msg^.SetMsgPath(Copy(Config^.GetMsgAreaId(MsgNum), 2, 128));
       If Not Msg^.MsgBaseExists Then
-        If MessageBox('The message base does not exist yet. Create it?',
-             Nil, mfConfirmation + mfYesButton + mfNoButton) = cmYes Then
+        If DoYesNo('The message base does not exist yet. Create it?', True) = 1 Then
           If Msg^.CreateMsgBase(UR^.MsgsKept, UR^.DaysKept) <> 0 Then
-            MessageBox('Unable to create the message base', Nil, mfError + mfOKButton);
+            MsgBox('Unable to create the message base');
       Dispose(Msg, Done);
       End;
     End;

@@ -10,7 +10,7 @@ Program MKConfig;
 
 Uses
   MKString, MKCfgAbs, MKCfgMK, MKCfgNew, MKCfgSB, MKCfgQB, MKCfgRA, MKGlobT,
-  Default, CfgMenu, MKKbd;
+  Default, CfgMenu, CfgBox{$IFNDEF MKTUI}, MKKbd{$ENDIF};
 
 Var
   Choice: Word;
@@ -39,7 +39,10 @@ If Config^.GetError <> 0 Then
   SetFileDefaults(Config^);
   SetEchoDefaults(Config^);
   End;
+MsgBoxTitle := 'mkconfig';
+{$IFNDEF MKTUI}
 InstallKeyboard;                        {Esc and the Ctrl keys work}
+{$ENDIF}
 Choice := DoMenu;
 Case Choice Of
   1: Begin

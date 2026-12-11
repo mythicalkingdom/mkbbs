@@ -1,0 +1,30 @@
+# Step 6: the configuration programs on mktui
+
+Free Vision is replaced program by program. A program is built with `-dMKTUI` once it passes its tests.
+
+## How it works
+
+The facade units `CfgBox`, `CfgColor`, `CfgForm`, `CfgList` and `CfgMenu` are wrappers:
+`{$IFDEF MKTUI}{$I XxxT.Inc}{$ELSE}{$I XxxF.Inc}{$ENDIF}`.
+`F.Inc` is the old Free Vision code, `T.Inc` the mktui code. The interfaces are the same, so the Cfg* screen units are unchanged.
+`CfgTui.pas` holds the screen and the UI object and the CP437 <-> UTF-8 conversion.
+`CfgMenuC.Inc` is shared by both menu variants.
+The old branch stays until the last program is converted; then the F.Inc files and Free Vision go from build.sh.
+
+## Status
+
+| Program | State |
+|---|---|
+| mkconfig | on mktui (tests: cfgedittest, fileechoedittest, eventsedittest, mailertest, pwlogintest) |
+| mkusered | to do (usertest.py) |
+| mkqwkcfg | to do (qwkcfgtest.py) |
+| mkmenu | to do |
+| mkdraw | to do |
+
+## Differences for the user (mkconfig)
+
+- Enter in a form field = OK; Tab / Shift-Tab / Up / Down move between fields.
+- Choice fields change with Left/Right/Space/+/-.
+- Typing appends to a field (no select-all); Ctrl-U clears it.
+- Menus are flat (no sub-menus): General, Security, Messages, Fast Options, Files, Events, Chat, EchoMail, Quit.
+- Windows are at least 44 columns wide; a form that does not fit says so ("Terminal too small").

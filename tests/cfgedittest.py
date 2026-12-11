@@ -50,7 +50,7 @@ shot(d, '\\x1bg', '\\x1b[B', '\\r', '\\t\\t\\t\\t', '/x\\\\y', '\\r', '\\x1bx', 
 check('edited path saved with slashes', has(d, rb'/x/y/'))
 check('the file that was replaced is kept as config.mk.bak (one generation)', rd(d, 'config.mk.bak') == orig and rd(d, 'config.mk') != orig)
 first = rd(d, 'config.mk')
-shot(d, '\\x1bg', '\\r', '\\t\\t\\t', 'ZZQ', '\\r', '\\x1bx', 'y')
+shot(d, '\\x1bg', '\\r', '\\x15', 'ZZQ', '\\r', '\\x1bx', 'y')       # the first field (the System Name) is cleared with Ctrl-U, then typed
 check('General screen edit saved', has(d, rb'ZZQ'))
 check('the next save replaces the .bak with the version before it (not the original)', rd(d, 'config.mk.bak') == first)
 shot(d, '\\x1bg', '\\x1bx', 'y')

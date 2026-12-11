@@ -15,7 +15,7 @@ cd "$(dirname "$0")/.."
 HOSTREG="${MKHOSTREG:-../mkhostreg-fpc/src}"
 [ -f "$HOSTREG/HostReg.pas" ] || { echo "HostReg.pas not found in $HOSTREG (set MKHOSTREG)" >&2; exit 1; }
 OUT=build/arm64
-rm -rf $OUT build/arm64-units build/arm64-mk build/arm64-pascal build/arm64-lua
+rm -rf $OUT build/arm64-units build/arm64-tui build/arm64-mk build/arm64-pascal build/arm64-lua
 mkdir -p $OUT build/arm64-units build/arm64-mk
 
 # the interpreters, as build.sh: each compiled on its own with its own flags
@@ -54,6 +54,9 @@ for e in $LIST; do
   p=${e%%:*}; s=${e##*:}
   if [ $p = mk ]; then   # mk has the interpreters' flags: its own unit directory, so the other programs are not compiled with them
     $CROSS -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -Fu"$MKTUI/src" -Fi"$MKTUI/src" -Fisrc -Fu"$HOSTREG" $FLAGS -FUbuild/arm64-mk -FE$OUT -o$p src/$s.pas > $OUT/$p.log 2>&1 || { tail -8 $OUT/$p.log; echo "$p failed" >&2; exit 1; }
+  elif [ $p = mkconfig ]; then   # on mktui (step 6): its own unit folder, the other programs use the Free Vision units
+    mkdir -p build/arm64-tui
+    $CROSS -dMKTUI -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -Fu"$MKTUI/src" -Fi"$MKTUI/src" -Fisrc -Fu"$HOSTREG" -FUbuild/arm64-tui -FE$OUT -o$p src/$s.pas > $OUT/$p.log 2>&1 || { tail -8 $OUT/$p.log; echo "$p failed" >&2; exit 1; }
   else
     $CROSS -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -Fu"$MKTUI/src" -Fi"$MKTUI/src" -Fisrc -Fu"$HOSTREG" -FUbuild/arm64-units -FE$OUT -o$p src/$s.pas > $OUT/$p.log 2>&1 || { tail -8 $OUT/$p.log; echo "$p failed" >&2; exit 1; }
   fi

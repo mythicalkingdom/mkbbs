@@ -65,7 +65,8 @@ fi
 fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew $BASICFLAGS $PASCALFLAGS $LUAFLAGS $HOSTFLAGS -omk src/MK.pas
 fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omklisten src/MKListen.pas
 fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkmon src/MKMon.pas
-fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkconfig src/MKConfig.pas
+mkdir -p build/tui                       # mkconfig is built on mktui (-dMKTUI): its units are in a folder of their own, the other programs still use the Free Vision ones
+fpc -B -dMKTUI -Fu"$MKTUI/src" -Fi"$MKTUI/src" -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild/tui -vew -omkconfig src/MKConfig.pas
 fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkread src/MKRead.pas
 fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkmenu src/MKMenu.pas
 fpc -B -Fusrc -Fu"$MKRTL/src" -Fi"$MKRTL/src" -FEbuild -FUbuild -vew -omkusered src/MKUserEd.pas

@@ -77,7 +77,9 @@ if [ $fail = 0 ]; then
     b=$(basename $f .pas)
     [ "$b" = MK ] && continue
     n=$((n+1))
-    if ! MK_WIN64_UNITS="$U" tools/winfpc.sh -vewn -s $f > build/win/prog-$b.log 2>&1; then bad="$bad $b"; fi
+    x=""
+    [ "$b" = MKConfig ] && { mkdir -p build/win/o-tui; x="-dMKTUI -FUbuild/win/o-tui"; }   # on mktui (step 6): its own unit folder, the other programs use the Free Vision units
+    if ! MK_WIN64_UNITS="$U" tools/winfpc.sh -vewn -s $x $f > build/win/prog-$b.log 2>&1; then bad="$bad $b"; fi
   done
   if [ -z "$bad" ]; then echo "wincheck: all $n other programs compile for win64"
   else echo "wincheck: programs FAILED for win64:$bad"; for b in $bad; do grep -E "Error|Fatal" build/win/prog-$b.log | head -2; done; fail=1; fi
