@@ -7,13 +7,19 @@ Program MKSetup;
      mksetup: makes a new BBS that mk can run: the folder, a default configuration, the language file, two message areas, a file area with an example file, a sample door, the menu and the text screens
      mk looks for.  The sysop then changes what he wants with mkconfig, mkmenu, mkdraw and mkusered.  It only makes: a folder that has a configuration is never touched.
 
-       mksetup [-d dir] [-n "BBS name"] [-s "Sysop name"] [-l american|english] [-L language dir] [-u] [-p password] [-N] [-y]
+       mksetup [-d dir] [-n "BBS name"] [-s "Sysop name"] [-l american|english] [-L language dir] [-a ftn address] [-c mklisten.json] [-u] [-p password] [-N] [-y]
 
          -d DIR    the BBS folder (default /opt/bbs); made when it is not there
          -n NAME   the name of the BBS (default "My BBS")
          -s NAME   the name of the sysop (default "Sysop")
          -l LANG   the language: american (default) or english
          -L DIR    where the compiled language files (AMERICAN.lc ...) and games/ are looked for (default: next to the programs, /usr/local/share/mkbbs, /usr/share/mkbbs)
+         -a ADDR   the FTN (Fidonet style) address of the system, zone:net/node or zone:net/node.point, with @domain when it is not fidonet (1:2/3, 1:2/3.4@fidonet):
+                   it becomes the main address, the mailer is enabled (it listens on port 24554, the tosser runs) and mkbinkcfg can write the settings of mkbink; the links
+                   to the other systems are added with mkconfig (EchoMail, Mailer Links).  Without it no mailer is set up.
+         -c FILE   the listener configuration of the system (default /etc/mkbbs/mklisten.json, made by the package from mklisten.example.json): when it still has the
+                   folder of the example ("/bbs/ra") in its ports, "workdir" and "mailer", they are changed to this BBS (the old file is kept as FILE.orig); "-c none" leaves
+                   it alone.  Needs the right to write it (root, or the owner); without it the command that does the same is shown.
          -u        also make the account of the sysop (the sysop name, security level 110, no need to be the first to register); -p gives its password, else one is made up and shown once
          -p PW     the password of that account (4 to 15 characters; implies -u)
          -N        do not make mklisten.json (the listener configuration: a telnet port 2323 and the sysop monitor on 127.0.0.1:2330 with a made-up password, shown once)
@@ -27,7 +33,10 @@ Uses MKFile, MKSpawn, SysUtils, Classes,
   MKGlobT, MKCfgAbs, MKCfgMK, MKCfgNew, Default, MKOpen, MKMsgAbs, MKMsgMer, MKDoor, MKPwd, sha1;
 
 Var
-  Dir, BbsName, SysopName, Lang, ShareDir, SysopPwd, MonPwd: String;
+  Dir, BbsName, SysopName, Lang, ShareDir, SysopPwd, MonPwd, FtnText, FtnDomain: String;
+  FtnAddr: AddrType;
+  HasFtn, UpdateSys: Boolean;
+  SysListen: String;
   Yes, MakeUser, MakeListen, GivenUser: Boolean;
   ExeDir: String;
 
@@ -246,6 +255,61 @@ Function MadeUpPassword(N: Integer): String;
   End;
 
 
+Function ParseFtn(Const S: String; Var A: AddrType; Var Domain: String): Boolean;
+  {zone:net/node[.point][@domain]: numbers 0..65535, a zone of 1 or more}
+  Var
+    T: String;
+    P, Q: Integer;
+
+  Function Num(Const X: String; Var V: Word): Boolean;
+    Var
+      L: LongInt;
+    Begin
+    Num := False;
+    If (X = '') Or (Length(X) > 5) Then
+      Exit;
+    If Not TryStrToInt(X, L) Then
+      Exit;
+    If (L < 0) Or (L > 65535) Then
+      Exit;
+    V := L;
+    Num := True;
+    End;
+
+  Begin
+  ParseFtn := False;
+  FillChar(A, SizeOf(A), 0);
+  Domain := '';
+  T := Trim(S);
+  P := Pos('@', T);
+  If P > 0 Then
+    Begin
+    Domain := LowerCase(Copy(T, P + 1, 20));
+    T := Copy(T, 1, P - 1);
+    If Domain = '' Then
+      Exit;
+    End;
+  P := Pos(':', T);
+  If (P = 0) Or Not Num(Copy(T, 1, P - 1), A.Zone) Or (A.Zone = 0) Then
+    Exit;
+  T := Copy(T, P + 1, 100);
+  P := Pos('/', T);
+  If (P = 0) Or Not Num(Copy(T, 1, P - 1), A.Net) Then
+    Exit;
+  T := Copy(T, P + 1, 100);
+  Q := Pos('.', T);
+  If Q > 0 Then
+    Begin
+    If Not Num(Copy(T, Q + 1, 10), A.Point) Then
+      Exit;
+    T := Copy(T, 1, Q - 1);
+    End;
+  If Not Num(T, A.Node) Then
+    Exit;
+  ParseFtn := True;
+  End;
+
+
 Procedure MakeSysopUser(Cfg: MKCfgObjPtr);
   {the account of the sysop, written the way mk writes a new caller (users.bbs, extusers.bbs, usersidx.bbs; the password hashed when the configuration says so)}
   Var
@@ -281,6 +345,74 @@ Procedure MakeSysopUser(Cfg: MKCfgObjPtr);
 Function JsonStr(S: String): String;
   Begin
   Result := StringReplace(StringReplace(S, '\', '\\', [rfReplaceAll]), '"', '\"', [rfReplaceAll]);
+  End;
+
+
+Const
+  ExampleDir = '/bbs/ra';                   {the folder in mklisten.example.json}
+
+Function ListenNeedsBbs(Const FN: String): Boolean;
+  {the system's listener configuration is there, can be read, and still has the folder of the example}
+  Var
+    T: TStringList;
+    i: Integer;
+  Begin
+  ListenNeedsBbs := False;
+  If (FN = '') Or Not mfFileExists(FN) Then
+    Exit;
+  T := TStringList.Create;
+  Try
+    Try
+      mfLoadList(T, FN);
+    Except
+      Exit;
+    End;
+    For i := 0 To T.Count - 1 Do
+      If Pos('"' + ExampleDir + '"', T[i]) > 0 Then
+        Begin
+        ListenNeedsBbs := True;
+        Exit;
+        End;
+  Finally
+    T.Free;
+  End;
+  End;
+
+
+Function UpdateListenConfig(Const FN, BbsDir: String): Boolean;
+  {"/bbs/ra" in the ports, workdir and mailer of the listener configuration becomes the BBS folder; the old file is kept as FN.orig}
+  Var
+    T, Old: TStringList;
+    i, N: Integer;
+    NewDir: String;
+  Begin
+  UpdateListenConfig := False;
+  NewDir := ExcludeTrailingPathDelimiter(BbsDir);
+  T := TStringList.Create;
+  Old := TStringList.Create;
+  Try
+    Try
+      mfLoadList(T, FN);
+      Old.Assign(T);
+      N := 0;
+      For i := 0 To T.Count - 1 Do
+        If Pos('"' + ExampleDir + '"', T[i]) > 0 Then
+          Begin
+          Inc(N);
+          T[i] := StringReplace(T[i], '"' + ExampleDir + '"', '"' + JsonStr(NewDir) + '"', [rfReplaceAll]);
+          End;
+      If N = 0 Then
+        Exit;
+      mfSaveList(Old, FN + '.orig');
+      mfSaveList(T, FN);
+      UpdateListenConfig := True;
+    Except
+      UpdateListenConfig := False;
+    End;
+  Finally
+    T.Free;
+    Old.Free;
+  End;
   End;
 
 
@@ -340,6 +472,7 @@ Var
   Msg: AbsMsgPtr;
   Id, Found, LangSrc, MenuLc, GameSrc, MsgDir, MenuDir, TxtDir, FileDir, GamesDir: String;
   Names: Array[1..2] Of String;
+  MailerCfg: MailerCfgType;
   SR: TSearchRec;
 
 Begin
@@ -352,8 +485,12 @@ Yes := False;
 MakeUser := False;
 GivenUser := False;
 MakeListen := True;
+UpdateSys := False;
 SysopPwd := '';
 MonPwd := '';
+FtnText := '';
+HasFtn := False;
+{$IFDEF UNIX}SysListen := '/etc/mkbbs/mklisten.json';{$ELSE}SysListen := 'none';{$ENDIF}
 ExeDir := ExtractFilePath(mfExpand(ParamStr(0)));
 i := 1;
 While i <= ParamCount Do
@@ -368,7 +505,7 @@ While i <= ParamCount Do
     End
   Else If A = '-N' Then
     MakeListen := False
-  Else If (A = '-d') Or (A = '-n') Or (A = '-s') Or (A = '-l') Or (A = '-L') Or (A = '-p') Then
+  Else If (A = '-d') Or (A = '-n') Or (A = '-s') Or (A = '-l') Or (A = '-L') Or (A = '-p') Or (A = '-a') Or (A = '-c') Then
     Begin
     Inc(i);
     If i > ParamCount Then
@@ -377,6 +514,8 @@ While i <= ParamCount Do
     Else If A = '-n' Then BbsName := ParamStr(i)
     Else If A = '-s' Then SysopName := ParamStr(i)
     Else If A = '-l' Then Lang := LowerCase(ParamStr(i))
+    Else If A = '-a' Then FtnText := ParamStr(i)
+    Else If A = '-c' Then SysListen := ParamStr(i)
     Else If A = '-p' Then
       Begin
       SysopPwd := ParamStr(i);
@@ -387,7 +526,7 @@ While i <= ParamCount Do
     End
   Else
     Begin
-    WriteLn('usage: mksetup [-d dir] [-n "BBS name"] [-s "Sysop name"] [-l american|english] [-L language dir] [-u] [-p password] [-N] [-y]');
+    WriteLn('usage: mksetup [-d dir] [-n "BBS name"] [-s "Sysop name"] [-l american|english] [-L language dir] [-a ftn address] [-c mklisten.json] [-u] [-p password] [-N] [-y]');
     Halt(1);
     End;
   Inc(i);
@@ -404,8 +543,23 @@ If Not Yes Then
     MakeUser := UpperCase(Copy(Ask('Make the account of the sysop now (y/n)', 'n'), 1, 1)) = 'Y';
   If MakeUser And (SysopPwd = '') Then
     SysopPwd := Ask('Password of the sysop (Enter = make one up)', '');
+  If FtnText = '' Then
+    Begin
+    WriteLn('Is this system a node of a FidoNet style network (FTN)?  With an address like 1:2/3 the mailer is set up for you.');
+    FtnText := Ask('FTN address (zone:net/node, Enter = none)', '');
+    End;
+  If (LowerCase(SysListen) <> 'none') And ListenNeedsBbs(SysListen) Then
+    UpdateSys := UpperCase(Copy(Ask('Use this BBS in ' + SysListen + ' (it still has ' + ExampleDir + ') (y/n)', 'y'), 1, 1)) = 'Y';
   If MakeListen Then
     MakeListen := UpperCase(Copy(Ask('Make mklisten.json, the listener configuration (y/n)', 'y'), 1, 1)) = 'Y';
+  End;
+If FtnText <> '' Then
+  Begin
+  If Not ParseFtn(FtnText, FtnAddr, FtnDomain) Then
+    Die(1, 'the FTN address "' + FtnText + '" is not zone:net/node (for example 1:2/3, or 1:2/3.4@fidonet)');
+  HasFtn := True;
+  If FtnDomain = '' Then
+    FtnDomain := 'fidonet';
   End;
 If MakeUser And (SysopPwd = '') Then
   Begin
@@ -434,7 +588,7 @@ LangSrc := FindShare('lang', UpperCase(Lang) + '.lc');
 If LangSrc = '' Then
   LangSrc := FindShare('lang', UpperCase(Lang) + '.LC');
 If LangSrc = '' Then
-  Die(1, 'the language file ' + UpperCase(Lang) + '.lc was not found (use -L, or make lang)');
+  Die(1, 'the language file ' + UpperCase(Lang) + '.lc was not found: looked in the folder given by -L, in ' + ExeDir + '../lang, ' + ExeDir + '../share/mkbbs/lang, /usr/local/share/mkbbs/lang, /usr/share/mkbbs/lang and ' + ExeDir + 'lang (a source tree: make lang)');
 MenuLc := FindShare('lang', 'MKMENU.lc');
 If MenuLc = '' Then
   MenuLc := FindShare('lang', 'MKMENU.LC');
@@ -524,13 +678,22 @@ For i := 1 To 2 Do
   Cfg^.SetMsgRcvdDays(i, 0);
   Cfg^.SetMsgsKept(i, 0);
   End;
+{ the FTN address and the mailer }
+If HasFtn Then
+  Begin
+  Cfg^.SetAddr(1, FtnAddr);
+  Cfg^.GetMailer(MailerCfg);
+  MailerCfg.Flags := MailerCfg.Flags Or mcEnabled Or mcListen Or mcTosser;
+  MailerCfg.Domain := FtnDomain;
+  Cfg^.SetMailer(MailerCfg);
+  End;
 { the file area }
 Cfg^.SetFileAreaName(1, 'Example Files');
 Cfg^.SetFileShortName(1, 'Example');
 Cfg^.SetFileAreaPath(1, FileDir);
 Cfg^.Save;
 If Cfg^.GetError <> 0 Then
-  Die(1, IntToStr(Cfg^.GetError) + ': the configuration could not be written');
+  Die(1, 'the configuration (config.mk, messages.mk ...) could not be written to ' + Dir + ' (error ' + IntToStr(Cfg^.GetError) + '): check that the folder is writable by this user and the disk is not full');
 Say('  configuration: ' + Dir + 'config.mk, messages.mk, files.mk ...');
 { the message bases }
 For i := 1 To 2 Do
@@ -586,6 +749,26 @@ If MakeListen Then
   Say('Sysop monitor:  telnet 127.0.0.1 2330   password  ' + MonPwd + '   (shown only now; mklisten.json holds a hash)');
 If MakeUser Or MakeListen Then
   WriteLn;
+If (LowerCase(SysListen) <> 'none') And ListenNeedsBbs(SysListen) And (Yes Or UpdateSys) Then
+  Begin
+  If UpdateListenConfig(SysListen, Dir) Then
+    Begin
+    Say('Listener:       ' + SysListen + ' now uses ' + ExcludeTrailingPathDelimiter(Dir) + ' (the old file is ' + SysListen + '.orig).')
+    End
+  Else
+    Begin
+    Say('Listener:       ' + SysListen + ' could not be changed (it needs the right to write it, for example root).  The same by hand:');
+    Say('                  sed -i.orig ''s|"' + ExampleDir + '"|"' + ExcludeTrailingPathDelimiter(Dir) + '"|g'' ' + SysListen);
+    End;
+  WriteLn;
+  End;
+If HasFtn Then
+  Begin
+  Say('FTN address:    ' + IntToStr(FtnAddr.Zone) + ':' + IntToStr(FtnAddr.Net) + '/' + IntToStr(FtnAddr.Node) + Copy('.' + IntToStr(FtnAddr.Point), 1, 12 * Ord(FtnAddr.Point <> 0)) +
+    '@' + FtnDomain + ', the mailer is on (port 24554) and the tosser too.');
+  Say('                 Add the systems you call or that call you with mkconfig (EchoMail > Mailer Links), then mklisten starts the mailer.');
+  WriteLn;
+  End;
 Say('Done.  Try it:   MK=' + ExcludeTrailingPathDelimiter(Dir) + ' mk -L');
 Say('Change it:       MK=' + ExcludeTrailingPathDelimiter(Dir) + ' mkconfig | mkmenu | mkdraw | mkusered');
 If MakeListen Then

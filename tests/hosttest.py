@@ -29,7 +29,7 @@ def check(name, ok, info=''):
         fails += 1
 
 
-r = subprocess.run([build + '/mksetup', '-L', repo + '/lang', '-d', B, '-n', 'Host BBS', '-s', 'Host Sysop', '-u', '-p', 'sysop1', '-y'], capture_output=True, text=True)
+r = subprocess.run([build + '/mksetup', '-L', repo + '/lang', '-c', 'none', '-d', B, '-n', 'Host BBS', '-s', 'Host Sysop', '-u', '-p', 'sysop1', '-y'], capture_output=True, text=True)
 assert r.returncode == 0, r.stdout + r.stderr
 if not (shutil.which('true')):
     sys.exit(0)

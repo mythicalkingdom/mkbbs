@@ -3,12 +3,16 @@
 `mksetup` makes a new BBS that `mk` can run at once, so that you can look at it and decide what to change.  It only **makes**: a folder that has a configuration is never touched (exit 2).
 
 ```
-mksetup [-d dir] [-n "BBS name"] [-s "Sysop name"] [-l american|english] [-L language dir] [-u] [-p password] [-N] [-y]
+mksetup [-d dir] [-n "BBS name"] [-s "Sysop name"] [-l american|english] [-L language dir] [-a FTN address] [-c mklisten.json] [-u] [-p password] [-N] [-y]
 ```
 
 Without `-y` it asks for the folder (default `/opt/bbs`), the name of the BBS, the name of the sysop and the language, for each that was not given as an option, then whether to make the sysop account and
 `mklisten.json`.  With `-y` what is not given is the default (`/opt/bbs`, "My BBS", "Sysop", american, no account, `mklisten.json` made).  `-u` makes the **account of the sysop** and `-p password` gives its password
-(4 to 15 characters; without it one is made up); `-N` leaves `mklisten.json` out.  The folder is made when it is not there; it must not have a configuration (`config.mk`, `messages.mk`, `files.mk`, `bbsconfig.json`).  The name of the folder is limited
+(4 to 15 characters; without it one is made up); `-N` leaves `mklisten.json` out.
+
+**An FTN address** (`-a 1:2/3`, or `1:2/3.4@fidonet` with a point and a domain; without `-y` it is asked, Enter = none): it becomes the main address of the BBS (`General > Addresses`), the **binkp mailer** and the tosser are switched on (listening on port 24554, domain `fidonet` unless given) and a first `mkbinkcfg` run would work.  The links to the uplink and the echo areas are still to be added in `mkconfig` (`EchoMail`).  Without an address nothing of FidoNet is set up, and switching the mailer on in `mkconfig` without a main address is reported by `mklisten` in its log with the reason.
+
+**The listener of the system** (`-c FILE`, default `/etc/mkbbs/mklisten.json`, the file the package makes from `mklisten.example.json`): when it still has the folder of the example (`"/bbs/ra"`) in its ports, `workdir` and `mailer`, `mksetup` changes those to this BBS (the old file is kept as `FILE.orig`); without `-y` it asks first.  It needs the right to write the file (run it as root, or as the owner of the file); if it cannot, the `sed` command that does the same is shown.  `-c none` leaves it alone.  The folder is made when it is not there; it must not have a configuration (`config.mk`, `messages.mk`, `files.mk`, `bbsconfig.json`).  The name of the folder is limited
 (the configuration holds the path of a file area in 50 characters): `/opt/bbs/files/area01/` is fine, a long one is refused with the reason.
 
 ## What it makes

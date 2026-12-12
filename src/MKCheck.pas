@@ -1102,7 +1102,7 @@ If Config = Nil Then
 Config^.Load;
 If Config^.GetError <> 0 Then
   Begin
-  WriteLn('FAIL the configuration cannot be loaded (error ', Config^.GetError, '): config.mk, messages.mk and files.mk must be in the folder');
+  WriteLn('FAIL the configuration cannot be loaded: ', Config^.ErrorText);
   Halt(2);
   End;
 BbsDir := Slash(Config^.GetBbsPath);

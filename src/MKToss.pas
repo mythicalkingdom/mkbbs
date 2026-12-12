@@ -3368,7 +3368,7 @@ Config := NewMKConfig(False);
 Config^.Load;
 If Config^.GetError <> 0 Then
   Begin
-  WriteLn(StdErr, 'mktoss: ', Config^.GetError, ': error loading the configuration files');
+  WriteLn(StdErr, 'mktoss: ', Config^.ErrorText);
   Halt(1);
   End;
 LogName := StripBoth(Config^.GetEchoLog, ' ');

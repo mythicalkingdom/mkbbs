@@ -155,6 +155,8 @@ try:
     d = readuntil(p, b'\n'); p.close()
     log = open(work + '/nocert.log').read()
     check('a missing certificate: the TLS port is not opened, the plain one runs, the log says why', refused and b'NODE' in d and 'NOT opened' in log, (refused, d, log[-300:]))
+    check('... and where the setting is: the "tls" section of the file, with the cert and key it names, and what is wrong with the file',
+          '"tls" section of ' + cfg in log and 'missing.pem' in log and 'Certificate: the file does not exist' in log, log[-500:])
 finally:
     lst.terminate(); lst.wait()
 

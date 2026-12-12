@@ -463,7 +463,7 @@ If BbsType <> 1 Then
   Die(1, 'only the MK user files are handled');
 Config^.Load;
 If Config^.GetError <> 0 Then
-  Die(1, IntToStr(Config^.GetError) + ': Error loading config files');
+  Die(1, Config^.ErrorText);
 Dir := Config^.GetBbsPath;
 If (Dir <> '') And (Dir[Length(Dir)] <> '/') Then
   Dir := Dir + '/';

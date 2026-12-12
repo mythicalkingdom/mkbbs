@@ -2572,8 +2572,7 @@ InitTags;
 Config^.Load;
 If Config^.GetError <> 0 Then
   Begin
-  WriteLn(StdErr, 'Error loading BBS/Text Config file for type ', BBSType);
-  WriteLn(StdErr, 'Error #', Config^.GetError);
+  WriteLn(StdErr, 'mkread: ', Config^.ErrorText, ' (BBS type ', BBSType, ')');
   Halt(10);
   End;
 Quitting := False;

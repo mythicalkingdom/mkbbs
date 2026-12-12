@@ -3,7 +3,7 @@
 """mklisten runs the mailer: mkbinkcfg when the BBS configuration changes, mkbink started / told to read its settings /
 stopped / restarted, and gone when mklisten is.  Done with small fake programs; then once with the real mkbink and
 mkbinkcfg when the mkbink project is built next to this one.   usage: mailerlistentest.py <work dir>"""
-import os, shutil, signal, socket, subprocess, sys, time
+import re, os, shutil, signal, socket, subprocess, sys, time
 
 here = os.path.dirname(os.path.abspath(__file__))
 repo = os.path.realpath(os.path.join(here, '..'))
@@ -173,6 +173,7 @@ touch('config.mk', 'zzzz')
 check('mkbinkcfg failing: logged, mkbink keeps running', wait(lambda: 'mkbinkcfg failed (1)' in read(ll)) and
       'keeps its old settings' in read(ll) and alive(pid3))
 check('... the message of mkbinkcfg is in the log', 'no main address' in read(ll))
+check('... and it is in the line that says it failed (a new sysop sees why)', re.search(r'mkbinkcfg failed \(1\): .*no main address', read(ll)) is not None)
 
 # ---- switched off: stopped, not restarted
 open(ctl, 'w').write('off')

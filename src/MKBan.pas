@@ -66,7 +66,7 @@ Function NameFile: String;
     Die(1, 'No configuration: set MK (or RA, QUICK, SBBS) or give -c DIR (the BBS configuration)');
   Config^.Load;
   If Config^.GetError <> 0 Then
-    Die(1, IntToStr(Config^.GetError) + ': Error loading config files');
+    Die(1, Config^.ErrorText);
   Result := Config^.FindBbsFile('banname.lst') + 'banname.lst';
   End;
 

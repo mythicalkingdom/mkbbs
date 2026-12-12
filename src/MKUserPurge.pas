@@ -195,7 +195,7 @@ If Config = Nil Then
   Die(1, 'No configuration: set MK (or RA, QUICK, SBBS) to the BBS config directory');
 Config^.Load;
 If Config^.GetError <> 0 Then
-  Die(1, IntToStr(Config^.GetError) + ': Error loading config files');
+  Die(1, Config^.ErrorText);
 If KeepFile = '' Then
   Begin
   Cfg := Config^.GetBbsPath;

@@ -30,6 +30,7 @@ Type CfgObj = Object
   Constructor Init; {Initialize}
   Destructor Done; Virtual; {Done}
   Function  GetError: Word; Virtual;
+  Function  ErrorText: String;               {the error in words: what failed, which folder, what to check}
   Procedure SetError(ES: Word); Virtual;
   Procedure Load; Virtual; {Loads Bbs config info}
   Procedure Unload; Virtual; {Not normally called direct - unloads config}
@@ -516,6 +517,45 @@ Constructor CfgObj.Init;
 Function CfgObj.GetError: Word;
   Begin
   GetError := Error;
+  End;
+
+
+Function CfgObj.ErrorText: String;
+  Const
+    Names: Array[1..4] Of String = ('config.mk', 'messages.mk', 'files.mk', 'echocfg.mk');
+  Var
+    Dir, What, Missing, NoRead: String;
+    i: Integer;
+  Begin
+  Dir := CfgInfo^.BbsPath;
+  If Dir = '' Then
+    Dir := GetCurrentPath;
+  Missing := '';
+  NoRead := '';
+  For i := 1 To 4 Do
+    If Not mfFileExists(Dir + Names[i]) Then
+      Missing := Missing + ' ' + Names[i]
+    Else If mfFpAccess(Dir + Names[i], mfR_OK) <> 0 Then
+      NoRead := NoRead + ' ' + Names[i];
+  Case Error Of
+    0:    What := 'no error';
+    2000: What := 'the folder of the BBS configuration is not given: set the environment variable MK to it (RA, QUICK or SBBS for those kinds of BBS), for example   export MK=/opt/bbs';
+    2001: What := 'bbsconfig.json in ' + Dir + ' is not valid JSON (an object is expected)';
+    8889: What := 'mailer.mk in ' + Dir + ' cannot be read (damaged or from another version)';
+    8890: What := 'events.mk in ' + Dir + ' cannot be read (damaged or from another version)';
+    8891: What := 'fileecho.mk in ' + Dir + ' cannot be read (damaged or from another version)';
+    8892: What := 'chat.mk in ' + Dir + ' cannot be read (damaged or from another version)';
+  Else
+    If Missing <> '' Then
+      What := 'not in ' + Dir + ':' + Missing + ' (the folder the environment variable MK names must hold config.mk, messages.mk, files.mk and echocfg.mk: is MK right? is it the BBS folder itself, not one above or below it?)'
+    Else If NoRead <> '' Then
+      What := 'cannot be read in ' + Dir + ':' + NoRead + ' (access denied: check the owner, group and mode of the files, and that this user may read them)'
+    Else If (Error = 32) Or (Error = 33) Then
+      What := 'a file in ' + Dir + ' is in use by another program (locked)'
+    Else
+      What := 'a configuration file in ' + Dir + ' is damaged, too short or from another version (run-time error ' + Long2Str(Error) + ')';
+  End;
+  ErrorText := 'error ' + Long2Str(Error) + ' loading the BBS configuration: ' + What;
   End;
 
 

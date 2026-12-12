@@ -158,7 +158,7 @@ the log and `mkmon` work).  A port uses one of them.
 ```
 
 * The certificate is a PEM file with the chain (Let's Encrypt's `fullchain.pem`), the key a PEM file **without a pass phrase**; both must be readable by the user `mklisten`
-  runs as (the `user` setting; for Let's Encrypt give a group access to the files, or copy them with a deploy hook).  TLS 1.2 and up.
+  runs as (the `user` setting).  **Let's Encrypt** keeps its files readable by root only: do not open that folder, let a deploy hook copy the certificate after each renewal (`contrib/tls/mkbbs-certhook.sh`, installed as `/usr/share/mkbbs/tls/mkbbs-certhook.sh`): `install -m 755 /usr/share/mkbbs/tls/mkbbs-certhook.sh /etc/letsencrypt/renewal-hooks/deploy/mkbbs`, then `/etc/letsencrypt/renewal-hooks/deploy/mkbbs /etc/letsencrypt/live/<name>` once by hand.  It copies `fullchain.pem` and `privkey.pem` to `/etc/ssl/mkbbs/` (the key readable by root and the group `mkbbs` only, only when the key belongs to the certificate, each file moved into place whole) and certbot runs it again after every renewal.  Its settings (`MKBBS_TLS_DIR`, `MKBBS_GROUP`, `MKBBS_DOMAIN` for a host with several certificates) are in the script's header, or in `/etc/default/mkbbs-certhook`.  TLS 1.2 and up.
 * Each call reads the files again, so a **renewed certificate is used by the next caller** with no reload or restart.
 * `mklisten` checks the libraries, the files and that the key belongs to the certificate when it starts (as the user it runs as).  If something is wrong **that port is not opened,
   the log says why, and the other ports run** (without libssl the BBS works as before, only the TLS ports are missing).  `mklisten -t` says the same without starting.

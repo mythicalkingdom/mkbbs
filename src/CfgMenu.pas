@@ -43,6 +43,7 @@ Constructor TCfgApp.Create;
   Chosen := 0;
   Done := False;
   Bar := TTuiMenuBar.Create;
+  Bar.StatusRight := Config^.GetBbsPath;
   M := Bar.AddMenu('~G~eneral');
   Add(M, '~G~eneral', cmGeneral);
   Add(M, '~B~bs Paths', cmPaths);
@@ -133,6 +134,8 @@ Procedure TCfgApp.DrawBase;
   S.PutText(2, 2, 'mkconfig: the configuration of the BBS', Theme.Normal.Fg, Theme.Normal.Bg, cfBold);
   S.PutText(2, 4, 'F10 or Alt + the underlined letter opens a menu; Alt-X leaves.', Theme.Normal.Fg, Theme.Normal.Bg, 0);
   S.PutText(0, S.Rows - 1, TuiTextPad(' F10 Menu   Alt-X Quit', S.Cols), Theme.Hint.Fg, Theme.Hint.Bg, 0);
+  If (Bar.StatusRight <> '') And (S.Cols > 40) Then                  {the folder of the configuration being edited}
+    S.PutText(S.Cols - 1 - TuiTextWidth(TuiTextCut(Bar.StatusRight, S.Cols div 2)), S.Rows - 1, TuiTextCut(Bar.StatusRight, S.Cols div 2), Theme.Hint.Fg, Theme.Hint.Bg, 0);
   Bar.Draw(S);
   End;
 
@@ -149,7 +152,7 @@ Procedure TCfgApp.AskQuit;
 Procedure TCfgApp.Run;
   Var
     K: TTuiKey;
-    M, Cmd: Integer;
+    M, Cmd, Item: Integer;
   Begin
   While Not Done Do
     Begin
@@ -168,15 +171,25 @@ Procedure TCfgApp.Run;
     If M < 0 Then
       Continue;
     If Length(Bar.Menus[M].Items) = 1 Then
-      Cmd := Bar.Menus[M].Items[0].Id               {Events, Chat, Quit: the one item at once}
+      Begin
+      Cmd := Bar.Menus[M].Items[0].Id;              {Events, Chat, Quit: the one item at once}
+      If (Cmd = cmQuitDlg) Or (Cmd = cmQuitCfg) Then AskQuit Else RunCommand(Cmd);
+      End
     Else
-      Cmd := Bar.Run(CfgUi, M);
-    Case Cmd Of
-      cmQuitDlg, cmQuitCfg: AskQuit;
-      -1: ;
-    Else
-      RunCommand(Cmd);
-    End;
+      Begin
+      Item := -1;
+      Repeat                                        {the menu stays open on the item that was chosen when its form is done: Up / Down / Left / Right go on from there, Esc closes it}
+        Cmd := Bar.Run(CfgUi, M, Item);
+        Case Cmd Of
+          cmQuitDlg, cmQuitCfg: AskQuit;
+          -1: ;
+        Else
+          RunCommand(Cmd);
+        End;
+        M := Bar.Last;
+        Item := Bar.LastItem;
+      Until (Cmd = -1) Or Done;
+      End;
     End;
   End;
 

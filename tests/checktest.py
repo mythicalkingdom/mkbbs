@@ -24,7 +24,7 @@ def check(name, ok, info=''):
 
 tmp = cfgpatch.short_dir()
 src = tmp + '/src'
-r = subprocess.run([build + '/mksetup', '-L', repo + '/lang', '-d', src, '-n', 'Check BBS', '-s', 'Check Sysop', '-u', '-p', 'sysop1', '-y'], capture_output=True, text=True)
+r = subprocess.run([build + '/mksetup', '-L', repo + '/lang', '-c', 'none', '-d', src, '-n', 'Check BBS', '-s', 'Check Sysop', '-u', '-p', 'sysop1', '-y'], capture_output=True, text=True)
 assert r.returncode == 0, r.stdout + r.stderr
 n = [0]
 
@@ -299,6 +299,9 @@ r = subprocess.run([build + '/mkcheck'], env={'PATH': os.environ['PATH']}, captu
 check('no configuration named: exit 1', r.returncode == 1 and 'No configuration' in r.stderr, r.stderr)
 r = subprocess.run([build + '/mkcheck', '-c', tmp + '/nothing'], capture_output=True, text=True)
 check('a folder without a configuration: FAIL, exit 2', r.returncode == 2 and 'FAIL the configuration cannot be loaded' in r.stdout, r.stdout + r.stderr)
+check('... and the message says which files and which folder (MK)', 'config.mk' in r.stdout and tmp + '/nothing' in r.stdout and 'MK' in r.stdout, r.stdout)
+r = subprocess.run([build + '/mktoss', '-t'], env={'PATH': os.environ['PATH'], 'MK': tmp + '/nothing'}, capture_output=True, text=True)
+check('mktoss on a folder without a configuration: the folder and the files that are not there', 'not in ' + tmp + '/nothing' in r.stderr and 'config.mk' in r.stderr, r.stderr)
 # the sample BBS of the repository: its menus lead to places that were never there
 samp = os.path.join(repo, 'bbs', 'bbsc', 'ra')
 if os.path.isdir(samp):

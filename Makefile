@@ -102,6 +102,8 @@ install: build/.built
 	install -m 644 web/mkterm/dist/fonts/* $(DESTDIR)$(PREFIX)/share/mkbbs/mkterm/fonts/
 	install -d $(DESTDIR)$(PREFIX)/share/mkbbs/qwk
 	install -m 755 contrib/qwk/*.sh $(DESTDIR)$(PREFIX)/share/mkbbs/qwk/
+	install -d $(DESTDIR)$(PREFIX)/share/mkbbs/tls
+	install -m 755 contrib/tls/mkbbs-certhook.sh $(DESTDIR)$(PREFIX)/share/mkbbs/tls/
 	install -m 644 mklisten.example.json $(DESTDIR)$(SYSCONFDIR)/mklisten.example.json
 	@if [ -e $(DESTDIR)$(SYSCONFDIR)/mklisten.json ]; then \
 	  echo "keeping $(DESTDIR)$(SYSCONFDIR)/mklisten.json"; \

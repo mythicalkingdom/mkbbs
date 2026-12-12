@@ -722,7 +722,7 @@ If Config = Nil Then
 Config^.Load;
 If Config^.GetError <> 0 Then
   Begin
-  WriteLn('mkfreq: the configuration could not be loaded (', Config^.GetError, ')');
+  WriteLn('mkfreq: ', Config^.ErrorText);
   Halt(1);
   End;
 New(M);

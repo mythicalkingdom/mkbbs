@@ -43,7 +43,7 @@ If Config = Nil Then
 Config^.Load;
 If Config^.GetError <> 0 Then
   Begin
-  WriteLn(StdErr, 'mkevents: the configuration could not be loaded (', Config^.GetError, ')');
+  WriteLn(StdErr, 'mkevents: ', Config^.ErrorText);
   Halt(1);
   End;
 New(Ext);

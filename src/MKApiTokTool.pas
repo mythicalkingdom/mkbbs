@@ -518,7 +518,7 @@ If Config = Nil Then
   Die('No configuration: set MK (or RA, QUICK, SBBS) to the BBS config directory, or use -c');
 Config^.Load;
 If Config^.GetError <> 0 Then
-  Die(IntToStr(Config^.GetError) + ': Error loading config files');
+  Die(Config^.ErrorText);
 FN := TokenFileName(Config^.GetBbsPath);
 UseFn := ChangeFileExt(FN, '.use');
 TokensLock(FN);                           {one program at a time changes the file (a caller at his menu, command 176, does too); the lock goes when this program ends}

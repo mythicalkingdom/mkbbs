@@ -291,10 +291,10 @@ If Config = Nil Then
   Fail('No configuration: set MK (or RA, QUICK, SBBS) to the BBS config directory', 1);
 Config^.Load;
 If Config^.GetError <> 0 Then
-  Fail(Long2Str(Config^.GetError) + ': Error loading config files', 1);
+  Fail(Config^.ErrorText, 1);
 ListDir := Config^.GetNodeListPath;
 If ListDir = '' Then
-  Fail('the configuration has no nodelist directory', 1);
+  Fail('the configuration has no nodelist directory (mkconfig: General > Bbs Paths, Node List Dir)', 1);
 If (ListDir[Length(ListDir)] <> '/') Then
   ListDir := ListDir + '/';
 New(Idx);
@@ -329,7 +329,7 @@ Nets := 0;
 For i := 1 To NumLists Do
   Begin
   If ListPath(Lists[i]) = '' Then
-    Fail('no nodelist ' + Lists[i] + ' found', 2);
+    Fail('no nodelist ' + Lists[i] + ' found in ' + ListDir + ' (the nodelist path of the configuration; the name is given on the command line, with the day number as the extension: nodelist.xxx or its .Z/.zip/.arc forms)', 2);
   Inc(NumInc);
   IndexList(NumInc, ListPath(Lists[i]));
   End;

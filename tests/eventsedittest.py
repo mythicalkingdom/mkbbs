@@ -48,7 +48,7 @@ check('the defaults: no action, within minutes, 10 minutes, 5 runs',
 keys = ['\\x1be', '\\r', ' ', '\\t', '\\x153', '\\t', '\\x1530', '\\t', '\\x155', '\\t', '\\t', '\\t',     # status, hour, minute, errorlevel, forced, days
         ' ', '\\t', 'echo hi', '\\t', ' ', ' ', '\\t', '\\x1515', '\\t', '\\x157', '\\t', ' ', '\\t', ' ', '\\t', '\\x1530', '\\x13',
         '\\x1b',                                                                   # the list
-        '\\x1bx', 'y']
+        '\\x1b', '\\x1bx', 'y']
 screen(*keys)
 f = os.path.join(cfg, 'events.mk')
 check('events.mk was written with the pinned size (2 + 30 * 150)', os.path.exists(f) and os.path.getsize(f) == 4502)

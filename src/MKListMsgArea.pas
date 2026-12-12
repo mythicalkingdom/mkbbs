@@ -55,7 +55,7 @@ If Config = Nil Then
 Config^.Load;
 If Config^.GetError <> 0 Then
   Begin
-  WriteLn(StdErr, Long2Str(Config^.GetError) + ': Error loading config files');
+  WriteLn(StdErr, Config^.ErrorText);
   Halt(1);
   End;
 mfAssign(OutFile, ParamStr(1));

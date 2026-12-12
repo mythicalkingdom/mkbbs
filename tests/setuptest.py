@@ -31,7 +31,7 @@ os.makedirs(cwd)
 
 
 def setup(*a, stdin=None):
-    return subprocess.run([build + '/mksetup', '-L', repo + '/lang'] + list(a), capture_output=True, text=True, input=stdin)
+    return subprocess.run([build + '/mksetup', '-L', repo + '/lang'] + ([] if '-c' in a else ['-c', 'none']) + list(a), capture_output=True, text=True, input=stdin)
 
 
 r = setup('-d', B, '-n', 'Test BBS', '-s', 'Test Sysop', '-y')
@@ -174,5 +174,37 @@ for k in ('Boss Man\r', 'sysop1\r', '\r', '\r', '\r'):
     t.send(k)
 s_ = t.text()
 check('the sysop logs on with the password and gets the menu (no registration)', 'Command >' in s_ and 'Main menu' in s_ and 'not found in the user records' not in s_, s_[-500:])
+# -a: the FTN address: the main address, the mailer on (listen, tosser), the domain; mkbinkcfg can then write the settings of mkbink
+r = setup('-d', tmp + '/ftn', '-N', '-a', '1:2/3.4@FidoNet', '-y')
+check('-a 1:2/3.4@FidoNet: done, and it says the mailer is on', r.returncode == 0 and '1:2/3.4@fidonet' in r.stdout and 'mailer is on' in r.stdout, r.stdout + r.stderr)
+bk = subprocess.run([build + '/mkbinkcfg', '-n'], capture_output=True, text=True, env=dict(os.environ, MK=tmp + '/ftn'))
+check('... mkbinkcfg reads it: the address, the domain, listening on 24554', bk.returncode == 0 and 'address 1:2/3.4' in bk.stdout and 'domain fidonet' in bk.stdout and 'listen yes' in bk.stdout and 'port 24554' in bk.stdout, bk.stdout + bk.stderr)
+r = setup('-d', tmp + '/noftn', '-N', '-y')
+bk = subprocess.run([build + '/mkbinkcfg', '-o', tmp + '/noftn/mkbink.conf'], capture_output=True, text=True, env=dict(os.environ, MK=tmp + '/noftn'))
+check('without -a the mailer is not enabled (mkbinkcfg: exit 3, nothing written)', bk.returncode == 3 and 'not enabled' in bk.stdout and not os.path.exists(tmp + '/noftn/mkbink.conf'), bk.stdout + bk.stderr)
+for bad in ('1:2', 'x:y/z', '0:1/1', '1:2/3@', '1:2/70000'):
+    r = setup('-d', tmp + '/bad', '-N', '-a', bad, '-y')
+    check('-a %s is refused (exit 1, nothing made)' % bad, r.returncode == 1 and 'is not zone:net/node' in r.stderr and not os.path.exists(tmp + '/bad/config.mk'), r.stdout + r.stderr)
+r = setup(stdin=tmp + '/askftn\nAsk BBS\nAsk Sysop\nenglish\nn\n2:240/1\nn\n')
+check('the question for the FTN address: 2:240/1 is taken', r.returncode == 0 and '2:240/1' in r.stdout and 'FTN address' in r.stdout, r.stdout + r.stderr)
+
+# -c: the listener configuration of the system (the package's copy of mklisten.example.json) gets the folder of this BBS
+sysl = tmp + '/sys-mklisten.json'
+shutil.copy(repo + '/mklisten.example.json', sysl)
+r = setup('-d', tmp + '/lsn', '-N', '-c', sysl, '-y')
+txt = open(sysl).read()
+check('-c FILE: "/bbs/ra" is the BBS folder in the ports, workdir and mailer; the old file is FILE.orig',
+      r.returncode == 0 and '"/bbs/ra"' not in txt and txt.count('"' + tmp + '/lsn"') >= 10 and os.path.exists(sysl + '.orig') and '"/bbs/ra"' in open(sysl + '.orig').read(), r.stdout + r.stderr)
+check('... the file is still JSON (the comments are keys), and the other lines are as they were',
+      json.loads(re.sub(r'\s+$', '', txt))['workdir'] == tmp + '/lsn' and json.loads(txt)['mk'] == '/usr/local/bin/mk' and json.loads(txt)['ports'][0]['port'] == 2323, txt[:300])
+r = setup('-d', tmp + '/lsn2', '-N', '-c', sysl, '-y')
+check('a second BBS leaves it alone (no "/bbs/ra" any more): nothing said about the listener', r.returncode == 0 and 'Listener:' not in r.stdout and tmp + '/lsn2' not in open(sysl).read(), r.stdout)
+os.chmod(sysl, 0o400)
+shutil.copy(repo + '/mklisten.example.json', sysl + '2'); os.chmod(sysl + '2', 0o400)
+r = setup('-d', tmp + '/lsn3', '-N', '-c', sysl + '2', '-y')
+check('a file that cannot be written: the command that does it is shown, the BBS is made', r.returncode == 0 and 'could not be changed' in r.stdout and 'sed -i.orig' in r.stdout and os.path.exists(tmp + '/lsn3/config.mk'), r.stdout)
+r = setup('-d', tmp + '/lsn4', '-N', '-c', tmp + '/not-there.json', '-y')
+check('a file that is not there: nothing said, the BBS is made', r.returncode == 0 and 'Listener:' not in r.stdout and os.path.exists(tmp + '/lsn4/config.mk'), r.stdout)
+
 print('failures: %d' % fails)
 sys.exit(1 if fails else 0)

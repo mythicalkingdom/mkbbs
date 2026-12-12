@@ -284,7 +284,7 @@ Config := Cfg;
 Cfg^.Load;
 If Cfg^.GetError <> 0 Then
   Begin
-  WriteLn(StdErr, 'mklower: ', Cfg^.GetError, ': error loading the configuration files');
+  WriteLn(StdErr, 'mklower: ', Cfg^.ErrorText);
   Halt(1);
   End;
 Changes := 0;

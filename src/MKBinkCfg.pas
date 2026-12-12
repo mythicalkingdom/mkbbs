@@ -390,7 +390,7 @@ Config := NewMKConfig(False);
 Config^.Load;
 If Config^.GetError <> 0 Then
   Begin
-  WriteLn(StdErr, 'mkbinkcfg: ' + Long2Str(Config^.GetError) + ': error loading the configuration files');
+  WriteLn(StdErr, 'mkbinkcfg: ' + Config^.ErrorText);
   Halt(1);
   End;
 New(M);

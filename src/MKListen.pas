@@ -152,7 +152,7 @@ Program MKListen;
 *)
 
 Uses
-  {$IFDEF UNIX}BaseUnix, Users, {$ENDIF}MKFile, MKFdIO, MKSock, MKSpawn, MKSignal, MKPlat, SysUtils, Classes, DateUtils, fpjson, jsonparser, MKEvent, MKProxy, MKTls, MKNet, MKSdNotify, MKBanList;
+  {$IFDEF UNIX}BaseUnix, Users, {$ENDIF}MKFile, MKFdIO, MKSock, MKSpawn, MKProc, MKSignal, MKPlat, SysUtils, Classes, DateUtils, fpjson, jsonparser, MKEvent, MKProxy, MKTls, MKNet, MKSdNotify, MKBanList;
 
 
 Type
@@ -223,6 +223,7 @@ Function c_setgroups(N: PtrUInt; List: Pointer): cInt; cdecl; external 'c' name 
 
 
 Var
+  ReadingCfg: Boolean = False;         {true while the configuration file is read: Die names the file}
   CfgFile: String = {$IFDEF UNIX}'/etc/mkbbs/mklisten.json'{$ELSE}'mklisten.json'{$ENDIF};
   Foreground: Boolean = True;
   TestOnly: Boolean = False;
@@ -388,6 +389,8 @@ Procedure Beat;
 
 Procedure Die(Msg: String);
   Begin
+  If ReadingCfg And (Pos(CfgFile, Msg) = 0) Then          {a message about a setting says which file the setting is in}
+    Msg := CfgFile + ': ' + Msg;
   WriteLn(StdErr, 'mklisten: ' + Msg);
   Halt(2);
   End;
@@ -783,8 +786,9 @@ Procedure LoadConfig;
     V: TJSONData;
 
   Begin
+  ReadingCfg := True;
   If Not mfFileExists(CfgFile) Then
-    Die('cannot read ' + CfgFile);
+    Die('cannot read ' + CfgFile + ' (the listener configuration: -c gives another file; mksetup and the package make /etc/mkbbs/mklisten.json)');
   Src := mfOpenStream(CfgFile, fmOpenRead Or fmShareDenyNone);
   Parser := TJSONParser.Create(Src, True);
   Try
@@ -904,6 +908,38 @@ Procedure LoadConfig;
     If MailSettings = '' Then
       MailSettings := WithSlash(MailConfig) + 'mkbink.conf';
     End;
+  ReadingCfg := False;
+  End;
+
+
+Function CanReadFile(Const FN: String): String;
+  {'' when the file can be read, else what is wrong with it}
+  Begin
+  CanReadFile := '';
+  If FN = '' Then
+    CanReadFile := 'no file name is given'
+  Else If Not mfFileExists(FN) Then
+    CanReadFile := 'the file does not exist'
+  Else If mfFpAccess(FN, mfR_OK) <> 0 Then
+    CanReadFile := 'the file exists, but the user mklisten runs as (uid ' + IntToStr(fpGetUid) + ') cannot read it: check its owner, group and mode, and its folders'
+End;
+
+
+Function TlsWhere(Const Why: String): String;
+  {the reason from the TLS check, and where the settings are: the "tls" section of the listener configuration}
+  Var
+    R: String;
+  Begin
+  TlsWhere := Why + '.  The files are the "tls" section of ' + CfgFile + ': "cert": "' + TlsCert + '", "key": "' + TlsKey + '"';
+  R := CanReadFile(TlsCert);
+  If R <> '' Then
+    TlsWhere := TlsWhere + '.  Certificate: ' + R
+  Else
+    Begin
+    R := CanReadFile(TlsKey);
+    If R <> '' Then
+      TlsWhere := TlsWhere + '.  Key: ' + R;
+    End;
   End;
 
 
@@ -917,7 +953,17 @@ Procedure OpenListeners;
   For i := 0 To High(Ports) Do
     Begin
     If Not NetListen(Ports[i].Bind, Ports[i].Port, S, What) Then
-      Die(What);
+      Begin
+      If Pos('(error 98)', What) > 0 Then
+        What := What + ': something already listens on that port (another mklisten, or another program: ss -ltnp shows which)'
+      Else If Pos('(error 13)', What) > 0 Then
+        What := What + ': the user is not allowed to use that port (ports below 1024 need root, or setcap on the program, or a higher port)'
+      Else If Pos('(error 99)', What) > 0 Then
+        What := What + ': that address is not on this machine'
+      Else If Pos('(error 97)', What) > 0 Then
+        What := What + ': that kind of address is not available here (IPv6 off?)';
+      Die(What + '; the port is entry ' + IntToStr(i) + ' of "ports" in ' + CfgFile);
+      End;
     Ports[i].Fd := S;
     If Ports[i].Sysop Then
       Kind := 'sysop monitor'
@@ -947,7 +993,7 @@ Procedure CheckTlsPorts;
         Log('port ' + IntToStr(Ports[i].Port) + ': native TLS ready (certificate ' + TlsCert + ')')
       Else
         Begin
-        Log('port ' + IntToStr(Ports[i].Port) + ' is NOT opened: native TLS is not available: ' + Why);
+        Log('port ' + IntToStr(Ports[i].Port) + ' is NOT opened: native TLS is not available: ' + TlsWhere(Why) + ' (the port has "tls": true in ' + CfgFile + ')');
         If Ports[i].Fd >= 0 Then
           fdClose(Ports[i].Fd);
         Ports[i].Fd := -1;
@@ -974,7 +1020,7 @@ Procedure DropPrivileges;
     Begin
     Gid := GetGroupID(RunGroup);
     If Gid = TGid(-1) Then
-      Die('unknown group ' + RunGroup);
+      Die('unknown group ' + RunGroup + ' (the "group" setting of ' + CfgFile + ')');
     If (fpSetGid(Gid) <> 0) Then
       Die('setgid failed');
     End;
@@ -982,7 +1028,7 @@ Procedure DropPrivileges;
     Begin
     Uid := GetUserID(RunUser);
     If Uid = TUid(-1) Then
-      Die('unknown user ' + RunUser);
+      Die('unknown user ' + RunUser + ' (the "user" setting of ' + CfgFile + '; the package makes the user mkbbs)');
     If RunGroup = '' Then
       Begin                              {no group given: the group named like the user}
       Gid := GetGroupID(RunUser);
@@ -1160,65 +1206,30 @@ Function ConfigSig: String;
 Procedure BuildMailEnv(EnvS: TStringList); Forward;
 
 
-Function RunTool(Const Prog: String; Parm: Array Of String; Secs: Integer): Integer;
-  {Runs a program of the BBS (stdout and stderr in the log) and waits; -1 = could not start / took too long}
+Function RunTool(Const Prog: String; Parm: Array Of String; Secs: Integer; Var Output: AnsiString): Integer;
+  {Runs a program of the BBS and waits; what it writes (standard output and error) is in Output; -1 = could not start / crashed, -2 = took too long}
   Var
-    S: TSpawn;
-    Args, EnvS: TStringList;
-    Pid, Status: LongInt;
+    Args, EnvS: Array Of String;
+    L: TStringList;
     i: Integer;
-    T: LongInt;
-    R: Integer;
 
   Begin
-  RunTool := -1;
-  Args := TStringList.Create;
-  EnvS := TStringList.Create;
+  SetLength(Args, Length(Parm) + 1);
+  Args[0] := Prog;
+  For i := 0 To High(Parm) Do
+    Args[i + 1] := Parm[i];
+  L := TStringList.Create;
   Try
-    Args.Add(Prog);
-    For i := 0 To High(Parm) Do
-      Args.Add(Parm[i]);
-    BuildMailEnv(EnvS);
-    spInit(S);
-    S.Prog := Prog;
-    S.Args := Args;
-    S.Env := EnvS;
-    S.Dir := WorkDir;
-    S.CloseFds := PortFds;
-    If LogFd >= 0 Then
-      Begin
-      S.StdOut := LogFd;
-      S.StdErr := LogFd;
-      End;
-    Pid := spStart(S);
+    BuildMailEnv(L);
+    SetLength(EnvS, L.Count);
+    For i := 0 To L.Count - 1 Do
+      EnvS[i] := L[i];
   Finally
-    Args.Free;
-    EnvS.Free;
+    L.Free;
   End;
-  If Pid < 0 Then
-    Begin
-    Log(spError);
-    Exit;
-    End;
-  T := Now_ + Secs;
-  Repeat
-    R := spPoll(Pid, Status);
-    If R = 1 Then
-      Begin
-      If Status >= 0 Then
-        RunTool := Status
-      Else
-        RunTool := 128 - Status;
-      Exit;
-      End;
-    If R < 0 Then
-      Exit;
-    Beat;
-    Sleep(50);
-  Until Now_ > T;
-  spStop(Pid, True);
-  spWait(Pid, Status);
-  Log('mailer: ' + Prog + ' took more than ' + IntToStr(Secs) + ' seconds and was stopped');
+  RunTool := procRunCapture(Prog, Args, EnvS, WorkDir, Secs, 8192, Output);
+  If RunTool = -2 Then
+    Log('mailer: ' + Prog + ' took more than ' + IntToStr(Secs) + ' seconds and was stopped');
   End;
 
 
@@ -1286,7 +1297,7 @@ Procedure StartMailer;
   End;
   If Pid < 0 Then
     Begin
-    Log('mailer: ' + spError);
+    Log('mailer: cannot start ' + MailBink + ': ' + spError + ' (the program is the "mkbink" key of the "mailer" section of ' + CfgFile + '; the default is mkbink next to mk)');
     MailerRestartAt := Now_ + 10;
     Exit;
     End;
@@ -1338,7 +1349,7 @@ Procedure StartScan;
   End;
   If Pid < 0 Then
     Begin
-    Log('mailer: ' + spError + ' (the scan)');
+    Log('mailer: cannot run the tosser ' + MailToss + ': ' + spError + ' (the program is the "mktoss" key of the "mailer" section of ' + CfgFile + '; the default is mktoss next to mk)');
     Exit;
     End;
   ScanPid := Pid;
@@ -1378,11 +1389,45 @@ Procedure Note(Const S: String);
   End;
 
 
+Function WhyFailed(Const Said: AnsiString): String;
+  {what mkbinkcfg said, for the log: ': the BBS has no main address (General, Addresses)'; its summary line ("1 problem(s), nothing written") is left out}
+  Var
+    L: TStringList;
+    i: Integer;
+    T: String;
+
+  Begin
+  WhyFailed := '';
+  L := TStringList.Create;
+  Try
+    L.Text := Said;
+    For i := 0 To L.Count - 1 Do
+      Begin
+      T := Trim(L[i]);
+      If Copy(T, 1, 11) = 'mkbinkcfg: ' Then
+        T := Copy(T, 12, Length(T));
+      If (T = '') Or (Pos('problem(s), nothing written', T) > 0) Then
+        Continue;
+      If WhyFailed <> '' Then
+        WhyFailed := WhyFailed + ', ';
+      WhyFailed := WhyFailed + T;
+      End;
+  Finally
+    L.Free;
+  End;
+  If WhyFailed <> '' Then
+    WhyFailed := ': ' + WhyFailed
+  Else
+    WhyFailed := ' (it said nothing: run mkbinkcfg -n by hand with MK set to see why)';
+  End;
+
+
 Procedure SyncMailer(Force: Boolean);
   {Run mkbinkcfg when the BBS configuration changed (or Force); the answer decides whether the mailer is wanted}
   Var
     Sig, Before, After: String;
     Rc: Integer;
+    Said: AnsiString;
 
   Begin
   Sig := ConfigSig;
@@ -1390,7 +1435,7 @@ Procedure SyncMailer(Force: Boolean);
     Exit;
   MailerSig := Sig;
   Before := FileStamp(MailSettings);
-  Rc := RunTool(MailCfgTool, ['-q', '-o', MailSettings], 20);
+  Rc := RunTool(MailCfgTool, ['-q', '-o', MailSettings], 20, Said);
   After := FileStamp(MailSettings);
   Case Rc Of
     0: Begin
@@ -1409,7 +1454,7 @@ Procedure SyncMailer(Force: Boolean);
        End;
     Else
       Begin
-      Log('mailer: mkbinkcfg failed (' + IntToStr(Rc) + '); ' +
+      Log('mailer: mkbinkcfg failed (' + IntToStr(Rc) + ')' + WhyFailed(Said) + '; ' +
         Copy('mkbink keeps its old settings', 1, 29 * Ord(MailerPid > 0)) +
         Copy('the mailer is not started', 1, 25 * Ord(MailerPid = 0)));
       MailerWanted := MailerPid > 0;
@@ -1917,7 +1962,7 @@ Procedure EvLoad;
   If Rc <> 0 Then
     Begin
     If Not EvLoadFailed Then
-      Log('events: mkevents failed (' + IntToStr(Rc) + '); keeping the events as they were');
+      Log('events: mkevents failed (' + IntToStr(Rc) + '); keeping the events as they were.  To see why run   MK=' + EvBbsDir + ' ' + EvTool + '   by hand (the events are those of mkconfig, Events; the "events" section of ' + CfgFile + ' names the folder)');
     EvLoadFailed := True;
     Exit;
     End;
@@ -2323,7 +2368,7 @@ Procedure EvStart(N: Integer; Attempt: Integer);
          SplitCmd(EvDefs[N].Cmd, P);
          If P.Count = 0 Then
            Begin
-           Log('events: ' + EvName(N) + ' has no command');
+           Log('events: ' + EvName(N) + ' has no command (give it one in mkconfig, Events)');
            EvActionDone(Idx, 1);
            Exit;
            End;
@@ -2356,7 +2401,7 @@ Procedure EvStart(N: Integer; Attempt: Integer);
     3: Begin
        If Trim(EvDefs[N].Cmd) = '' Then
          Begin
-         Log('events: ' + EvName(N) + ' has no hub (the id of its map file)');
+         Log('events: ' + EvName(N) + ' has no hub (the id of its map file: set it in mkconfig, Events)');
          EvActionDone(Idx, 1);
          Exit;
          End;
@@ -3321,7 +3366,7 @@ Begin
         If TlsCheckServer(TlsCert, TlsKey, Why) Then
           WriteLn('  TLS: native TLS is ready (', TlsCert, '), used by port ', Ports[i].Port)
         Else
-          WriteLn('  TLS: port ', Ports[i].Port, ' would NOT be opened: ', Why);
+          WriteLn('  TLS: port ', Ports[i].Port, ' would NOT be opened: ', TlsWhere(Why));
         End;
     If GuardFails > 0 Then
       Begin
@@ -3350,7 +3395,7 @@ Begin
     Begin
     LogFd := mfFpOpen(LogPath, mfO_WRONLY Or mfO_CREAT Or mfO_APPEND, &640);
     If LogFd < 0 Then
-      Die('cannot open log file ' + LogPath);
+      Die('cannot open log file ' + LogPath + ' (the "logfile" setting of ' + CfgFile + '): its folder must exist and be writable by the user that starts mklisten');
     {$IFDEF UNIX}
     If (fpGetUid = 0) And (RunUser <> '') Then
       mfFpChown(LogPath, GetUserID(RunUser), TGid(-1));
