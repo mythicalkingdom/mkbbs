@@ -921,7 +921,13 @@ Function CanReadFile(Const FN: String): String;
   Else If Not mfFileExists(FN) Then
     CanReadFile := 'the file does not exist'
   Else If mfFpAccess(FN, mfR_OK) <> 0 Then
-    CanReadFile := 'the file exists, but the user mklisten runs as (uid ' + IntToStr(fpGetUid) + ') cannot read it: check its owner, group and mode, and its folders'
+    Begin
+    {$IFDEF UNIX}
+    CanReadFile := 'the file exists, but the user mklisten runs as (uid ' + IntToStr(fpGetUid) + ') cannot read it: check its owner, group and mode, and its folders';
+    {$ELSE}
+    CanReadFile := 'the file exists, but the user mklisten runs as cannot read it: check its permissions';
+    {$ENDIF}
+    End;
 End;
 
 
