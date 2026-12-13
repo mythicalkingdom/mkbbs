@@ -42,6 +42,8 @@ Name: "firewall"; Description: "Let callers in through the Windows firewall (Tel
 Source: "{#Bin}\*.exe"; DestDir: "{app}\bin"; Flags: ignoreversion
 Source: "{#Src}\lang\*.lc"; DestDir: "{app}\share\mkbbs\lang"; Flags: ignoreversion
 Source: "{#Src}\games\cowsandbulls.pas"; DestDir: "{app}\share\mkbbs\games"; Flags: ignoreversion
+Source: "{#Src}\games\wordguess*"; DestDir: "{app}\share\mkbbs\games"; Flags: ignoreversion
+Source: "{#Src}\games\doctor.bas"; DestDir: "{app}\share\mkbbs\games"; Flags: ignoreversion
 Source: "{#Src}\hubs\*.scr"; DestDir: "{app}\share\mkbbs\hubs"; Flags: ignoreversion
 Source: "{#Src}\mklisten.example.json"; DestDir: "{app}\share\mkbbs"; Flags: ignoreversion
 Source: "{#Src}\contrib\mkdraw\codes.mkd"; DestDir: "{app}\share\mkdraw"; Flags: ignoreversion

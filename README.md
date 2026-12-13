@@ -44,7 +44,7 @@ read and post messages, upload and download files, play doors, and take their ma
 |---|---|---|
 | ![mkconfig](docs/screenshots/mkconfig-general.png) | ![mkconfig messages](docs/screenshots/mkconfig-messages.png) | ![mkconfig areas](docs/screenshots/mkconfig-areas.png) |
 
-*`mkconfig`, the configuration editor: menus, message areas, file areas, events and echomail settings in a full-screen text interface (it also reads and converts Remote Access, QuickBBS and SuperBBS configurations).*
+*`mkconfig`, the configuration editor: menus, message areas, file areas, events and echomail settings in a full-screen text interface: a menu stays open on its item after a form, the arrow keys move between the choices, and the status line shows the hint of the item and the folder being edited (it also reads and converts Remote Access, QuickBBS and SuperBBS configurations).*
 
 ## Quick start
 

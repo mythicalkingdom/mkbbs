@@ -23,7 +23,7 @@ Without `-y` it asks for the folder (default `/opt/bbs`), the name of the BBS, t
 | **the language** | `american.lc` (or `english.lc`) and `mkmenu.lc` copied from the compiled files (`-L dir`, else next to the programs, `/usr/local/share/mkbbs/lang`, `/usr/share/mkbbs/lang`) |
 | **two message areas** | **General Messages** and **Comments to the Sysop**, both local, Merlin bases (`msgs/gen.mer`, `msgs/sys.mer`), nothing purged by age or count |
 | **a file area** | **Example Files** in `files/area01/` with one short file (`readme.txt`) and its `files.bbs` |
-| **a sample door** | `games/cowsandbulls.pas`, the Pascal game, on menu key B (command 170) |
+| **sample doors** | `games/cowsandbulls.pas`, the Pascal game, on menu key B (command 170), `games/wordguess.lua` with its word lists, the Lua game, on key O (command 177), and `games/doctor.bas`, a talk-it-over program in BASIC, on key K (command 169). The Lua and BASIC ones are made and put on the menu only when the programs were built with those interpreters (`MKLUA.md`, `build.sh`) |
 | **the menu** | `menus/top.mnu`: read, post, jump, mail, file list, download, upload, file area, users, who is on, time statistics, page the sysop, the game, version, goodbye; the title and the current areas use `\kY` and `\kZ` (`MKBBS.md`, Menu items) |
 | **the screens** | `txtfiles/welcome.asc`, `goodbye.asc` and `newuser1.asc`: one short line each (`Welcome to <name>`, `Thank you for visiting <name>` ...) |
 | **the sysop account** (`-u`, `-p`) | a user with the sysop's name and security level 110, written the way `mk` writes a caller (`users.bbs`, `extusers.bbs`, `usersidx.bbs`; the password hashed if the configuration says so): the sysop logs on at once instead of registering |

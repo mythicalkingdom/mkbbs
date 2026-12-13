@@ -93,7 +93,7 @@ install: build/.built
 	install -m 755 tools/mkdosdoor $(DESTDIR)$(BINDIR)/mkdosdoor
 	install -d $(DESTDIR)$(PREFIX)/share/mkbbs/hubs $(DESTDIR)$(PREFIX)/share/mkbbs/lang $(DESTDIR)$(PREFIX)/share/mkbbs/games
 	install -m 644 lang/AMERICAN.lc lang/ENGLISH.lc lang/MKMENU.lc $(DESTDIR)$(PREFIX)/share/mkbbs/lang/ 2>/dev/null || true
-	install -m 644 games/cowsandbulls.pas $(DESTDIR)$(PREFIX)/share/mkbbs/games/
+	install -m 644 games/cowsandbulls.pas games/wordguess.lua games/wordguess-guesses.txt games/wordguess-answers.txt games/wordguess-NOTICE.txt games/doctor.bas $(DESTDIR)$(PREFIX)/share/mkbbs/games/
 	install -m 644 hubs/*.scr $(DESTDIR)$(PREFIX)/share/mkbbs/hubs/
 	install -d $(DESTDIR)$(PREFIX)/share/mkbbs/ssh
 	install -m 644 contrib/ssh/* $(DESTDIR)$(PREFIX)/share/mkbbs/ssh/

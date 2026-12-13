@@ -301,7 +301,15 @@ finally:
             p.kill()
 
 # ---- mkconfig on a private copy: the General menu, the message areas, an event
-t = PtyProg('mkconfig', {'MK': ra})
+# mkconfig shows the folder it edits on the status line: a plain name looks better than the private one, so MK is a link /tmp/bbs to the copy (when that name is free)
+shown = ra
+if not os.path.lexists('/tmp/bbs'):
+    try:
+        os.symlink(ra, '/tmp/bbs')
+        shown = '/tmp/bbs'
+    except OSError:
+        pass
+t = PtyProg('mkconfig', {'MK': shown})
 t.settle(2.0)
 t.send(b'\x1bg'); t.settle(1.0)
 shot(t, 'mkconfig-general.png', 'mkconfig: General')
@@ -311,3 +319,5 @@ shot(t, 'mkconfig-messages.png', 'mkconfig: Messages')
 t.send(b'\r'); t.settle(1.5)
 shot(t, 'mkconfig-areas.png', 'mkconfig: Message areas')
 t.close()
+if shown != ra:
+    os.remove(shown)

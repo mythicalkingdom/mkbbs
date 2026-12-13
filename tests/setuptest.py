@@ -39,8 +39,15 @@ check('mksetup -y makes the BBS: exit 0, and says how to try it', r.returncode =
 need = ['config.mk', 'messages.mk', 'files.mk', 'american.lc', 'mkmenu.lc', 'limits.ctl', 'newuser.q-a', 'menus/top.mnu', 'txtfiles/welcome.asc', 'txtfiles/goodbye.asc', 'txtfiles/newuser1.asc',
         'files/area01/readme.txt', 'files/area01/files.bbs', 'msgs/gen.mer', 'msgs/sys.mer', 'users.bbs', 'node1']
 check('the folders and files are there', all(os.path.exists(B + '/' + n) for n in need), [n for n in need if not os.path.exists(B + '/' + n)])
-check('the sample door is there (the Pascal game)', os.path.exists(B + '/games/cowsandbulls.pas'))
-check('the menu is whole records of 167 bytes (a header and 19 items)', os.path.getsize(B + '/menus/top.mnu') == 167 * 20, os.path.getsize(B + '/menus/top.mnu'))
+has_lua = 'sample Lua program' in r.stdout          # mksetup knows the interpreters it was built with (-dMKLUA, -dMKBASIC)
+has_bas = 'sample BASIC program' in r.stdout
+has_pas = 'sample door' in r.stdout
+print('note: this mksetup has Pascal: %s, Lua: %s, BASIC: %s' % (has_pas, has_lua, has_bas))
+check('the sample programs are there when mksetup has their interpreters (Pascal: the game; Lua: the game with its word lists; BASIC), else they are not',
+      os.path.exists(B + '/games/cowsandbulls.pas') == has_pas and
+      all(os.path.exists(B + '/games/' + n) == has_lua for n in ('wordguess.lua', 'wordguess-guesses.txt', 'wordguess-answers.txt')) and
+      os.path.exists(B + '/games/doctor.bas') == has_bas)
+check('the menu is whole records of 167 bytes (a header and 16 items and the sample programs with the version)', os.path.getsize(B + '/menus/top.mnu') == 167 * (1 + 16 + 1 + has_pas + has_lua + has_bas), os.path.getsize(B + '/menus/top.mnu'))
 check('the screens are one short line', open(B + '/txtfiles/welcome.asc').read().strip() == 'Welcome to Test BBS' and open(B + '/txtfiles/goodbye.asc').read().strip() == 'Thank you for visiting Test BBS')
 check('the example file and its list', 'files.bbs' not in open(B + '/files/area01/files.bbs').read().split()[0] and open(B + '/files/area01/files.bbs').read().startswith('readme.txt'))
 
@@ -130,6 +137,23 @@ s = t.text()
 check('a new caller is registered (name, city, phones, password) without an error from the questionnaire', 'Command >' in s and 'Error in Questionaire' not in s and 'Time Limit Exceeded' not in s, s[-500:])
 check('the welcome and the registration screens are shown', 'Welcome, new caller' in s and 'Welcome to Test BBS' in s)
 check('the menu: the title, the current areas (names from \\kY and \\kZ), the items in two columns', 'Main menu' in s and 'Messages: General Messages   Files: Example Files' in s and '(R)ead messages                 (P)ost a message' in s, s[-900:])
+if has_bas:
+    t.send('K')                                          # the BASIC sample: it greets, answers, and ends on BYE
+    t.send('I am happy about my dog\r')
+    s = t.text()
+    check('K runs the BASIC sample (the Doctor answers: the keyword, the words turned around)', 'I AM THE DOCTOR' in s and 'WHY DO YOU SAY YOU ARE HAPPY ABOUT YOUR DOG' in s, s[-400:])
+    t.send('bye\r')
+    s = t.text()
+    check('... and BYE ends it', 'GOODBYE.  I HOPE IT HELPED' in s, s[-300:])
+    t.send('\r')
+if has_lua:
+    t.send('O')                                          # the Lua sample: the word game starts; q gives up
+    s = t.text()
+    check('O runs the Lua sample (the word game starts)', 'WORD' in s.upper() and 'Error' not in s, s[-400:])
+    t.send('C')                                          # the pager of mk (More?) may be asking, if the menu and the game fill the screen
+    t.send('q\r')                                        # q gives up the game
+    t.send('q\r')
+    t.send('\r')
 t.send('R')
 s = t.text()
 check('R reads the first message area (a new caller starts in area 1)', 'Reading message area 1 - General Messages' in s and 'security to read' not in s, s[-300:])

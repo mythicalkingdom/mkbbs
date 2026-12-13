@@ -201,6 +201,21 @@ Procedure WriteTopMenu(MenuDir: String);
   Var
     F: File;
     H: MenuType;
+    G: Array[1..4] Of Record
+      T: Byte;
+      K: Char;
+      P, D: String;
+    End;
+    NG, q: Integer;
+
+  Procedure AddGame(T: Byte; K: Char; P, D: String);
+    Begin
+    Inc(NG);
+    G[NG].T := T;
+    G[NG].K := K;
+    G[NG].P := P;
+    G[NG].D := D;
+    End;
 
   Begin
   mfAssign(F, MenuDir + 'top.mnu');
@@ -213,8 +228,7 @@ Procedure WriteTopMenu(MenuDir: String);
   H.FgColor := 11;
   H.BgColor := 0;
   BlockWrite(F, H, 1);
-  MenuItem(F, 0, ' ', '', '', 7);
-  MenuItem(F, 0, ' ', '^Main menu^', '', 7);
+  MenuItem(F, 0, ' ', '^Main menu^', '', 7);          {no blank line above it: with the sample programs the menu has to stay short enough for a 24 line screen}
   MenuItem(F, 0, ' ', 'Messages: \kY   Files: \kZ', '', 7);
   MenuItem(F, 0, ' ', '', '', 7);
   { two columns: the left item keeps the line (a ; at the end of its prompt), padded to the width of the column }
@@ -224,7 +238,27 @@ Procedure WriteTopMenu(MenuDir: String);
   Pair(F, 33, 'U', '(^U^)pload a file', '/F', 50, 'A', 'Select a file (^A^)rea', '');
   Pair(F, 13, 'L', '(^L^)ist of users', '', 52, 'W', '(^W^)ho is on', '');
   Pair(F, 14, 'T', 'Your (^T^)ime statistics', '', 11, 'S', 'Page the (^S^)ysop', '');
-  Pair(F, 170, 'B', 'Cows and (^B^)ulls, a game', 'games/cowsandbulls.pas', 8, 'V', '(^V^)ersion of the BBS', '');
+  { the sample programs, two to a line; the Lua and BASIC ones only when this mksetup was built with those interpreters (build.sh: -dMKPASCAL, -dMKLUA, -dMKBASIC) }
+  NG := 0;
+  {$IFDEF MKPASCAL}
+  AddGame(170, 'B', 'Cows and (^B^)ulls, a game', 'games/cowsandbulls.pas');
+  {$ENDIF}
+  {$IFDEF MKLUA}
+  AddGame(177, 'O', 'W(^O^)rdguess, a Lua game', 'games/wordguess.lua');
+  {$ENDIF}
+  {$IFDEF MKBASIC}
+  AddGame(169, 'K', 'Tal(^k^) to the Doctor, BASIC', 'games/doctor.bas');
+  {$ENDIF}
+  AddGame(8, 'V', '(^V^)ersion of the BBS', '');
+  q := 1;
+  While q <= NG Do
+    Begin
+    If q < NG Then
+      Pair(F, G[q].T, G[q].K, G[q].P, G[q].D, G[q + 1].T, G[q + 1].K, G[q + 1].P, G[q + 1].D)
+    Else
+      MenuItem(F, G[q].T, G[q].K, G[q].P, G[q].D, 7);
+    Inc(q, 2);
+    End;
   MenuItem(F, 9, 'G', '(^G^)oodbye, log off', '', 7);
   Close(F);
   End;
@@ -460,6 +494,7 @@ Procedure MakeListenFile(Dir: String);
 {------------------------------------------------------------ the main work}
 
 Const
+  LuaFiles: Array[0..3] Of String = ('wordguess.lua', 'wordguess-guesses.txt', 'wordguess-answers.txt', 'wordguess-NOTICE.txt');
   CfgFiles: Array[0..3] Of String = ('config.mk', 'messages.mk', 'files.mk', 'bbsconfig.json');
   SubDirs: Array[0..4] Of String = ('node1/', 'mail/', 'attach/', 'sem/', 'nodelist/');
   DataFiles: Array[0..6] Of String = ('users.bbs', 'extusers.bbs', 'usersidx.bbs', 'useron.bbs', 'timelog.bbs', 'exitinfo.bbs', 'lastread.bbs');
@@ -470,7 +505,7 @@ Var
   Cfg: MKCfgObjPtr;
   Sec: SecType;
   Msg: AbsMsgPtr;
-  Id, Found, LangSrc, MenuLc, GameSrc, MsgDir, MenuDir, TxtDir, FileDir, GamesDir: String;
+  Id, Found, LangSrc, MenuLc, GameSrc, LuaSrc, BasSrc, MsgDir, MenuDir, TxtDir, FileDir, GamesDir: String;
   Names: Array[1..2] Of String;
   MailerCfg: MailerCfgType;
   SR: TSearchRec;
@@ -593,6 +628,8 @@ MenuLc := FindShare('lang', 'MKMENU.lc');
 If MenuLc = '' Then
   MenuLc := FindShare('lang', 'MKMENU.LC');
 GameSrc := FindShare('games', 'cowsandbulls.pas');
+LuaSrc := FindShare('games', 'wordguess.lua');
+BasSrc := FindShare('games', 'doctor.bas');
 MsgDir := Dir + 'msgs/';
 MenuDir := Dir + 'menus/';
 TxtDir := Dir + 'txtfiles/';
@@ -709,7 +746,8 @@ Say('  message areas: General Messages, Comments to the Sysop (Merlin bases in '
 PutText(FileDir + 'readme.txt', 'This is an example file in an example file area.' + LineEnding + 'Delete it, or keep it as a first download to try.');
 PutText(FileDir + 'files.bbs', 'readme.txt    An example file: a few lines of text, to try a download.');
 Say('  file area: ' + FileDir + ' (readme.txt and files.bbs)');
-{ the sample door }
+{$IFDEF MKPASCAL}
+{ the sample door (Pascal, menu command 170, key B) }
 If GameSrc <> '' Then
   Begin
   CopyFile_(GameSrc, GamesDir + 'cowsandbulls.pas');
@@ -717,6 +755,28 @@ If GameSrc <> '' Then
   End
 Else
   Say('  (cowsandbulls.pas was not found: the B item of the menu will say so)');
+{$ENDIF}
+{$IFDEF MKLUA}
+{ the sample Lua program and its word lists (menu command 177, key O) }
+If LuaSrc <> '' Then
+  Begin
+  For i := 0 To 3 Do
+    CopyFile_(ExtractFilePath(LuaSrc) + LuaFiles[i], GamesDir + LuaFiles[i]);
+  Say('  sample Lua program: ' + GamesDir + 'wordguess.lua with its word lists (menu key O)');
+  End
+Else
+  Say('  (wordguess.lua was not found: the O item of the menu will say so)');
+{$ENDIF}
+{$IFDEF MKBASIC}
+{ the sample BASIC program (menu command 169, key K) }
+If BasSrc <> '' Then
+  Begin
+  CopyFile_(BasSrc, GamesDir + 'doctor.bas');
+  Say('  sample BASIC program: ' + GamesDir + 'doctor.bas (menu key K)');
+  End
+Else
+  Say('  (doctor.bas was not found: the K item of the menu will say so)');
+{$ENDIF}
 { the menu and the screens }
 WriteTopMenu(MenuDir);
 Say('  menu: ' + MenuDir + 'top.mnu');
