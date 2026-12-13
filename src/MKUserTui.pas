@@ -122,7 +122,7 @@ Procedure TUserApp.DrawBase;
         Else
           S.PutText(1, I + 1, TuiTextPad(CfgToUi(Lines[I]), W - 2), Theme.Normal.Fg, Theme.Normal.Bg, 0);
     End;
-  S.PutText(0, S.Rows - 1, TuiTextPad(' Enter Edit  Up/Dn Prior/Next  Home/End First/Last  Alt-L Again  Alt-C Templates', S.Cols),
+  S.PutText(0, S.Rows - 1, TuiTextPad(' Enter Edit  Up/Dn Left/Right Prior/Next  Home/End First/Last  Alt-L Again  Alt-C Templates', S.Cols),
     Theme.Hint.Fg, Theme.Hint.Bg, 0);
   Bar.Draw(S);
   End;
@@ -302,8 +302,8 @@ Function TUserApp.KeyCommand(Const K: TTuiKey): Integer;
   If K.Kind = kkKey Then
     Case K.Code Of
       kEnter: KeyCommand := cmEdit;
-      kUp, kPgUp: KeyCommand := cmPrior;
-      kDown, kPgDn: KeyCommand := cmNext;
+      kUp, kLeft, kPgUp: KeyCommand := cmPrior;
+      kDown, kRight, kPgDn: KeyCommand := cmNext;
       kHome: KeyCommand := cmFirst;
       kEnd: KeyCommand := cmLast;
       kEsc: KeyCommand := cmQuitEd;

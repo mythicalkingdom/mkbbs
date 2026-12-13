@@ -8,7 +8,7 @@ Program MKUserEd;
      QUICK, SBBS) names the BBS config directory, as for mk.  Converted from
      the Object Professional MKUSERED.
 
-        Edit      change the user          Next / Prior   next / previous user
+        Edit      change the user          Next / Prior   next / previous user (Right / Left, Down / Up too)
         First     Home     Last   End      Search         find a name (Alt-L: again)
         Add       a new user               Delete         mark / unmark deleted
         GoTo      a user number            Validate       apply a template (1-9)
