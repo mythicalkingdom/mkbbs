@@ -60,7 +60,8 @@ Function procRunCapture(Const Prog: String; Const Args: Array Of String; Const E
     Argv, Envv: Array Of PChar;
     ArgCopy: Array Of AnsiString;
     EnvS: Array Of AnsiString;
-    NA, NE, i, k: Integer;
+    NA, NE, i, j, k: Integer;
+    Skip: Boolean;
     Pipe: TFilDes;
     Pid: TPid;
     Buf: Array[0..4095] Of Char;
@@ -86,8 +87,16 @@ Function procRunCapture(Const Prog: String; Const Args: Array Of String; Const E
   For k := 1 To GetEnvironmentVariableCount Do
     If NE < 60 Then
       Begin
-      EnvS[NE] := GetEnvironmentString(k);
-      Inc(NE);
+      Skip := False;                              {a name that EnvAdd gives is not passed on as it was: the first one found wins in the program}
+      For j := 0 To High(EnvAdd) Do
+        If Pos('=', EnvAdd[j]) > 0 Then
+          If Copy(GetEnvironmentString(k), 1, Pos('=', EnvAdd[j])) = Copy(EnvAdd[j], 1, Pos('=', EnvAdd[j])) Then
+            Skip := True;
+      If Not Skip Then
+        Begin
+        EnvS[NE] := GetEnvironmentString(k);
+        Inc(NE);
+        End;
       End;
   For k := 0 To High(EnvAdd) Do
     Begin

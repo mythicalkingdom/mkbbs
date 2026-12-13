@@ -4,6 +4,7 @@
 stopped / restarted, and gone when mklisten is.  Done with small fake programs; then once with the real mkbink and
 mkbinkcfg when the mkbink project is built next to this one.   usage: mailerlistentest.py <work dir>"""
 import re, os, shutil, signal, socket, subprocess, sys, time
+os.environ['MK'] = '/nonexistent/not-the-bbs'      # a MK in the environment of mklisten must not reach the tools it starts: they get the one of the "mailer" section
 
 here = os.path.dirname(os.path.abspath(__file__))
 repo = os.path.realpath(os.path.join(here, '..'))
